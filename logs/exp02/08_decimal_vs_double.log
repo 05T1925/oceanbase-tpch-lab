@@ -1,0 +1,141 @@
+-- run_sql.sh | start=2026-11-17 01:49:09 +0800 | sql=sql/exp02/08_decimal_vs_double.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 实验 B：金额为什么用 DECIMAL（定点）而不用 DOUBLE（浮点）—— 对应指导书 02 §2.2.2/§2.2.3
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 只读查询。运行：bash scripts/run_sql.sh sql/exp02/08_decimal_vs_double.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:49:10 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- ① 小数字面量：MySQL 模式下 0.1 这类字面量本身就是 DECIMAL；转成 DOUBLE 才暴露二进制浮点误差
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 0.1 + 0.2 = 0.3                                                         AS literal_decimal_eq,
+       CAST(0.1 AS DECIMAL(15,2)) + CAST(0.2 AS DECIMAL(15,2)) = CAST(0.3 AS DECIMAL(15,2)) AS decimal_eq,
+       CAST(0.1 AS DOUBLE) + CAST(0.2 AS DOUBLE) = CAST(0.3 AS DOUBLE)          AS double_eq,
+       CAST(0.1 AS DOUBLE) + CAST(0.2 AS DOUBLE)                               AS double_sum,
+       0.1e0 + 0.2e0                                                           AS float_literal_sum
+--------------
+
++--------------------+------------+-----------+---------------------+---------------------+
+| literal_decimal_eq | decimal_eq | double_eq | double_sum          | float_literal_sum   |
++--------------------+------------+-----------+---------------------+---------------------+
+|                  1 |          1 |         0 | 0.30000000000000004 | 0.30000000000000004 |
++--------------------+------------+-----------+---------------------+---------------------+
+1 row in set (0.012 sec)
+
+--------------
+-- ② 大量求和：DECIMAL 求和应与金表基线 43494521137.78 逐位一致；DOUBLE 求和看是否出现误差
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(l_extendedprice)                                          AS sum_decimal,
+       SUM(CAST(l_extendedprice AS DOUBLE))                          AS sum_double,
+       CAST(SUM(CAST(l_extendedprice AS DOUBLE)) AS DECIMAL(30,8)) - SUM(l_extendedprice) AS double_minus_decimal
+  FROM lineitem
+--------------
+
++----------------+------------------+----------------------+
+| sum_decimal    | sum_double       | double_minus_decimal |
++----------------+------------------+----------------------+
+| 43494521137.78 | 43494521137.7786 |          -0.00140000 |
++----------------+------------------+----------------------+
+1 row in set (0.305 sec)
+
+--------------
+-- ③ 再看两个"小数值、多行"的列（折扣 0.00～0.10、税率 0.00～0.08）：0.01 这类值在二进制里都不能精确表示
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(l_discount)                                               AS sum_discount_decimal,
+       SUM(CAST(l_discount AS DOUBLE))                               AS sum_discount_double,
+       CAST(SUM(CAST(l_discount AS DOUBLE)) AS DECIMAL(30,12)) - SUM(l_discount) AS discount_diff,
+       SUM(l_tax)                                                    AS sum_tax_decimal,
+       SUM(CAST(l_tax AS DOUBLE))                                    AS sum_tax_double,
+       CAST(SUM(CAST(l_tax AS DOUBLE)) AS DECIMAL(30,12)) - SUM(l_tax) AS tax_diff
+  FROM lineitem
+--------------
+
++----------------------+---------------------+-----------------+-----------------+-------------------+----------------+
+| sum_discount_decimal | sum_discount_double | discount_diff   | sum_tax_decimal | sum_tax_double    | tax_diff       |
++----------------------+---------------------+-----------------+-----------------+-------------------+----------------+
+|             60073.20 |   60073.19999978684 | -0.000000213160 |        48074.33 | 48074.33000007264 | 0.000000072640 |
++----------------------+---------------------+-----------------+-----------------+-------------------+----------------+
+1 row in set (0.502 sec)
+
+--------------
+-- ④ 等值判断的后果：用 DOUBLE 存金额后，"等于某个金额"的查询可能查不到
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_eq_decimal FROM lineitem WHERE l_discount * 3 = 0.30
+--------------
+
++-----------------+
+| rows_eq_decimal |
++-----------------+
+|          109346 |
++-----------------+
+1 row in set (0.133 sec)
+
+--------------
+SELECT COUNT(*) AS rows_eq_double  FROM lineitem WHERE CAST(l_discount AS DOUBLE) * 3 = CAST(0.30 AS DOUBLE)
+--------------
+
++----------------+
+| rows_eq_double |
++----------------+
+|              0 |
++----------------+
+1 row in set (0.318 sec)
+
+--------------
+-- ⑤ 结果类型：DECIMAL 求和的结果仍是定点数（精度扩展），DOUBLE 求和是浮点
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(l_extendedprice) AS s FROM lineitem WHERE l_orderkey = 1
+--------------
+
++-----------+
+| s         |
++-----------+
+| 190402.79 |
++-----------+
+1 row in set (0.005 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:49:12 +0800 | exit=0 | wall=3s | log=logs/exp02/08_decimal_vs_double.log

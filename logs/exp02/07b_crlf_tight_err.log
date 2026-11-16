@@ -1,0 +1,169 @@
+-- run_sql.sh | start=2026-11-17 01:48:42 +0800 | sql=sql/exp02/07b_crlf_tight_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 2 章 · 实验 A 对照：列宽"恰好够用"时，'\n' 多出来的 \r 才会被严格模式拦下（预期报错的演示文件）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 金表 n_comment 实际最大长度 114（ENV.md §6），这里把副本列定义成 VARCHAR(114)：
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   '\n'   → 最长那行 114 + \r = 115 > 114 → 预期报错（Data too long 一类，以实测为准）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   '\r\n' → 114 ≤ 114 → 应成功（对照组，证明列宽对干净数据恰好够用）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 副本 e02_nation_tight 在末尾删除。运行：bash scripts/run_sql.sh -f sql/exp02/07b_crlf_tight_err.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:48:43 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT @@sql_mode
+--------------
+
++-------------------------------------------------------+
+| @@sql_mode                                            |
++-------------------------------------------------------+
+| STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER |
++-------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 金表里 n_comment 最长的几行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT n_nationkey, n_name, CHAR_LENGTH(n_comment) AS len FROM nation ORDER BY len DESC, n_nationkey LIMIT 3
+--------------
+
++-------------+---------+------+
+| n_nationkey | n_name  | len  |
++-------------+---------+------+
+|           3 | CANADA  |  114 |
+|          15 | MOROCCO |  113 |
+|          17 | PERU    |  111 |
++-------------+---------+------+
+3 rows in set (0.003 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_nation_tight
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.014 sec)
+
+--------------
+CREATE TABLE e02_nation_tight (n_nationkey INTEGER NOT NULL, n_name CHAR(25) NOT NULL, n_regionkey INTEGER NOT NULL, n_comment VARCHAR(114))
+--------------
+
+Query OK, 0 rows affected (0.082 sec)
+
+--------------
+-- (1) 照抄指导书 '\n'：预期报错
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+LOAD DATA INFILE '/root/tpch/nation.txt' INTO TABLE e02_nation_tight FIELDS TERMINATED BY '|' LINES TERMINATED BY '\n'
+--------------
+
+ERROR 1406 (22001) at line 16: Data too long for column
+--------------
+SHOW WARNINGS
+--------------
+
++-------+------+--------------------------+
+| Level | Code | Message                  |
++-------+------+--------------------------+
+| Error | 1406 | Data too long for column |
++-------+------+--------------------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 报错后表里还剩几行（整条语句回滚 → 0；逐行处理 → 部分行）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after_lf_load FROM e02_nation_tight
+--------------
+
++--------------------+
+| rows_after_lf_load |
++--------------------+
+|                  0 |
++--------------------+
+1 row in set (0.003 sec)
+
+--------------
+-- (2) 对照：同一张表改用 '\r\n'
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+TRUNCATE TABLE e02_nation_tight
+--------------
+
+Query OK, 0 rows affected (0.082 sec)
+
+--------------
+LOAD DATA INFILE '/root/tpch/nation.txt' INTO TABLE e02_nation_tight FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 25 rows affected (0.023 sec)
+Records: 25  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+SELECT COUNT(*) AS rows_after_crlf_load, MAX(CHAR_LENGTH(n_comment)) AS max_len,
+       SUM(n_comment LIKE CONCAT('%', CHAR(13))) AS rows_ending_with_cr
+  FROM e02_nation_tight
+--------------
+
++----------------------+---------+---------------------+
+| rows_after_crlf_load | max_len | rows_ending_with_cr |
++----------------------+---------+---------------------+
+|                   25 |     114 |                   0 |
++----------------------+---------+---------------------+
+1 row in set (0.002 sec)
+
+--------------
+DROP TABLE e02_nation_tight
+--------------
+
+Query OK, 0 rows affected (0.056 sec)
+
+--------------
+SHOW TABLES LIKE 'e02%'
+--------------
+
+Empty set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:48:43 +0800 | exit=0 | wall=1s | log=logs/exp02/07b_crlf_tight_err.log

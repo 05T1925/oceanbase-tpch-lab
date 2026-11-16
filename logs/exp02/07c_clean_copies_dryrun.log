@@ -1,0 +1,10 @@
+-- P1b 实验 A 后残留检查 | 2026-11-17 01:49:51 +0800
+$ bash scripts/clean_copies.sh --dry-run
+
+-- clean_copies.sh | 2026-11-17 01:49:51 +0800 | keep=（无） | dry_run=1
+待删视图: （无）
+待删表  : （无）
+保留    : （无）
+删除顺序: 视图[] → 表[]
+dry-run：未执行任何 DROP
+exit=0

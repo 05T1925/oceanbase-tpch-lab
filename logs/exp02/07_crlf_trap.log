@@ -1,0 +1,278 @@
+-- run_sql.sh | start=2026-11-17 01:47:46 +0800 | sql=sql/exp02/07_crlf_trap.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 实验 A：CRLF 陷阱 —— 照抄指导书 LINES TERMINATED BY '\n' 会【静默】写入脏数据
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 做法：按金表 nation 的列定义建两张副本（手写 DDL、不带外键），同一个 nation.txt 分别用 '\n' 与 '\r\n' 导入，逐项对照
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 副本 e02_nation_lf / e02_nation_crlf 在本文件末尾删除。运行：bash scripts/run_sql.sh sql/exp02/07_crlf_trap.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:47:47 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_nation_lf
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.106 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_nation_crlf
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.037 sec)
+
+--------------
+CREATE TABLE e02_nation_lf   (n_nationkey INTEGER NOT NULL, n_name CHAR(25) NOT NULL, n_regionkey INTEGER NOT NULL, n_comment VARCHAR(152))
+--------------
+
+Query OK, 0 rows affected (0.394 sec)
+
+--------------
+CREATE TABLE e02_nation_crlf (n_nationkey INTEGER NOT NULL, n_name CHAR(25) NOT NULL, n_regionkey INTEGER NOT NULL, n_comment VARCHAR(152))
+--------------
+
+Query OK, 0 rows affected (0.132 sec)
+
+--------------
+-- 前提：严格模式开着；secure_file_priv 已是 /root/tpch（P1 设置）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT @@sql_mode
+--------------
+
++-------------------------------------------------------+
+| @@sql_mode                                            |
++-------------------------------------------------------+
+| STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER |
++-------------------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SHOW VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.023 sec)
+
+--------------
+-- (1) 照抄指导书 02 §2.3.4：'\n'
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+LOAD DATA INFILE '/root/tpch/nation.txt' INTO TABLE e02_nation_lf   FIELDS TERMINATED BY '|' LINES TERMINATED BY '\n'
+--------------
+
+Query OK, 25 rows affected (0.109 sec)
+Records: 25  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+SHOW WARNINGS
+--------------
+
+Empty set (0.020 sec)
+
+--------------
+-- (2) 正确写法：'\r\n'
+--------------
+
+Query OK, 0 rows affected (0.020 sec)
+
+--------------
+LOAD DATA INFILE '/root/tpch/nation.txt' INTO TABLE e02_nation_crlf FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 25 rows affected (0.060 sec)
+Records: 25  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+SHOW WARNINGS
+--------------
+
+Empty set (0.002 sec)
+
+--------------
+-- 证据 1：末列以 \r（CHAR(13)）结尾的行数 —— 预期 lf 25 / crlf 0 / 金表 0
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'e02_nation_lf' AS t, COUNT(*) AS total_rows, SUM(n_comment LIKE CONCAT('%', CHAR(13))) AS rows_ending_with_cr FROM e02_nation_lf
+UNION ALL SELECT 'e02_nation_crlf', COUNT(*), SUM(n_comment LIKE CONCAT('%', CHAR(13))) FROM e02_nation_crlf
+UNION ALL SELECT 'nation（金表）',  COUNT(*), SUM(n_comment LIKE CONCAT('%', CHAR(13))) FROM nation
+--------------
+
++--------------------+------------+---------------------+
+| t                  | total_rows | rows_ending_with_cr |
++--------------------+------------+---------------------+
+| e02_nation_lf      |         25 |                  25 |
+| e02_nation_crlf    |         25 |                   0 |
+| nation（金表）     |         25 |                   0 |
++--------------------+------------+---------------------+
+3 rows in set (0.013 sec)
+
+--------------
+-- 证据 2：末列最后一个字符的十六进制（0D = \r）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT g.n_nationkey, g.n_name,
+       HEX(RIGHT(l.n_comment, 1)) AS lf_last_char_hex,
+       HEX(RIGHT(c.n_comment, 1)) AS crlf_last_char_hex,
+       HEX(RIGHT(g.n_comment, 1)) AS gold_last_char_hex
+  FROM nation g
+  JOIN e02_nation_lf   l ON l.n_nationkey = g.n_nationkey
+  JOIN e02_nation_crlf c ON c.n_nationkey = g.n_nationkey
+ ORDER BY g.n_nationkey LIMIT 5
+--------------
+
++-------------+-----------+------------------+--------------------+--------------------+
+| n_nationkey | n_name    | lf_last_char_hex | crlf_last_char_hex | gold_last_char_hex |
++-------------+-----------+------------------+--------------------+--------------------+
+|           0 | ALGERIA   | 0D               | 6F                 | 6F                 |
+|           1 | ARGENTINA | 0D               | 70                 | 70                 |
+|           2 | BRAZIL    | 0D               | 20                 | 20                 |
+|           3 | CANADA    | 0D               | 6E                 | 6E                 |
+|           4 | EGYPT     | 0D               | 66                 | 66                 |
++-------------+-----------+------------------+--------------------+--------------------+
+5 rows in set (0.023 sec)
+
+--------------
+-- 证据 3：与金表按主键连接，比较末列长度差 —— 预期 lf 每行 +1，crlf 每行 0
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'lf'   AS t, CHAR_LENGTH(l.n_comment) - CHAR_LENGTH(g.n_comment) AS len_diff, COUNT(*) AS n_rows
+  FROM e02_nation_lf l JOIN nation g ON g.n_nationkey = l.n_nationkey GROUP BY CHAR_LENGTH(l.n_comment) - CHAR_LENGTH(g.n_comment)
+UNION ALL
+SELECT 'crlf', CHAR_LENGTH(c.n_comment) - CHAR_LENGTH(g.n_comment), COUNT(*)
+  FROM e02_nation_crlf c JOIN nation g ON g.n_nationkey = c.n_nationkey GROUP BY CHAR_LENGTH(c.n_comment) - CHAR_LENGTH(g.n_comment)
+--------------
+
++------+----------+--------+
+| t    | len_diff | n_rows |
++------+----------+--------+
+| lf   |        1 |     25 |
+| crlf |        0 |     25 |
++------+----------+--------+
+2 rows in set (0.025 sec)
+
+--------------
+-- 证据 4：按"注释原文"等值连接金表的命中行数 —— 预期 lf 0（业务上"查不到"）/ crlf 25
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'lf' AS t, COUNT(*) AS hits_on_n_comment FROM e02_nation_lf l JOIN nation g ON g.n_comment = l.n_comment
+UNION ALL SELECT 'crlf', COUNT(*) FROM e02_nation_crlf c JOIN nation g ON g.n_comment = c.n_comment
+--------------
+
++------+-------------------+
+| t    | hits_on_n_comment |
++------+-------------------+
+| lf   |                 0 |
+| crlf |                25 |
++------+-------------------+
+2 rows in set (0.004 sec)
+
+--------------
+-- 证据 5：只有末列受影响 —— 非末列 n_name、n_regionkey 与金表逐行相等的行数（lf 也应是 25）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'lf' AS t, SUM(l.n_name = g.n_name AND l.n_regionkey = g.n_regionkey) AS non_last_cols_equal, COUNT(*) AS n_rows
+  FROM e02_nation_lf l JOIN nation g ON g.n_nationkey = l.n_nationkey
+UNION ALL SELECT 'crlf', SUM(c.n_name = g.n_name AND c.n_regionkey = g.n_regionkey), COUNT(*)
+  FROM e02_nation_crlf c JOIN nation g ON g.n_nationkey = c.n_nationkey
+--------------
+
++------+---------------------+--------+
+| t    | non_last_cols_equal | n_rows |
++------+---------------------+--------+
+| lf   |                  25 |     25 |
+| crlf |                  25 |     25 |
++------+---------------------+--------+
+2 rows in set (0.007 sec)
+
+--------------
+-- 证据 6：整表校验和与末列最大长度 —— crlf 与金表完全一致；lf 的最大长度 115 = 114 + 1，仍小于上限 152 → 不报错
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'nation（金表）' AS t, SUM(CRC32(CONCAT_WS('|', n_nationkey, n_name, n_regionkey, n_comment))) AS crc_sum, MAX(CHAR_LENGTH(n_comment)) AS max_len FROM nation
+UNION ALL SELECT 'e02_nation_crlf', SUM(CRC32(CONCAT_WS('|', n_nationkey, n_name, n_regionkey, n_comment))), MAX(CHAR_LENGTH(n_comment)) FROM e02_nation_crlf
+UNION ALL SELECT 'e02_nation_lf',   SUM(CRC32(CONCAT_WS('|', n_nationkey, n_name, n_regionkey, n_comment))), MAX(CHAR_LENGTH(n_comment)) FROM e02_nation_lf
+--------------
+
++--------------------+-------------+---------+
+| t                  | crc_sum     | max_len |
++--------------------+-------------+---------+
+| nation（金表）     | 54858902867 |     114 |
+| e02_nation_crlf    | 54858902867 |     114 |
+| e02_nation_lf      | 50456322702 |     115 |
++--------------------+-------------+---------+
+3 rows in set (0.003 sec)
+
+--------------
+-- 清理本实验副本
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP TABLE e02_nation_lf
+--------------
+
+Query OK, 0 rows affected (0.194 sec)
+
+--------------
+DROP TABLE e02_nation_crlf
+--------------
+
+Query OK, 0 rows affected (0.074 sec)
+
+--------------
+SHOW TABLES LIKE 'e02%'
+--------------
+
+Empty set (0.015 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:47:48 +0800 | exit=0 | wall=2s | log=logs/exp02/07_crlf_trap.log

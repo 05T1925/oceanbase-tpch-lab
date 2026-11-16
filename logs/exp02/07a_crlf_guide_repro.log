@@ -1,0 +1,145 @@
+-- run_sql.sh | start=2026-11-17 01:48:05 +0800 | sql=sql/exp02/07a_crlf_guide_repro.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 实验 A 补充：复现指导书 02 §2.3.4 的 region 截图（PDF 第 26 页）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书截图里 `select * from region` 的数据行【没有右边框 |、行首变成 " |"】，而表头正常 ——
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 这是值末尾的 \r 让终端光标回到行首、随后的 " |" 覆盖了行首两个字符。本文件用同一条 '\n' 导入语句复现它。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 注意：本日志里 SELECT * FROM e02_region_lf 的输出含原始 \r 字符（这正是证据），用 cat 查看会出现与指导书相同的错位。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 副本 e02_region_lf 在末尾删除。运行：bash scripts/run_sql.sh sql/exp02/07a_crlf_guide_repro.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:48:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_region_lf
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.010 sec)
+
+--------------
+CREATE TABLE e02_region_lf (r_regionkey INTEGER NOT NULL, r_name CHAR(25) NOT NULL, r_comment VARCHAR(152))
+--------------
+
+Query OK, 0 rows affected (0.066 sec)
+
+--------------
+-- 与指导书原句一致（只换了文件路径）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+load data infile '/root/tpch/region.txt' into table e02_region_lf fields terminated by '|' lines terminated by '\n'
+--------------
+
+Query OK, 5 rows affected (0.018 sec)
+Records: 5  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+-- 终端显示：与指导书截图相同的错位
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT * FROM e02_region_lf
+--------------
+
++-------------+-------------+-------------------------------+
+| r_regionkey | r_name      | r_comment                     |
++-------------+-------------+-------------------------------+
+|           0 | AFRICA      | furiously special foxes hagg |
+|           1 | AMERICA     | furiously special foxes hagg |
+|           2 | ASIA        | furiously special foxes hagg |
+|           3 | EUROPE      | furiously special foxes hagg |
+|           4 | MIDDLE EAST | furiously special foxes hagg |
++-------------+-------------+-------------------------------+
+5 rows in set (0.002 sec)
+
+--------------
+-- 金表对照：显示正常
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT * FROM region
+--------------
+
++-------------+-------------+------------------------------+
+| r_regionkey | r_name      | r_comment                    |
++-------------+-------------+------------------------------+
+|           0 | AFRICA      | furiously special foxes hagg |
+|           1 | AMERICA     | furiously special foxes hagg |
+|           2 | ASIA        | furiously special foxes hagg |
+|           3 | EUROPE      | furiously special foxes hagg |
+|           4 | MIDDLE EAST | furiously special foxes hagg |
++-------------+-------------+------------------------------+
+5 rows in set (0.002 sec)
+
+--------------
+-- 量化：末列长度 29 vs 28（列宽因此多 1，正是指导书截图里 R_COMMENT 列横线多出的一格）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT l.r_regionkey, CHAR_LENGTH(l.r_comment) AS lf_len, CHAR_LENGTH(g.r_comment) AS gold_len, HEX(RIGHT(l.r_comment, 1)) AS lf_last_char_hex
+  FROM e02_region_lf l JOIN region g ON g.r_regionkey = l.r_regionkey ORDER BY l.r_regionkey
+--------------
+
++-------------+--------+----------+------------------+
+| r_regionkey | lf_len | gold_len | lf_last_char_hex |
++-------------+--------+----------+------------------+
+|           0 |     29 |       28 | 0D               |
+|           1 |     29 |       28 | 0D               |
+|           2 |     29 |       28 | 0D               |
+|           3 |     29 |       28 | 0D               |
+|           4 |     29 |       28 | 0D               |
++-------------+--------+----------+------------------+
+5 rows in set (0.006 sec)
+
+--------------
+DROP TABLE e02_region_lf
+--------------
+
+Query OK, 0 rows affected (0.040 sec)
+
+--------------
+SHOW TABLES LIKE 'e02%'
+--------------
+
+Empty set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:48:06 +0800 | exit=0 | wall=1s | log=logs/exp02/07a_crlf_guide_repro.log
