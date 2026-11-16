@@ -48,3 +48,10 @@ DROP TABLE e97_x ok
 保留    : （无）
 删除顺序: 视图[] → 表[]
 dry-run：未执行任何 DROP
+
+-- clean_copies.sh | 2026-11-17 02:03:29 +0800 | keep=（无） | dry_run=1
+待删视图: （无）
+待删表  : （无）
+保留    : （无）
+删除顺序: 视图[] → 表[]
+dry-run：未执行任何 DROP

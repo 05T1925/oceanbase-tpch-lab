@@ -1,0 +1,23 @@
+-- component_versions | 2026-11-17 01:51:14 +0800
+$ obd --version
+OceanBase Deploy: 2.9.1
+REVISION: a6e87f5b7d61a7e9ec98db1779a99e4c136556b8
+BUILD_BRANCH: HEAD
+$ /root/ob/bin/obshell version
+4.2.3.1-52024053020$ ls /root/obagent/bin
+ob_agentctl
+ob_agentd
+ob_mgragent
+ob_monagent
+$ ss/netstat listening ports
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess                               
+LISTEN 0      4096       127.0.0.1:2886      0.0.0.0:*    users:(("obshell",pid=112,fd=9))     
+LISTEN 0      1024         0.0.0.0:2881      0.0.0.0:*    users:(("observer",pid=58,fd=121))   
+LISTEN 0      1024         0.0.0.0:2881      0.0.0.0:*    users:(("observer",pid=58,fd=118))   
+LISTEN 0      1024         0.0.0.0:2881      0.0.0.0:*    users:(("observer",pid=58,fd=115))   
+LISTEN 0      1024         0.0.0.0:2881      0.0.0.0:*    users:(("observer",pid=58,fd=112))   
+LISTEN 0      1024         0.0.0.0:2882      0.0.0.0:*    users:(("observer",pid=58,fd=69))    
+LISTEN 0      4096               *:8089            *:*    users:(("ob_mgragent",pid=1226,fd=7))
+LISTEN 0      4096               *:8088            *:*    users:(("ob_monagent",pid=1225,fd=8))
+$ ps (obproxy / prometheus / grafana / ocp)
+(none)

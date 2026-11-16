@@ -122,3 +122,15 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 5. **obclient 行为**：经管道输出时必须 `--unbuffered`，否则 ERROR 行跑到日志开头（`run_sql.sh` 已加；对照见 `logs/exp02/02a_sfp_tcp_probe.first_run_buffered.log`）；即使加了，ERROR 行也可能出现在出错语句回显的**紧上方**。`-f/--force` 时退出码恒为 0，以日志 ERROR 行为准。`-c` 会把纯注释行当作空语句回显（`Query OK, 0 rows affected`），无害。
 6. **超时**：会话默认 `ob_query_timeout=10s`，扫 lineitem 的重查询要在 SQL 文件开头 `SET ob_query_timeout = …`（会话级，不改 GLOBAL）。
 7. **库 `test`**：test 租户自带一个名为 `test` 的空库，`env_probe_test.sql` 的 CHECK 探针表建在那里并已删除。
+
+## 9 P1b 追加的事实（2026-11-17）
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| 组件版本 | OBD **2.9.1**、obshell **4.2.3.1**、OBAgent 4.2.2；无 obproxy / OCP Express / Prometheus / Grafana / 运行中的 ob-configserver | `logs/exp02/09_component_versions.log` |
+| 容器内监听端口 | 2881（SQL，**唯一映射到宿主**）、2882（RPC）、2886（obshell，仅容器内 127.0.0.1）、8088（monagent）、8089（mgragent） | 同上 |
+| LOAD DATA 遇超长值 | 严格模式下报 `ERROR 1406 (22001): Data too long for column`（**不带列名和行号**），整条 LOAD 回滚（表内 0 行） | `logs/exp02/07b_crlf_tight_err.log` |
+| `'\n'` 导入 CRLF 文件 | 列宽有余量时 0 Warnings、`SHOW WARNINGS` 为空，末列静默带 `\r` | `logs/exp02/07_crlf_trap.log` |
+| 优化器利用外键 | `NOT EXISTS` 反连接若能由外键推出必为空，计划退化为带 `startup_filter([0])` 的扫描、不读子查询表；连接键写成 `col + 0` 可阻止这一改写 | `logs/exp01/01_cardinality.log`（C9） |
+| CASE 中的相关子查询 | 计划为 `SUBPLAN FILTER`，逐行执行（30000 行 63.5 s）；改写为 LEFT JOIN 后 0.038 s | `logs/exp01/01b_c7_correlated_variant.log` |
+| DOUBLE 累加 | `SUM(CAST(l_extendedprice AS DOUBLE))` = 43494521137.7786（DECIMAL 为 …137.78），多次运行结果稳定 | `logs/exp02/08_decimal_vs_double.log` |

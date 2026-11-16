@@ -27,6 +27,10 @@ SELECT COUNT(DISTINCT l_shipinstruct) AS n_shipinstruct, MIN(l_shipinstruct) AS 
        COUNT(DISTINCT l_linestatus) AS n_linestatus
   FROM lineitem;
 
+-- [对照] 状态类列的实际取值（关系模式表里"含义"一栏引用）
+SELECT o_orderstatus, COUNT(*) AS orders FROM orders GROUP BY o_orderstatus ORDER BY o_orderstatus;
+SELECT l_returnflag, l_linestatus, COUNT(*) AS n_rows FROM lineitem GROUP BY l_returnflag, l_linestatus ORDER BY l_returnflag, l_linestatus;
+
 -- [A5] ps_availqty 的取值范围（标准 TPC-H 为 1～9999 随机）
 SELECT MIN(ps_availqty) AS min_availqty, MAX(ps_availqty) AS max_availqty,
        COUNT(DISTINCT ps_availqty) AS n_values, COUNT(*) AS partsupp_rows

@@ -1,0 +1,176 @@
+-- run_sql.sh | start=2026-11-17 01:53:36 +0800 | sql=sql/exp01/01b_c7_correlated_variant.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 1 章 · C7 的另一种写法（留作对照）：在 CASE 里用相关 EXISTS 子查询统计"有订单的客户"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 结果应与 01_cardinality.sql 中的 LEFT JOIN 写法完全相同（10000/0、10000/10000、10000/9999），
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 但 OB 会对 30000 个客户逐行执行子查询，耗时显著更长（首次运行约 69 s）。本文件只为留下耗时证据。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 只读查询。运行：bash scripts/run_sql.sh sql/exp01/01b_c7_correlated_variant.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:53:37 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 写法 1：CASE + 相关 EXISTS（慢）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT c.c_custkey % 3 AS custkey_mod3, COUNT(*) AS customers,
+       SUM(CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.o_custkey = c.c_custkey) THEN 1 ELSE 0 END) AS with_orders
+  FROM customer c GROUP BY c.c_custkey % 3 ORDER BY custkey_mod3
+--------------
+
++--------------+-----------+-------------+
+| custkey_mod3 | customers | with_orders |
++--------------+-----------+-------------+
+|            0 |     10000 |           0 |
+|            1 |     10000 |       10000 |
+|            2 |     10000 |        9999 |
++--------------+-----------+-------------+
+3 rows in set (1 min 3.525 sec)
+
+--------------
+-- 写法 2：LEFT JOIN 去重后的下单客户（快，01_cardinality.sql 采用）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT c.c_custkey % 3 AS custkey_mod3, COUNT(*) AS customers, COUNT(d.o_custkey) AS with_orders
+  FROM customer c LEFT JOIN (SELECT DISTINCT o_custkey FROM orders) d ON d.o_custkey = c.c_custkey
+ GROUP BY c.c_custkey % 3 ORDER BY custkey_mod3
+--------------
+
++--------------+-----------+-------------+
+| custkey_mod3 | customers | with_orders |
++--------------+-----------+-------------+
+|            0 |     10000 |           0 |
+|            1 |     10000 |       10000 |
+|            2 |     10000 |        9999 |
++--------------+-----------+-------------+
+3 rows in set (0.038 sec)
+
+--------------
+-- 两种写法的执行计划
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT c.c_custkey % 3 AS custkey_mod3, COUNT(*) AS customers,
+       SUM(CASE WHEN EXISTS (SELECT 1 FROM orders o WHERE o.o_custkey = c.c_custkey) THEN 1 ELSE 0 END) AS with_orders
+  FROM customer c GROUP BY c.c_custkey % 3 ORDER BY custkey_mod3
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                      |
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                           |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                                                                           |
+| -----------------------------------------------------                                                                                           |
+| |0 |MERGE GROUP BY       |    |30000   |251973      |                                                                                           |
+| |1 |└─SORT               |    |30000   |249753      |                                                                                           |
+| |2 |  └─SUBPLAN FILTER   |    |30000   |243689      |                                                                                           |
+| |3 |    ├─TABLE FULL SCAN|c   |30000   |1023        |                                                                                           |
+| |4 |    └─TABLE FULL SCAN|o   |1       |9           |                                                                                           |
+| =====================================================                                                                                           |
+| Outputs & filters:                                                                                                                              |
+| -------------------------------------                                                                                                           |
+|   0 - output([c.c_custkey % 3], [T_FUN_COUNT(*)], [T_FUN_SUM(CASE WHEN (T_OP_EXISTS, subquery(1)) THEN 1 ELSE 0 END)]), filter(nil), rowset=256 |
+|       group([c.c_custkey % 3]), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(CASE WHEN (T_OP_EXISTS, subquery(1)) THEN 1 ELSE 0 END)])                 |
+|   1 - output([c.c_custkey % 3], [(T_OP_EXISTS, subquery(1))]), filter(nil), rowset=256                                                          |
+|       sort_keys([c.c_custkey % 3, ASC])                                                                                                         |
+|   2 - output([c.c_custkey % 3], [(T_OP_EXISTS, subquery(1))]), filter(nil), rowset=256                                                          |
+|       exec_params_([c.c_custkey(:0)]), onetime_exprs_(nil), init_plan_idxs_(nil), use_batch=false                                               |
+|   3 - output([c.c_custkey]), filter(nil), rowset=256                                                                                            |
+|       access([c.c_custkey]), partitions(p0)                                                                                                     |
+|       is_index_back=false, is_global_index=false,                                                                                               |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                                                     |
+|   4 - output([1]), filter([o.o_custkey = :0]), rowset=256                                                                                       |
+|       access([o.o_custkey]), partitions(p0)                                                                                                     |
+|       limit(1), offset(nil), is_index_back=false, is_global_index=false, filter_before_indexback[false],                                        |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                                                                    |
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT c.c_custkey % 3 AS custkey_mod3, COUNT(*) AS customers, COUNT(d.o_custkey) AS with_orders
+  FROM customer c LEFT JOIN (SELECT DISTINCT o_custkey FROM orders) d ON d.o_custkey = c.c_custkey
+ GROUP BY c.c_custkey % 3 ORDER BY custkey_mod3
+--------------
+
++--------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                             |
++--------------------------------------------------------------------------------------------------------+
+| =============================================================                                          |
+| |ID|OPERATOR                   |NAME  |EST.ROWS|EST.TIME(us)|                                          |
+| -------------------------------------------------------------                                          |
+| |0 |MERGE GROUP BY             |      |13469   |46623       |                                          |
+| |1 |└─SORT                     |      |30000   |44501       |                                          |
+| |2 |  └─MERGE OUTER JOIN       |      |30000   |37479       |                                          |
+| |3 |    ├─TABLE FULL SCAN      |c     |30000   |1023        |                                          |
+| |4 |    └─SORT                 |      |100     |35329       |                                          |
+| |5 |      └─SUBPLAN SCAN       |d     |100     |35319       |                                          |
+| |6 |        └─HASH DISTINCT    |      |100     |35318       |                                          |
+| |7 |          └─TABLE FULL SCAN|orders|300000  |10191       |                                          |
+| =============================================================                                          |
+| Outputs & filters:                                                                                     |
+| -------------------------------------                                                                  |
+|   0 - output([c.c_custkey % 3], [T_FUN_COUNT(*)], [T_FUN_COUNT(d.o_custkey)]), filter(nil), rowset=256 |
+|       group([c.c_custkey % 3]), agg_func([T_FUN_COUNT(*)], [T_FUN_COUNT(d.o_custkey)])                 |
+|   1 - output([c.c_custkey % 3], [d.o_custkey]), filter(nil), rowset=256                                |
+|       sort_keys([c.c_custkey % 3, ASC])                                                                |
+|   2 - output([c.c_custkey % 3], [d.o_custkey]), filter(nil), rowset=256                                |
+|       equal_conds([d.o_custkey = c.c_custkey]), other_conds(nil)                                       |
+|       merge_directions([ASC])                                                                          |
+|   3 - output([c.c_custkey]), filter(nil), rowset=256                                                   |
+|       access([c.c_custkey]), partitions(p0)                                                            |
+|       is_index_back=false, is_global_index=false,                                                      |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                            |
+|   4 - output([d.o_custkey]), filter(nil), rowset=256                                                   |
+|       sort_keys([d.o_custkey, ASC])                                                                    |
+|   5 - output([d.o_custkey]), filter(nil), rowset=256                                                   |
+|       access([d.o_custkey])                                                                            |
+|   6 - output([orders.o_custkey]), filter(nil), rowset=256                                              |
+|       distinct([orders.o_custkey])                                                                     |
+|   7 - output([orders.o_custkey]), filter(nil), rowset=256                                              |
+|       access([orders.o_custkey]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false,                                                      |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                      |
++--------------------------------------------------------------------------------------------------------+
+35 rows in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:54:41 +0800 | exit=0 | wall=65s | log=logs/exp01/01b_c7_correlated_variant.log

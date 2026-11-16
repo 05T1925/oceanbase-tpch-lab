@@ -1,4 +1,4 @@
--- run_sql.sh | start=2026-11-17 01:46:04 +0800 | sql=sql/exp01/02_deviation.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+-- run_sql.sh | start=2026-11-17 01:53:25 +0800 | sql=sql/exp01/02_deviation.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
 --------------
 -- 第 1 章 · 数据偏离的库内确认：基线 docs/01 §2 的 A1～A10 此前是用 awk 在原始 txt 上算的，这里给出库内 SQL 证据
 --------------
@@ -18,7 +18,7 @@ SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
 +---------------------+------------------------------+-----------------+----------------+
 | NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
 +---------------------+------------------------------+-----------------+----------------+
-| 2026-11-17 01:46:05 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
+| 2026-11-17 01:53:26 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
 +---------------------+------------------------------+-----------------+----------------+
 1 row in set (0.000 sec)
 
@@ -32,7 +32,7 @@ Query OK, 0 rows affected (0.001 sec)
 -- [A4] 客户的国家分布：30000 个客户是否全部在 nation 0（ALGERIA）
 --------------
 
-Query OK, 0 rows affected (0.000 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 SELECT c.c_nationkey, n.n_name, COUNT(*) AS customers
@@ -45,13 +45,13 @@ SELECT c.c_nationkey, n.n_name, COUNT(*) AS customers
 +-------------+---------+-----------+
 |           0 | ALGERIA |     30000 |
 +-------------+---------+-----------+
-1 row in set (0.018 sec)
+1 row in set (0.009 sec)
 
 --------------
 -- [A4] 客户电话前两位（TPC-H 规则：电话国家码 = nationkey + 10）
 --------------
 
-Query OK, 0 rows affected (0.000 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 SELECT LEFT(c_phone, 2) AS phone_prefix, COUNT(*) AS customers FROM customer GROUP BY LEFT(c_phone, 2) ORDER BY phone_prefix
@@ -62,7 +62,7 @@ SELECT LEFT(c_phone, 2) AS phone_prefix, COUNT(*) AS customers FROM customer GRO
 +--------------+-----------+
 | 10           |     30000 |
 +--------------+-----------+
-1 row in set (0.010 sec)
+1 row in set (0.006 sec)
 
 --------------
 -- [A4] 对照：供应商的电话国家码是否也满足 nationkey + 10（供应商的国家分布正常，用来证明规则本身成立）
@@ -81,13 +81,13 @@ SELECT SUM(CASE WHEN CAST(LEFT(s_phone, 2) AS SIGNED) = s_nationkey + 10 THEN 1 
 +--------------------+-----------+------------------+
 |               2000 |      2000 |               25 |
 +--------------------+-----------+------------------+
-1 row in set (0.005 sec)
+1 row in set (0.003 sec)
 
 --------------
 -- [A1][A2] p_name、p_type 的不同取值数与取值；[对照] 同表其他列的取值数是正常的
 --------------
 
-Query OK, 0 rows affected (0.001 sec)
+Query OK, 0 rows affected (0.000 sec)
 
 --------------
 SELECT COUNT(DISTINCT p_name) AS n_p_name, MIN(p_name) AS p_name_value,
@@ -102,7 +102,7 @@ SELECT COUNT(DISTINCT p_name) AS n_p_name, MIN(p_name) AS p_name_value,
 +----------+---------------------------------------+----------+-----------------------+----------+-----------+---------------+----------+
 |        1 | almond antique aquamarine azure beige |        1 | STANDARD ANODIZED TIN |        5 |        25 |            40 |       50 |
 +----------+---------------------------------------+----------+-----------------------+----------+-----------+---------------+----------+
-1 row in set (0.338 sec)
+1 row in set (0.344 sec)
 
 --------------
 -- [A3] l_shipinstruct 的取值数与取值；[对照] l_shipmode、l_returnflag、l_linestatus
@@ -122,13 +122,46 @@ SELECT COUNT(DISTINCT l_shipinstruct) AS n_shipinstruct, MIN(l_shipinstruct) AS 
 +----------------+--------------------+------------+--------------+--------------+
 |              1 | DELIVER IN PERSON  |          7 |            3 |            2 |
 +----------------+--------------------+------------+--------------+--------------+
-1 row in set (7.586 sec)
+1 row in set (7.201 sec)
+
+--------------
+-- [对照] 状态类列的实际取值（关系模式表里"含义"一栏引用）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_orderstatus, COUNT(*) AS orders FROM orders GROUP BY o_orderstatus ORDER BY o_orderstatus
+--------------
+
++---------------+--------+
+| o_orderstatus | orders |
++---------------+--------+
+| F             | 145900 |
+| O             | 146321 |
+| P             |   7779 |
++---------------+--------+
+3 rows in set (0.022 sec)
+
+--------------
+SELECT l_returnflag, l_linestatus, COUNT(*) AS n_rows FROM lineitem GROUP BY l_returnflag, l_linestatus ORDER BY l_returnflag, l_linestatus
+--------------
+
++--------------+--------------+--------+
+| l_returnflag | l_linestatus | n_rows |
++--------------+--------------+--------+
+| A            | F            | 295349 |
+| N            | F            |   7878 |
+| N            | O            | 600626 |
+| R            | F            | 296116 |
++--------------+--------------+--------+
+4 rows in set (0.144 sec)
 
 --------------
 -- [A5] ps_availqty 的取值范围（标准 TPC-H 为 1～9999 随机）
 --------------
 
-Query OK, 0 rows affected (0.002 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 SELECT MIN(ps_availqty) AS min_availqty, MAX(ps_availqty) AS max_availqty,
@@ -141,7 +174,7 @@ SELECT MIN(ps_availqty) AS min_availqty, MAX(ps_availqty) AS max_availqty,
 +--------------+--------------+----------+---------------+
 |            1 |            1 |        1 |        160000 |
 +--------------+--------------+----------+---------------+
-1 row in set (0.044 sec)
+1 row in set (0.055 sec)
 
 --------------
 -- [A6] o_shippriority 的取值范围；[对照] o_orderpriority 的分布
@@ -159,7 +192,7 @@ SELECT MIN(o_shippriority) AS min_shippriority, MAX(o_shippriority) AS max_shipp
 +------------------+------------------+----------+
 |                0 |                0 |        1 |
 +------------------+------------------+----------+
-1 row in set (0.119 sec)
+1 row in set (0.180 sec)
 
 --------------
 SELECT o_orderpriority, COUNT(*) AS orders FROM orders GROUP BY o_orderpriority ORDER BY o_orderpriority
@@ -174,7 +207,7 @@ SELECT o_orderpriority, COUNT(*) AS orders FROM orders GROUP BY o_orderpriority 
 | 4-NOT SPECIFIED |  60113 |
 | 5-LOW           |  60325 |
 +-----------------+--------+
-5 rows in set (0.038 sec)
+5 rows in set (0.040 sec)
 
 --------------
 -- [A7] l_quantity 的范围与"数量 > 100"的行数（03-Q5 第二分支）
@@ -193,7 +226,7 @@ SELECT MIN(l_quantity) AS min_qty, MAX(l_quantity) AS max_qty,
 +---------+---------+------------+
 |    1.00 |   50.00 |          0 |
 +---------+---------+------------+
-1 row in set (0.116 sec)
+1 row in set (0.127 sec)
 
 --------------
 -- [A8] 发货日期晚于预计到达日期（l_shipdate > l_commitdate）的行数与占比
@@ -205,7 +238,7 @@ Query OK, 0 rows affected (0.001 sec)
 -- [A9] 实际到达早于预计到达（l_receiptdate < l_commitdate）的行数（03-Q8）
 --------------
 
-Query OK, 0 rows affected (0.000 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 SELECT SUM(CASE WHEN l_shipdate > l_commitdate THEN 1 ELSE 0 END) AS ship_after_commit,
@@ -221,7 +254,7 @@ SELECT SUM(CASE WHEN l_shipdate > l_commitdate THEN 1 ELSE 0 END) AS ship_after_
 +-------------------+-----------------------+-----------------------+---------------------+---------------+
 |            903703 |                 75.31 |                133613 |                   0 |       1199969 |
 +-------------------+-----------------------+-----------------------+---------------------+---------------+
-1 row in set (0.199 sec)
+1 row in set (0.197 sec)
 
 --------------
 -- [A10] 候选键：名称/电话是否唯一（04 候选键实验用）；p_name 不唯一（A1）
@@ -246,7 +279,7 @@ UNION ALL SELECT 'part.p_name',      COUNT(DISTINCT p_name),  COUNT(*) FROM part
 | customer.c_phone |      30000 |  30000 |
 | part.p_name      |          1 |  40000 |
 +------------------+------------+--------+
-5 rows in set (0.238 sec)
+5 rows in set (0.236 sec)
 
 --------------
 -- [日期] 日期被整体平移：标准 TPC-H 的订单日期为 1992-01-01～1998-08-02，这里为 2015～2021
@@ -277,7 +310,7 @@ SELECT MIN(l_shipdate) AS min_shipdate, MAX(l_shipdate) AS max_shipdate,
 +--------------+--------------+----------------+----------------+-----------------+-----------------+
 | 2015-01-02   | 2021-12-01   | 2015-01-31     | 2021-09-01     | 2015-01-04      | 2021-12-30      |
 +--------------+--------------+----------------+----------------+-----------------+-----------------+
-1 row in set (0.146 sec)
+1 row in set (0.157 sec)
 
 --------------
 SELECT YEAR(o_orderdate) AS yr, COUNT(*) AS orders FROM orders GROUP BY YEAR(o_orderdate) ORDER BY yr
@@ -294,7 +327,7 @@ SELECT YEAR(o_orderdate) AS yr, COUNT(*) AS orders FROM orders GROUP BY YEAR(o_o
 | 2020 |  45393 |
 | 2021 |  27047 |
 +------+--------+
-7 rows in set (0.037 sec)
+7 rows in set (0.036 sec)
 
 Bye
--- run_sql.sh | end=2026-11-17 01:46:14 +0800 | exit=0 | wall=10s | log=logs/exp01/02_deviation.log
+-- run_sql.sh | end=2026-11-17 01:53:35 +0800 | exit=0 | wall=10s | log=logs/exp01/02_deviation.log
