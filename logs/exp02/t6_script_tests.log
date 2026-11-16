@@ -1,0 +1,88 @@
+-- T6 脚本测试 | 2026-11-17 01:07:45 +0800
+
+################ $ bash scripts/clean_copies.sh --dry-run
+
+-- clean_copies.sh | 2026-11-17 01:07:46 +0800 | keep=（无） | dry_run=1
+待删视图: e97_v
+待删表  : e94_survivor e95_p e95_ref_gold e96_k e97_x e98_a e98_b e98_c
+保留    : （无）
+删除顺序: 视图[e97_v] → 表[e94_survivor e95_ref_gold e96_k e97_x e98_c e95_p e98_b e98_a]
+dry-run：未执行任何 DROP
+################ exit=0
+
+################ $ bash scripts/reset_tpch.sh
+reset_tpch.sh 将：检查外键引用 → 依次 DROP lineitem orders customer partsupp part supplier nation region → load_tpch.sh 重建并与基线比对（约 2～3 分钟）
+确认执行请加 --yes
+################ exit=2
+
+################ $ bash scripts/reset_tpch.sh --yes
+-- reset_tpch.sh | start 2026-11-17 01:07:51 +0800 | logdir=logs/exp02/reset_20261117_010750
+
+[2026-11-17 01:07:51] ==== 检查 1：非金表上指向金表的外键（存在则中止） ====
+table_name	constraint_name	referenced_table
+e95_ref_gold	fk_e95_ref_gold_region	region
+[ERROR] 以上表的外键指向金表，DROP 金表会失败。未删除任何对象。请先 bash scripts/clean_copies.sh 清理后再 reset。
+################ exit=1
+
+################ $ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 01:07:57）
+################ exit=0
+
+################ $ bash scripts/clean_copies.sh --keep e96_ --keep e94_ --keep e97_
+
+-- clean_copies.sh | 2026-11-17 01:07:58 +0800 | keep=e96_ e94_ e97_ | dry_run=0
+待删视图: （无）
+待删表  : e95_p e95_ref_gold e98_a e98_b e98_c
+保留    : e97_v(view) e94_survivor e96_k e97_x
+阻断：以下不删除的表有外键指向待删表：
+  e96_k -> e95_p
+[ERROR] 未删除任何对象。请调整 --keep，或先手工删除这些外键。
+################ exit=1
+
+################ $ bash scripts/clean_copies.sh --keep e94_ --keep e97_
+
+-- clean_copies.sh | 2026-11-17 01:08:00 +0800 | keep=e94_ e97_ | dry_run=0
+待删视图: （无）
+待删表  : e95_p e95_ref_gold e96_k e98_a e98_b e98_c
+保留    : e97_v(view) e94_survivor e97_x
+删除顺序: 视图[] → 表[e95_ref_gold e96_k e98_c e95_p e98_b e98_a]
+DROP TABLE e95_ref_gold ok
+DROP TABLE e96_k ok
+DROP TABLE e98_c ok
+DROP TABLE e95_p ok
+DROP TABLE e98_b ok
+DROP TABLE e98_a ok
+清理后剩余的 eNN_ 对象：
+e94_survivor	BASE TABLE
+e97_v	VIEW
+e97_x	BASE TABLE
+（以上为空表示没有）
+################ exit=0
+
+################ reset 后副本存活检查
+e94_survivor rows	5
+################ $ bash scripts/clean_copies.sh
+
+-- clean_copies.sh | 2026-11-17 01:11:15 +0800 | keep=（无） | dry_run=0
+待删视图: e97_v
+待删表  : e94_survivor e97_x
+保留    : （无）
+删除顺序: 视图[e97_v] → 表[e94_survivor e97_x]
+DROP VIEW e97_v ok
+DROP TABLE e94_survivor ok
+DROP TABLE e97_x ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）
+################ exit=0
+################ SHOW TABLES
+customer
+lineitem
+nation
+orders
+part
+partsupp
+region
+supplier
+################ $ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 01:11:25）
+################ exit=0

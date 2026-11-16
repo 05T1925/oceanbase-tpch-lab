@@ -1,0 +1,176 @@
+-- run_sql.sh | start=2026-11-17 01:07:33 +0800 | sql=sql/exp02/06_copies_fixture.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 脚本测试夹具：为验证 clean_copies.sh / reset_tpch.sh 造一批 eNN_ 副本对象（测试完全部清掉）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 覆盖场景：
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   e98_a <- e98_b <- e98_c   三级外键链（必须按 c → b → a 顺序删）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   e97_x + 视图 e97_v        视图先于表删除
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   e96_k -> e95_p            保留 e96_ 而删 e95_ 时应被"阻断"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   e95_ref_gold -> region    副本外键指向金表：reset_tpch.sh 必须中止且不删任何东西
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   e94_survivor              无外键的普通副本（CREATE + INSERT…SELECT），reset 后应原样存活
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp02/06_copies_fixture.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:07:33 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+CREATE TABLE e98_a (id INT PRIMARY KEY)
+--------------
+
+Query OK, 0 rows affected (0.096 sec)
+
+--------------
+CREATE TABLE e98_b (id INT PRIMARY KEY, a_id INT, CONSTRAINT fk_e98_b_a FOREIGN KEY (a_id) REFERENCES e98_a(id))
+--------------
+
+Query OK, 0 rows affected (0.099 sec)
+
+--------------
+CREATE TABLE e98_c (id INT PRIMARY KEY, b_id INT, CONSTRAINT fk_e98_c_b FOREIGN KEY (b_id) REFERENCES e98_b(id))
+--------------
+
+Query OK, 0 rows affected (0.107 sec)
+
+--------------
+INSERT INTO e98_a VALUES (1)
+--------------
+
+Query OK, 1 row affected (0.011 sec)
+
+--------------
+INSERT INTO e98_b VALUES (1, 1)
+--------------
+
+Query OK, 1 row affected (0.015 sec)
+
+--------------
+INSERT INTO e98_c VALUES (1, 1)
+--------------
+
+Query OK, 1 row affected (0.010 sec)
+
+--------------
+CREATE TABLE e97_x (id INT PRIMARY KEY, v INT)
+--------------
+
+Query OK, 0 rows affected (0.061 sec)
+
+--------------
+CREATE VIEW  e97_v AS SELECT id, v FROM e97_x
+--------------
+
+Query OK, 0 rows affected (0.069 sec)
+
+--------------
+CREATE TABLE e95_p (id INT PRIMARY KEY)
+--------------
+
+Query OK, 0 rows affected (0.067 sec)
+
+--------------
+CREATE TABLE e96_k (id INT PRIMARY KEY, p_id INT, CONSTRAINT fk_e96_k_p FOREIGN KEY (p_id) REFERENCES e95_p(id))
+--------------
+
+Query OK, 0 rows affected (0.120 sec)
+
+--------------
+CREATE TABLE e95_ref_gold (id INT PRIMARY KEY, rk INT, CONSTRAINT fk_e95_ref_gold_region FOREIGN KEY (rk) REFERENCES region(r_regionkey))
+--------------
+
+Query OK, 0 rows affected (0.091 sec)
+
+--------------
+CREATE TABLE e94_survivor (r_regionkey INT NOT NULL, r_name CHAR(25) NOT NULL, r_comment VARCHAR(152))
+--------------
+
+Query OK, 0 rows affected (0.060 sec)
+
+--------------
+INSERT INTO e94_survivor SELECT * FROM region
+--------------
+
+Query OK, 5 rows affected (0.026 sec)
+Records: 5  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT table_name, table_type FROM information_schema.TABLES
+ WHERE table_schema = DATABASE() AND table_name REGEXP '^e[0-9]{2}_' ORDER BY table_name
+--------------
+
++--------------+------------+
+| table_name   | table_type |
++--------------+------------+
+| e94_survivor | BASE TABLE |
+| e95_p        | BASE TABLE |
+| e95_ref_gold | BASE TABLE |
+| e96_k        | BASE TABLE |
+| e97_v        | VIEW       |
+| e97_x        | BASE TABLE |
+| e98_a        | BASE TABLE |
+| e98_b        | BASE TABLE |
+| e98_c        | BASE TABLE |
++--------------+------------+
+9 rows in set (0.046 sec)
+
+--------------
+SELECT table_name, constraint_name, referenced_table_name FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name REGEXP '^e[0-9]{2}_' ORDER BY table_name
+--------------
+
++--------------+------------------------+-----------------------+
+| table_name   | constraint_name        | referenced_table_name |
++--------------+------------------------+-----------------------+
+| e95_ref_gold | fk_e95_ref_gold_region | region                |
+| e96_k        | fk_e96_k_p             | e95_p                 |
+| e98_b        | fk_e98_b_a             | e98_a                 |
+| e98_c        | fk_e98_c_b             | e98_b                 |
++--------------+------------------------+-----------------------+
+4 rows in set (0.028 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:07:34 +0800 | exit=0 | wall=2s | log=logs/exp02/06_copies_fixture.log

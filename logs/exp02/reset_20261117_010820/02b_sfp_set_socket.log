@@ -1,0 +1,67 @@
+-- run_sql.sh | start=2026-11-17 01:09:06 +0800 | sql=sql/exp02/02b_sfp_set_socket.sql | tenant=test user=root db=tpch_2024212936 conn=socket force=0
+--------------
+-- 第 2 章 · [U2] 经容器内本地 socket 连接【业务租户 test】设置 secure_file_priv
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书 §2.3.4 用 `obclient -S /root/ob/run/sql.s-ock -uroot@sys` 在 sys 租户上设：
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ① socket 路径 sql.s-ock 是排版错字，实际为 /root/ob/run/sql.sock（find /root/ob -name '*.sock' 确认）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ② secure_file_priv 是租户级变量，在 sys 上设对 test 租户的 LOAD DATA 无效，必须连业务租户设。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -S sql/exp02/02b_sfp_set_socket.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:09:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET GLOBAL secure_file_priv = '/root/tpch'
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- GLOBAL 变量对新会话生效：本会话里 SHOW VARIABLES 仍可能是旧值，以 02c（新连接）为准
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW GLOBAL VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:09:07 +0800 | exit=0 | wall=1s | log=logs/exp02/reset_20261117_010820/02b_sfp_set_socket.log

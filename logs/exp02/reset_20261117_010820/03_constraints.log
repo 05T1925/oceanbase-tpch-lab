@@ -1,0 +1,317 @@
+-- run_sql.sh | start=2026-11-17 01:10:12 +0800 | sql=sql/exp02/03_constraints.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 为 8 张表加 8 个主键 + 8 个外键（指导书 02 v1.4 §2.3.4 "为关系表添加约束"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 顺序、列与被参照列照抄指导书；唯一差异：外键显式命名 fk_<子表>_<父表>，便于后续章节引用和留证
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 主键在已有数据的表上追加 = 离线 DDL（重组整表）；每条耗时见 -vvv 的 "(x sec)"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 数据层面已确认 0 重复主键、0 孤儿外键（docs/01 §7），本文件若失败只能是语法/脚本问题
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp02/03_constraints.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:10:13 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 3600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_trx_timeout   = 3600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT @@foreign_key_checks
+--------------
+
++----------------------+
+| @@foreign_key_checks |
++----------------------+
+|                    1 |
++----------------------+
+1 row in set (0.000 sec)
+
+--------------
+ALTER TABLE region   ADD PRIMARY KEY (r_regionkey)
+--------------
+
+Query OK, 0 rows affected (0.608 sec)
+
+--------------
+ALTER TABLE nation   ADD PRIMARY KEY (n_nationkey)
+--------------
+
+Query OK, 0 rows affected (0.697 sec)
+
+--------------
+ALTER TABLE nation   ADD CONSTRAINT fk_nation_region     FOREIGN KEY (n_regionkey) REFERENCES region(r_regionkey)
+--------------
+
+Query OK, 0 rows affected (0.272 sec)
+
+--------------
+ALTER TABLE part     ADD PRIMARY KEY (p_partkey)
+--------------
+
+Query OK, 0 rows affected (0.782 sec)
+
+--------------
+ALTER TABLE supplier ADD PRIMARY KEY (s_suppkey)
+--------------
+
+Query OK, 0 rows affected (0.793 sec)
+
+--------------
+ALTER TABLE supplier ADD CONSTRAINT fk_supplier_nation   FOREIGN KEY (s_nationkey) REFERENCES nation(n_nationkey)
+--------------
+
+Query OK, 0 rows affected (0.267 sec)
+
+--------------
+ALTER TABLE partsupp ADD PRIMARY KEY (ps_partkey, ps_suppkey)
+--------------
+
+Query OK, 0 rows affected (2.722 sec)
+
+--------------
+ALTER TABLE customer ADD PRIMARY KEY (c_custkey)
+--------------
+
+Query OK, 0 rows affected (0.671 sec)
+
+--------------
+ALTER TABLE customer ADD CONSTRAINT fk_customer_nation   FOREIGN KEY (c_nationkey) REFERENCES nation(n_nationkey)
+--------------
+
+Query OK, 0 rows affected (0.257 sec)
+
+--------------
+ALTER TABLE lineitem ADD PRIMARY KEY (l_orderkey, l_linenumber)
+--------------
+
+Query OK, 0 rows affected (23.720 sec)
+
+--------------
+ALTER TABLE orders   ADD PRIMARY KEY (o_orderkey)
+--------------
+
+Query OK, 0 rows affected (4.032 sec)
+
+--------------
+ALTER TABLE partsupp ADD CONSTRAINT fk_partsupp_supplier FOREIGN KEY (ps_suppkey)  REFERENCES supplier(s_suppkey)
+--------------
+
+Query OK, 0 rows affected (0.249 sec)
+
+--------------
+ALTER TABLE partsupp ADD CONSTRAINT fk_partsupp_part     FOREIGN KEY (ps_partkey)  REFERENCES part(p_partkey)
+--------------
+
+Query OK, 0 rows affected (0.364 sec)
+
+--------------
+ALTER TABLE orders   ADD CONSTRAINT fk_orders_customer   FOREIGN KEY (o_custkey)   REFERENCES customer(c_custkey)
+--------------
+
+Query OK, 0 rows affected (0.268 sec)
+
+--------------
+ALTER TABLE lineitem ADD CONSTRAINT fk_lineitem_orders   FOREIGN KEY (l_orderkey)  REFERENCES orders(o_orderkey)
+--------------
+
+Query OK, 0 rows affected (0.459 sec)
+
+--------------
+ALTER TABLE lineitem ADD CONSTRAINT fk_lineitem_partsupp FOREIGN KEY (l_partkey, l_suppkey) REFERENCES partsupp(ps_partkey, ps_suppkey)
+--------------
+
+Query OK, 0 rows affected (0.770 sec)
+
+--------------
+-- 留证 1：约束清单（应为 8 个 PRIMARY KEY + 8 个 FOREIGN KEY）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, constraint_name, constraint_type
+  FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE()
+ ORDER BY constraint_type DESC, table_name, constraint_name
+--------------
+
++------------+----------------------+-----------------+
+| table_name | constraint_name      | constraint_type |
++------------+----------------------+-----------------+
+| customer   | PRIMARY              | PRIMARY KEY     |
+| e97_x      | PRIMARY              | PRIMARY KEY     |
+| lineitem   | PRIMARY              | PRIMARY KEY     |
+| nation     | PRIMARY              | PRIMARY KEY     |
+| orders     | PRIMARY              | PRIMARY KEY     |
+| part       | PRIMARY              | PRIMARY KEY     |
+| partsupp   | PRIMARY              | PRIMARY KEY     |
+| region     | PRIMARY              | PRIMARY KEY     |
+| supplier   | PRIMARY              | PRIMARY KEY     |
+| customer   | fk_customer_nation   | FOREIGN KEY     |
+| lineitem   | fk_lineitem_orders   | FOREIGN KEY     |
+| lineitem   | fk_lineitem_partsupp | FOREIGN KEY     |
+| nation     | fk_nation_region     | FOREIGN KEY     |
+| orders     | fk_orders_customer   | FOREIGN KEY     |
+| partsupp   | fk_partsupp_part     | FOREIGN KEY     |
+| partsupp   | fk_partsupp_supplier | FOREIGN KEY     |
+| supplier   | fk_supplier_nation   | FOREIGN KEY     |
++------------+----------------------+-----------------+
+17 rows in set (0.011 sec)
+
+--------------
+SELECT constraint_type, COUNT(*) AS n
+  FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE()
+ GROUP BY constraint_type
+--------------
+
++-----------------+------+
+| constraint_type | n    |
++-----------------+------+
+| PRIMARY KEY     |    9 |
+| FOREIGN KEY     |    8 |
++-----------------+------+
+2 rows in set (0.004 sec)
+
+--------------
+-- 留证 2：外键的参照关系与动作
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT constraint_name, table_name, referenced_table_name, update_rule, delete_rule
+  FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE()
+ ORDER BY table_name, constraint_name
+--------------
+
++----------------------+------------+-----------------------+-------------+-------------+
+| constraint_name      | table_name | referenced_table_name | update_rule | delete_rule |
++----------------------+------------+-----------------------+-------------+-------------+
+| fk_customer_nation   | customer   | nation                | RESTRICT    | RESTRICT    |
+| fk_lineitem_orders   | lineitem   | orders                | RESTRICT    | RESTRICT    |
+| fk_lineitem_partsupp | lineitem   | partsupp              | RESTRICT    | RESTRICT    |
+| fk_nation_region     | nation     | region                | RESTRICT    | RESTRICT    |
+| fk_orders_customer   | orders     | customer              | RESTRICT    | RESTRICT    |
+| fk_partsupp_part     | partsupp   | part                  | RESTRICT    | RESTRICT    |
+| fk_partsupp_supplier | partsupp   | supplier              | RESTRICT    | RESTRICT    |
+| fk_supplier_nation   | supplier   | nation                | RESTRICT    | RESTRICT    |
++----------------------+------------+-----------------------+-------------+-------------+
+8 rows in set (0.006 sec)
+
+--------------
+-- 留证 3：约束涉及的列（复合键按 ordinal_position）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, constraint_name, column_name, ordinal_position, referenced_table_name, referenced_column_name
+  FROM information_schema.KEY_COLUMN_USAGE
+ WHERE table_schema = DATABASE()
+ ORDER BY table_name, constraint_name, ordinal_position
+--------------
+
++------------+----------------------+--------------+------------------+-----------------------+------------------------+
+| table_name | constraint_name      | column_name  | ordinal_position | referenced_table_name | referenced_column_name |
++------------+----------------------+--------------+------------------+-----------------------+------------------------+
+| customer   | fk_customer_nation   | c_nationkey  |                1 | nation                | n_nationkey            |
+| customer   | PRIMARY              | c_custkey    |                1 | NULL                  | NULL                   |
+| e97_x      | PRIMARY              | id           |                1 | NULL                  | NULL                   |
+| lineitem   | fk_lineitem_orders   | l_orderkey   |                1 | orders                | o_orderkey             |
+| lineitem   | fk_lineitem_partsupp | l_partkey    |                1 | partsupp              | ps_partkey             |
+| lineitem   | fk_lineitem_partsupp | l_suppkey    |                2 | partsupp              | ps_suppkey             |
+| lineitem   | PRIMARY              | l_orderkey   |                1 | NULL                  | NULL                   |
+| lineitem   | PRIMARY              | l_linenumber |                2 | NULL                  | NULL                   |
+| nation     | fk_nation_region     | n_regionkey  |                1 | region                | r_regionkey            |
+| nation     | PRIMARY              | n_nationkey  |                1 | NULL                  | NULL                   |
+| orders     | fk_orders_customer   | o_custkey    |                1 | customer              | c_custkey              |
+| orders     | PRIMARY              | o_orderkey   |                1 | NULL                  | NULL                   |
+| part       | PRIMARY              | p_partkey    |                1 | NULL                  | NULL                   |
+| partsupp   | fk_partsupp_part     | ps_partkey   |                1 | part                  | p_partkey              |
+| partsupp   | fk_partsupp_supplier | ps_suppkey   |                1 | supplier              | s_suppkey              |
+| partsupp   | PRIMARY              | ps_partkey   |                1 | NULL                  | NULL                   |
+| partsupp   | PRIMARY              | ps_suppkey   |                2 | NULL                  | NULL                   |
+| region     | PRIMARY              | r_regionkey  |                1 | NULL                  | NULL                   |
+| supplier   | fk_supplier_nation   | s_nationkey  |                1 | nation                | n_nationkey            |
+| supplier   | PRIMARY              | s_suppkey    |                1 | NULL                  | NULL                   |
++------------+----------------------+--------------+------------------+-----------------------+------------------------+
+20 rows in set (0.059 sec)
+
+--------------
+-- 留证 4：最复杂的一张表的完整 DDL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW CREATE TABLE lineitem
+--------------
+
++----------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table    | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
++----------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| lineitem | CREATE TABLE `lineitem` (
+  `l_orderkey` int(11) NOT NULL,
+  `l_partkey` int(11) NOT NULL,
+  `l_suppkey` int(11) NOT NULL,
+  `l_linenumber` int(11) NOT NULL,
+  `l_quantity` decimal(15,2) NOT NULL,
+  `l_extendedprice` decimal(15,2) NOT NULL,
+  `l_discount` decimal(15,2) NOT NULL,
+  `l_tax` decimal(15,2) NOT NULL,
+  `l_returnflag` char(1) NOT NULL,
+  `l_linestatus` char(1) NOT NULL,
+  `l_shipdate` date NOT NULL,
+  `l_commitdate` date NOT NULL,
+  `l_receiptdate` date NOT NULL,
+  `l_shipinstruct` char(25) NOT NULL,
+  `l_shipmode` char(10) NOT NULL,
+  `l_comment` varchar(44) NOT NULL,
+  PRIMARY KEY (`l_orderkey`, `l_linenumber`),
+  CONSTRAINT `fk_lineitem_partsupp` FOREIGN KEY (`l_partkey`, `l_suppkey`) REFERENCES `tpch_2024212936`.`partsupp`(`ps_partkey`, `ps_suppkey`) ON UPDATE RESTRICT ON DELETE RESTRICT ,
+  CONSTRAINT `fk_lineitem_orders` FOREIGN KEY (`l_orderkey`) REFERENCES `tpch_2024212936`.`orders`(`o_orderkey`) ON UPDATE RESTRICT ON DELETE RESTRICT 
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++----------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.009 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:10:50 +0800 | exit=0 | wall=38s | log=logs/exp02/reset_20261117_010820/03_constraints.log

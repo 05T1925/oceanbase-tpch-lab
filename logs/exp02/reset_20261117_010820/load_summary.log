@@ -1,0 +1,11 @@
+-- load_tpch.sh 汇总 | 结束 2026-11-17 01:11:02 +0800 | 总耗时 153s
+00 建库                          3s  logs/exp02/reset_20261117_010820/00_create_database.log
+01 建表（无约束）           2s  logs/exp02/reset_20261117_010820/01_create_tables.log
+拷数据进容器                29s  logs/exp02/reset_20261117_010820/copy_data.log
+02b secure_file_priv(socket)       2s  logs/exp02/reset_20261117_010820/02b_sfp_set_socket.log
+02c secure_file_priv 核对        2s  logs/exp02/reset_20261117_010820/02c_sfp_check.log
+02 导入 8 表                   53s  logs/exp02/reset_20261117_010820/02_load.log
+verify（加约束前）           7s  logs/exp02/reset_20261117_010820/verify_tpch_after_load.log
+03 加 8 PK + 8 FK                39s  logs/exp02/reset_20261117_010820/03_constraints.log
+verify（加约束后）           6s  logs/exp02/reset_20261117_010820/verify_tpch.log
+与金表基线比对              6s  logs/exp02/reset_20261117_010820/check_gold.log

@@ -16,6 +16,45 @@
 | `evidence/` | 截图与截图清单 |
 | `report/` | 最终报告 |
 
-## 从零复现
+## 从零复现（P1：环境 + 数据）
 
-（P1 完成后补全）
+前提：Windows + Docker Desktop（WSL2，`.wslconfig` 给到 `memory=10GB`）+ Git Bash；Docker 能拉 Docker Hub（本机走 Clash 代理 `127.0.0.1:7897`）；宿主空闲内存尽量 ≥4 GB。环境事实见 `ENV.md`。
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+export MSYS_NO_PATHCONV=1                       # Git Bash 必须：防止 /root/... 被改写成 Windows 路径
+
+# 1) 拉镜像（tag 4.2.1 = OB 4.2.1.7；脚本里用 digest 钉死）
+docker pull oceanbase/oceanbase-ce:4.2.1
+
+# 2) 启动容器 oblab（幂等；首次约 2.5 分钟到 boot success!，并给 root@test 设密码）
+bash scripts/ob_up.sh
+
+# 3) 一键：建库 → 建表 → 拷数据 → secure_file_priv → 导入 → verify → 加 8PK+8FK → verify → 比对基线（约 2.5 分钟）
+bash scripts/load_tpch.sh                       # 日志在 logs/exp02/load_<时间戳>/
+
+# 4) 以后每个阶段结束：金表与基线比对（47 项）
+bash scripts/check_gold.sh
+```
+
+P1 首次是逐步手工执行的，留证日志都在 `logs/exp02/`（`00_create_database` → `01_create_tables` → `copy_data` → `02a/02b/02c` secure_file_priv → `02_load` → `verify_tpch_after_load` → `03_constraints` → `verify_tpch` → `04_fk_validation_probe` → `05_sample`）。
+
+### 常用脚本
+
+| 脚本 | 作用 |
+|---|---|
+| `scripts/_env.sh` | 公共配置（容器、镜像 digest、密码、库名、金表清单），被其他脚本 source |
+| `scripts/ob_up.sh` | 幂等启动容器、等待 boot success、确保 root@test 密码 |
+| `scripts/run_sql.sh [-t sys] [-D 库\|-] [-S] [-f] [-o 日志] <sql>` | 运行 SQL 文件，输出写 `logs/` 同名 .log；`-S` 走容器内 socket；`-f` 出错继续（退出码恒 0，看 ERROR 行） |
+| `scripts/ob_sql.sh [test\|sys]` | 交互式 obclient |
+| `scripts/copy_tpch_data.sh` | 把 8 个 txt 拷进容器 `/root/tpch` 并核对行数与 CR 数 |
+| `scripts/awk_checksums.sh` | 宿主机 awk 直读原始 txt 算校验和（独立交叉验证） |
+| `scripts/load_tpch.sh` | 从空库一键导入（见上） |
+| `scripts/reset_tpch.sh --yes` | 按外键逆序 DROP 8 张金表后调用 load_tpch.sh；若有副本外键指向金表则中止；不 DROP DATABASE、不动 eNN_ 副本（实测 162 s） |
+| `scripts/clean_copies.sh [--keep eNN_]... [--dry-run]` | 按外键依赖逆序删除所有 `eNN_` 副本表与视图；保留表被阻断时整体中止 |
+| `scripts/check_gold.sh [--save]` | 以 `sql/exp02/verify_tpch.sql` 为口径与 `sql/exp02/gold_baseline.tsv` 逐项比对 |
+
+### 约定提醒
+- 8 张金表 P1 之后不得改；实验改数据/结构一律用 `eNN_<表名>` 副本，阶段末 `bash scripts/clean_copies.sh` 清场。
+- 停容器用 `docker stop -t 120 oblab`，起用 `bash scripts/ob_up.sh`；**不要 `docker rm` / `docker volume rm`**。
+- 写 `.sh/.sql` 必须 LF；在 Git Bash 里检查 CR 要用 `grep -U` 或 `awk -v BINMODE=1`。

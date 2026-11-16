@@ -1,0 +1,41 @@
+-- copy_tpch_data.sh | 2026-11-17 01:08:36 +0800 | src=/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/课程实验说明及实验指导书/OceanBase-实验指导书/tpc-h数据 | dst=oblab:/root/tpch
+docker cp region.txt: ok (直接从中文路径)
+docker cp nation.txt: ok (直接从中文路径)
+docker cp supplier.txt: ok (直接从中文路径)
+docker cp part.txt: ok (直接从中文路径)
+docker cp partsupp.txt: ok (直接从中文路径)
+docker cp customer.txt: ok (直接从中文路径)
+docker cp orders.txt: ok (直接从中文路径)
+docker cp lineitem.txt: ok (直接从中文路径)
+
+$ docker exec oblab ls -l /root/tpch
+total 208988
+-rwxr-xr-x 1 root root   4835158 Nov 16 11:16 customer.txt
+-rwxr-xr-x 1 root root 155651209 Nov 16 11:16 lineitem.txt
+-rwxr-xr-x 1 root root      2356 Nov 16 11:16 nation.txt
+-rwxr-xr-x 1 root root  25118002 Nov 16 11:16 orders.txt
+-rwxr-xr-x 1 root root   4982186 Nov 16 11:16 part.txt
+-rwxr-xr-x 1 root root  23143960 Nov 16 11:16 partsupp.txt
+-rwxr-xr-x 1 root root       199 Nov 16 11:16 region.txt
+-rwxr-xr-x 1 root root    250820 Nov 16 11:16 supplier.txt
+
+表名 | 期望行数 | 容器内 wc -l | 容器内 CR(\r) 个数 | 结论
+region | 5 | 5 | 5 | OK（行数一致，每行一个 CR = CRLF）
+nation | 25 | 25 | 25 | OK（行数一致，每行一个 CR = CRLF）
+supplier | 2000 | 2000 | 2000 | OK（行数一致，每行一个 CR = CRLF）
+part | 40000 | 40000 | 40000 | OK（行数一致，每行一个 CR = CRLF）
+partsupp | 160000 | 160000 | 160000 | OK（行数一致，每行一个 CR = CRLF）
+customer | 30000 | 30000 | 30000 | OK（行数一致，每行一个 CR = CRLF）
+orders | 300000 | 300000 | 300000 | OK（行数一致，每行一个 CR = CRLF）
+lineitem | 1199969 | 1199969 | 1199969 | OK（行数一致，每行一个 CR = CRLF）
+
+$ head -c 120 region.txt | od -c   # 行尾应为 \r \n
+0000000   0   |   A   F   R   I   C   A   |   f   u   r   i   o   u   s
+0000020   l   y       s   p   e   c   i   a   l       f   o   x   e   s
+0000040       h   a   g   g  \r  \n   1   |   A   M   E   R   I   C   A
+0000060   |   f   u   r   i   o   u   s   l   y       s   p   e   c   i
+0000100   a   l       f   o   x   e   s       h   a   g   g  \r  \n   2
+0000120   |   A   S   I   A   |   f   u   r   i   o   u   s   l   y    
+0000140   s   p   e   c   i   a   l       f   o   x   e   s       h   a
+0000160   g   g  \r  \n   3   |   E   U
+-- copy_tpch_data.sh | done 2026-11-17 01:09:04 +0800

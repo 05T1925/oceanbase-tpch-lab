@@ -1,0 +1,6 @@
+-- reset_tpch.sh | start 2026-11-17 01:07:51 +0800 | logdir=logs/exp02/reset_20261117_010750
+
+[2026-11-17 01:07:51] ==== 检查 1：非金表上指向金表的外键（存在则中止） ====
+table_name	constraint_name	referenced_table
+e95_ref_gold	fk_e95_ref_gold_region	region
+[ERROR] 以上表的外键指向金表，DROP 金表会失败。未删除任何对象。请先 bash scripts/clean_copies.sh 清理后再 reset。

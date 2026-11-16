@@ -1,4 +1,4 @@
--- run_sql.sh | start=2026-11-17 01:04:33 +0800 | sql=sql/exp02/verify_tpch.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+-- run_sql.sh | start=2026-11-17 01:16:17 +0800 | sql=sql/exp02/verify_tpch.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
 --------------
 -- 金表校验（每个阶段结束都要跑，结果与 ENV.md / sql/exp02/gold_baseline.tsv 比对）
 --------------
@@ -15,13 +15,13 @@ Query OK, 0 rows affected (0.001 sec)
 -- 运行：bash scripts/run_sql.sh sql/exp02/verify_tpch.sql            → logs/exp02/verify_tpch.log
 --------------
 
-Query OK, 0 rows affected (0.001 sec)
+Query OK, 0 rows affected (0.000 sec)
 
 --------------
 --       bash scripts/check_gold.sh                                    → 与基线逐项 diff
 --------------
 
-Query OK, 0 rows affected (0.000 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
@@ -30,9 +30,9 @@ SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
 +---------------------+------------------------------+-----------------+----------------+
 | NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
 +---------------------+------------------------------+-----------------+----------------+
-| 2026-11-17 01:04:34 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
+| 2026-11-17 01:16:18 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
 +---------------------+------------------------------+-----------------+----------------+
-1 row in set (0.001 sec)
+1 row in set (0.002 sec)
 
 --------------
 SET ob_query_timeout = 600000000
@@ -69,19 +69,19 @@ UNION ALL SELECT 'rows.lineitem', CAST(COUNT(*) AS CHAR) FROM lineitem
 | rows.orders   | 300000  |
 | rows.lineitem | 1199969 |
 +---------------+---------+
-8 rows in set (0.016 sec)
+8 rows in set (0.041 sec)
 
 --------------
 -- [2] CRLF 防线：每张表最后一列以 \r 结尾的行数，必须全为 0
 --------------
 
-Query OK, 0 rows affected (0.000 sec)
+Query OK, 0 rows affected (0.001 sec)
 
 --------------
 --     cr_probe.positive_control = 1 证明这种写法确实能识别 \r（检查不是空转）
 --------------
 
-Query OK, 0 rows affected (0.001 sec)
+Query OK, 0 rows affected (0.000 sec)
 
 --------------
 SELECT 'cr_probe.positive_control' AS item, CAST((CONCAT('x', CHAR(13)) LIKE CONCAT('%', CHAR(13))) AS CHAR) AS value
@@ -108,7 +108,7 @@ UNION ALL SELECT 'cr.lineitem.l_comment',  CAST(COUNT(*) AS CHAR) FROM lineitem 
 | cr.orders.o_comment       | 0     |
 | cr.lineitem.l_comment     | 0     |
 +---------------------------+-------+
-9 rows in set (0.582 sec)
+9 rows in set (0.627 sec)
 
 --------------
 -- [3] 末列实际最大长度 / 定义上限：上限恰好比实际多 1，所以带 \r 也塞得下 —— CRLF 错误会静默入库的原因
@@ -139,7 +139,7 @@ UNION ALL SELECT 'maxlen.lineitem.l_comment/44',  CAST(MAX(CHAR_LENGTH(l_comment
 | maxlen.orders.o_comment/79     | 19    |
 | maxlen.lineitem.l_comment/44   | 43    |
 +--------------------------------+-------+
-8 rows in set (0.350 sec)
+8 rows in set (0.383 sec)
 
 --------------
 -- [4] 数值/日期校验和（与宿主机 awk 在原始 txt 上算的结果交叉验证：logs/exp02/awk_checksums.log）
@@ -172,7 +172,7 @@ UNION ALL SELECT 'sum.part.p_retailprice',   CAST(SUM(p_retailprice) AS CHAR) FR
 | sum.supplier.s_acctbal       | 8690331.21     |
 | sum.part.p_retailprice       | 56779840.00    |
 +------------------------------+----------------+
-9 rows in set (0.333 sec)
+9 rows in set (0.430 sec)
 
 --------------
 -- [5] 整行校验和：任何一行任何一列被 UPDATE 都会改变（库内基线，用于发现金表污染；不做 awk 交叉验证）
@@ -203,7 +203,7 @@ UNION ALL SELECT 'crc.lineitem', CAST(SUM(CRC32(CONCAT_WS('|', l_orderkey, l_par
 | crc.orders   | 643769946054224  |
 | crc.lineitem | 2578032286299839 |
 +--------------+------------------+
-8 rows in set (2.007 sec)
+8 rows in set (2.484 sec)
 
 --------------
 -- [6] 结构基线：金表上的列 / 主键 / 外键 / 索引 / 触发器数量（任何阶段在金表上加了东西都会变）
@@ -233,7 +233,7 @@ UNION ALL SELECT 'ddl.triggers', CAST(COUNT(*) AS CHAR) FROM information_schema.
 | ddl.indexes      | 8     |
 | ddl.triggers     | 0     |
 +------------------+-------+
-5 rows in set (0.149 sec)
+5 rows in set (0.242 sec)
 
 Bye
--- run_sql.sh | end=2026-11-17 01:04:37 +0800 | exit=0 | wall=4s | log=logs/exp02/verify_tpch.log
+-- run_sql.sh | end=2026-11-17 01:16:22 +0800 | exit=0 | wall=5s | log=logs/exp02/verify_tpch.log

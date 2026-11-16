@@ -1,0 +1,29 @@
+-- 容器幂等/重启测试 | 2026-11-17 01:11:40 +0800
+################ $ bash scripts/ob_up.sh   (容器运行中)
+容器 oblab 已在运行
+
+[2026-11-17 01:11:42] ==== 连通性检查 ====
+sys ok	5.7.25-OceanBase_CE-v4.2.1.7
+test ok	5.7.25-OceanBase_CE-v4.2.1.7
+exit=0
+################ $ docker stop -t 120 oblab
+oblab
+stop 用时 8s
+oblab Exited (0) 1 second ago
+################ $ bash scripts/ob_up.sh   (容器已停止 → docker start)
+
+[2026-11-17 01:11:53] ==== docker start oblab ====
+oblab
+
+[2026-11-17 01:11:54] ==== 等待 boot success!（上限 600s） ====
+boot success!（用时 36s）
+
+[2026-11-17 01:12:30] ==== 连通性检查 ====
+sys ok	5.7.25-OceanBase_CE-v4.2.1.7
+test ok	5.7.25-OceanBase_CE-v4.2.1.7
+exit=0
+################ $ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 01:12:37）
+exit=0
+################ secure_file_priv 重启后是否保留
+secure_file_priv	/root/tpch

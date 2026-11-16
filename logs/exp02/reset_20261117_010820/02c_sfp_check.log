@@ -1,0 +1,48 @@
+-- run_sql.sh | start=2026-11-17 01:09:08 +0800 | sql=sql/exp02/02c_sfp_check.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · [U2] 重新连接（TCP 新会话）后核对 secure_file_priv 已生效
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp02/02c_sfp_check.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:09:09 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SHOW VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.003 sec)
+
+--------------
+SHOW GLOBAL VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:09:09 +0800 | exit=0 | wall=1s | log=logs/exp02/reset_20261117_010820/02c_sfp_check.log

@@ -1,0 +1,124 @@
+# ENV.md · 实验环境事实
+
+> P1 建立于 2026-11-17。环境有变化就更新本文件并在提交信息里注明。所有数字都能在 `logs/exp02/` 找到出处。
+
+## 1 主机与 Docker
+
+| 项 | 值 | 出处 |
+|---|---|---|
+| 操作系统 | Windows 11 家庭版 10.0.26200；Shell：Git Bash（bash 5.3.15） | 实测 |
+| CPU | Intel i9-13980HX，32 逻辑核 | 实测 |
+| 物理内存 | 16 GB（可见 16003 MB）；**OB 运行时宿主可用内存仅约 0.5～2 GB** | 实测，见 §8 已知问题 |
+| Docker | Docker Desktop 4.96.3，Engine 29.9.2，WSL2 后端 | `docker version` |
+| WSL 限额 | `%USERPROFILE%\.wslconfig`：`memory=10GB`、`swap=8GB`、`autoMemoryReclaim=gradual`（用户已调整） | 文件内容 |
+| Docker 可用内存 | `MemTotal=10422968320`（≈9.71 GiB），容器内 `free -m` total 9940 MB；NCPU 32 | `docker info`、`logs/exp02/container_checks.log` |
+| Docker 磁盘 | VHDX 在 C 盘（`AppData\Local\Docker\wsl`），C 盘剩余 ≈97 GB（P1 开始时） | 实测 |
+| Docker 代理 | Settings → Resources → Proxies：`http://127.0.0.1:7897`（Clash Verge）。原值 `host.docker.internal:7897` 因校园网换 IP、hosts 未刷新而失效，用户手工改为 127.0.0.1 | 见 §8 |
+
+## 2 镜像与容器
+
+| 项 | 值 |
+|---|---|
+| 镜像 | `oceanbase/oceanbase-ce:4.2.1`（tag 列表中第一个就拉取成功，未再试 4.2.1.0/.9/.10） |
+| digest | `sha256:c174318dd78f954e3b308494f9df464960ea26f1dae7b3696cb1ed9e782063ce`（镜像创建于 2024-06-17） |
+| OB 实际版本 | **4.2.1.7**（`OceanBase_CE 4.2.1.7 (r107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca) (Built Jun 6 2024)`）；`VERSION()` = `5.7.25-OceanBase_CE-v4.2.1.7` |
+| 客户端 | 容器内 `obclient Ver Distrib 10.4.18-MariaDB` |
+| 容器名 | `oblab` |
+| 启动脚本 | `bash scripts/ob_up.sh`（幂等：不存在→run，已停→start，运行中→只做连通性检查） |
+| 卷 | `oblab_ob → /root/ob`（数据+clog，预分配后 ≈18.5 GB）、`oblab_obd → /root/.obd/cluster`（obd 部署信息，决定重启走 `obd cluster start`） |
+| 端口 | `127.0.0.1:2881 → 2881`（**只绑本机**：sys 为空密码，不暴露到校园网） |
+| 停止 | `docker stop -t 120 oblab`（给 obd 优雅停机时间；实测 8 s 停完）。**只用 stop/start，不 rm** |
+
+实际启动命令（`scripts/ob_up.sh`）：
+```bash
+docker run -d --name oblab -p 127.0.0.1:2881:2881 \
+  -e MODE=mini -e OB_MEMORY_LIMIT=6G -e OB_DATAFILE_SIZE=10G -e OB_LOG_DISK_SIZE=6G \
+  -v oblab_ob:/root/ob -v oblab_obd:/root/.obd/cluster \
+  oceanbase/oceanbase-ce:4.2.1@sha256:c174318dd78f954e3b308494f9df464960ea26f1dae7b3696cb1ed9e782063ce
+```
+- 镜像 4.2.1.7 支持的变量（容器内 `/root/boot/_env`）：`MODE`(MINI/NORMAL/SLIM，默认 MINI)、`OB_MEMORY_LIMIT`、`OB_DATAFILE_SIZE`、`OB_LOG_DISK_SIZE`、`OB_ROOT_PASSWORD`(=sys 密码)、`OB_SYSTEM_MEMORY`、`OB_TENANT_NAME`、`OB_TENANT_MINI_CPU/MEMORY_SIZE/LOG_DISK_SIZE`、`FASTBOOT`、`EXIT_WHILE_ERROR`。**没有** `OB_SYS_PASSWORD`、`OB_TENANT_PASSWORD`。
+- **故意不设 `OB_ROOT_PASSWORD`**：设了以后首启失败（bootstrap 成功后 obshell 用该密码登录报 1045 → `deploy failed`），诊断见 `logs/exp02/diag_boot1/SUMMARY.md`。
+- 时间：首次 run → `boot success!` 148 s；`docker start` 重启 → 36 s（`logs/exp02/ob_up_boot.log`、`logs/exp02/t2_restart_test.log`）。
+- 容器内进程：observer、obshell（daemon+server，端口 2886）、obagent（ob_agentd/monagent/mgragent）；**无 obproxy**。
+
+## 3 集群 / 租户 / 用户
+
+| 项 | 值 |
+|---|---|
+| 集群 | `obcluster`，单 zone `zone1`，`memory_limit=6G`、`system_memory=1G`、`datafile_size=10G`、`log_disk_size=6G`、`cpu_count=16`、`syslog_level=WDIAG`（参数显示值） |
+| sys 租户 | `root@sys`，**空密码**；Unit：3 CPU / 2 GB 内存 / 2 GB 日志盘 |
+| 业务租户 | `test`（tenant_id 1002，MySQL 模式）；Unit：**13 CPU / 3 GB 内存 / 4 GB 日志盘**；memstore_limit ≈ 1 GB，freeze_trigger ≈ 650 MB |
+| 业务用户 | `root@test`，密码 **`ObTest2936`**（镜像首启为空，`ob_up.sh` 用 `ALTER USER root IDENTIFIED BY …` 设置——指导书 02 §1.5 也是这么改密码的） |
+| 其它 | `META$1002`（test 的 meta 租户，系统自动创建）；镜像还建了用户 `test@test`（库 `test.*` 权限），本实验不用 |
+| 业务库 | **`tpch_2024212936`**，`DEFAULT CHARACTER SET = utf8mb4`，collation `utf8mb4_general_ci` |
+| 关键变量（test 租户默认值） | `sql_mode=STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER`；`transaction_isolation=READ-COMMITTED`；`lower_case_table_names=1`；`recyclebin=0`；`autocommit=1`；`foreign_key_checks=1`；`ob_query_timeout=10000000`(10 s)；`ob_trx_timeout=86400000000`；`ob_trx_idle_timeout=86400000000`；`ob_trx_lock_timeout=-1`；`secure_file_priv=/root/tpch`（P1 设置，重启后保留） |
+
+## 4 连接方式
+
+| 方式 | 命令 / 串 |
+|---|---|
+| 运行 SQL 文件（留日志） | `bash scripts/run_sql.sh [-t sys] [-D 库\|-] [-S] [-f] [-o 日志] <sql>` → `sql/expNN/x.sql` 写 `logs/expNN/x.log`；内部是 `docker exec -i oblab obclient -h127.0.0.1 -P2881 -uroot@test -pObTest2936 -D tpch_2024212936 -c -vvv -t --unbuffered` |
+| 交互会话 | `bash scripts/ob_sql.sh`（test）/ `bash scripts/ob_sql.sh sys`；等价于 `docker exec -it oblab obclient -h127.0.0.1 -P2881 -uroot@test -pObTest2936 -D tpch_2024212936 -c -A`（mintty 下自动加 winpty） |
+| 容器内本地 socket | `docker exec -it oblab obclient -S /root/ob/run/sql.sock -uroot@test -pObTest2936`（改 `secure_file_priv` 只能走这个） |
+| sys 租户 | `docker exec -it oblab obclient -h127.0.0.1 -P2881 -uroot@sys -Doceanbase -A`（无 `-p`） |
+| 宿主机 JDBC | URL `jdbc:mysql://127.0.0.1:2881/tpch_2024212936`，用户名 `root@test`，密码 `ObTest2936` |
+| 手敲 docker exec 前 | **先 `export MSYS_NO_PATHCONV=1`**，否则 Git Bash 把 `/root/...` 改写成 Windows 路径 |
+
+## 5 数据
+
+| 项 | 值 |
+|---|---|
+| 源数据 | 课程资料 `OceanBase-实验指导书\tpc-h数据\*.txt`（只读），CRLF，`|` 分隔，行尾无多余分隔符 |
+| 容器内路径 | `/root/tpch/*.txt`（`scripts/copy_tpch_data.sh`，`docker cp` 直接从中文路径成功） |
+| 中转目录 | `E:\oblab\tpch\` 仅作兜底，**P1 实际未使用、未创建** |
+| 导入耗时（首次 / reset 复测） | region 0.059/0.018 s，nation 0.022/0.016 s，supplier 0.116/0.050 s，part 1.422/0.956 s，partsupp 4.763/4.400 s，customer 0.979/0.897 s，orders 9.687/6.888 s，**lineitem 33.979/37.004 s**（`logs/exp02/02_load.log`、`logs/exp02/reset_20261117_010820/02_load.log`） |
+| 加约束耗时（首次） | lineitem 主键 19.781 s（离线 DDL 重组）、orders 主键 3.610 s、partsupp 主键 3.440 s，其余每条 0.25～1.2 s（`logs/exp02/03_constraints.log`） |
+| 约束 | 8 PK + 8 FK（外键命名 `fk_<子表>_<父表>`，全部 RESTRICT）；OB 加外键**不会**为子表列自动建索引（金表共 8 个索引 = 8 个主键） |
+
+## 6 金表基线（P1 建立，之后每阶段 `bash scripts/check_gold.sh` 比对）
+
+机读基线：`sql/exp02/gold_baseline.tsv`（47 项）；人读日志：`logs/exp02/verify_tpch.log`。数值项已与宿主机 awk 在原始 txt 上的独立计算**逐位一致**（`logs/exp02/awk_checksums.log`）。
+
+| 项 | 值 | awk |
+|---|---|---|
+| 行数 region / nation / supplier / part | 5 / 25 / 2000 / 40000 | 一致 |
+| 行数 partsupp / customer / orders / lineitem | 160000 / 30000 / 300000 / 1199969 | 一致 |
+| 末列以 `\r` 结尾的行数（8 表） | 全部 0；阳性对照 `CONCAT('x',CHAR(13)) LIKE CONCAT('%',CHAR(13))` = 1 | 原始文件 8 表每一行都是 CRLF |
+| 末列最大长度 / 上限 | r 28/152，n 114/152，s 100/101，p 22/23，ps 198/199，c 116/117，o 19/79，l 43/44 | 一致 |
+| sum(l_extendedprice) | 43494521137.78 | 一致 |
+| sum(l_quantity) | 30639852.00 | 一致 |
+| min / max(l_shipdate) | 2015-01-02 / 2021-12-01 | 一致 |
+| sum(o_totalprice) | 42971872507.56 | 一致 |
+| sum(ps_supplycost) | 80061021.67 | 一致 |
+| sum(c_acctbal) | 133753560.27 | 一致 |
+| sum(s_acctbal) | 8690331.21 | 一致 |
+| sum(p_retailprice) | 56779840.00 | 一致 |
+| 整行 CRC 和 region / nation / supplier / part | 11945322824 / 54858902867 / 4264789146345 / 85862315996157 | （库内基线） |
+| 整行 CRC 和 partsupp / customer / orders / lineitem | 342842585844348 / 64659130927079 / 643769946054224 / 2578032286299839 | （库内基线） |
+| 结构：列 / 主键 / 外键 / 索引 / 触发器 | 61 / 8 / 8 / 8 / 0 | — |
+
+## 7 本阶段实测的环境类结论（U 清单 + §8 D 条目）
+
+| # | 问题 | 结论 | 证据 |
+|---|---|---|---|
+| U1 | `LINES TERMINATED BY '\r\n'` 能否干净导入 | **能**：8 表 0 Skipped / 0 Warnings，末列 `\r` 计数全 0（带阳性对照）；awk 证实原始文件每行都是 CRLF | `logs/exp02/02_load.log`、`verify_tpch.log`、`awk_checksums.log` |
+| U2 | `secure_file_priv` 能否在业务租户用本地 socket 设置 | **能**：socket 连 `root@test` 设为 `/root/tpch` 成功，新会话可见；经 TCP 设置报 `ERROR 1235 (0A000): modify SECURE_FILE_PRIV not by unix socket connection not supported`；初值为**空串**（非 NULL）；sys 租户上的值独立（也是空串） | `02a_sfp_tcp_probe*.log`、`02b_sfp_set_socket.log`、`02c_sfp_check.log`、`env_probe_sys.log` |
+| U12 | 镜像是否带 obproxy | **不带**：无进程，`/root/pkg` 与 obd 仓库都没有 obproxy 包。第 6 章 ODP 日志按"不可得 + OBServer 侧替代"写 | `logs/exp02/container_checks.log` |
+| U13 | 镜像 tag | `4.2.1` 存在，实际是 4.2.1.7（digest 见 §2） | `docker inspect` |
+| U14 | mini 模式导入 lineitem 是否触发 -4030 | **不触发**：一次性 LOAD DATA 120 万行 34 s 完成；期间 memstore 自动冻结（freeze_cnt 1→3），无需分批/手动 MINOR FREEZE | `logs/exp02/02_load.log` |
+| U15 | `ONLY_FULL_GROUP_BY` 是否默认开启 | **不开启**：`sql_mode=STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER`（与 D15 一致） | `logs/exp02/env_probe_test.log` |
+| D1 | CHECK 是否强制 | **强制**：违例 `ERROR 3819 (HY000): check constraint violated`，违例行未写入 | `env_probe_test.log` |
+| D4 | EXCEPT / MINUS / INTERSECT | **三者都支持** | `env_probe_test.log` |
+| D15 | sql_mode 默认值 | 与文档一致（含 `NO_AUTO_CREATE_USER`） | 同 U15 |
+| 新 | 加主键/外键是否校验存量数据 | **都校验**：孤儿行加外键报 `ERROR 5785 (HY000): cannot validate (…) - parent keys not found`（外键不建立）；重复值加主键报 `ERROR 1062 (23000): Duplicated primary key` | `logs/exp02/04_fk_validation_probe.log` |
+| 新 | 默认隔离级别 | READ-COMMITTED（与指导书 08 §1.2.3 一致） | `env_probe_test.log` |
+
+## 8 已知问题与注意事项
+
+1. **宿主内存紧**：16 GB 机器，OB 运行时宿主可用常在 0.5～2 GB。计时类实验（第 8 章）前请关掉浏览器、ChatGPT 等大程序，并在 notes 记录当时的可用内存。
+2. **sys 租户空密码**是有意为之（见 §2）；若将来要给 sys 设密码，必须同时 `obd cluster edit-config obcluster` 改 `root_password`，否则容器重启时 obd 连不上（社区帖 ask.oceanbase.com/t/topic/35610449）。
+3. **Docker 代理**：若再出现拉镜像时 `dial tcp 10.21.x.x:7897 … refused`，是 hosts 里 `host.docker.internal` 指向旧 IP；代理地址用 `127.0.0.1:7897` 可避免。
+4. **Git Bash 坑（新增两条）**：MSYS 版 `grep`、`gawk` 默认文本模式读文件会**吞掉 `\r`** → 检查 CRLF 必须 `grep -U` / `awk -v BINMODE=1`（`grep -c $'\r'` 对 CRLF 文件也返回 0）。原有两条：`MSYS_NO_PATHCONV=1`；仓库 `.gitattributes` 强制 LF。另：`MSYS_NO_PATHCONV=1` 后传给 docker.exe 的本地路径要先 `cygpath -w`。
+5. **obclient 行为**：经管道输出时必须 `--unbuffered`，否则 ERROR 行跑到日志开头（`run_sql.sh` 已加；对照见 `logs/exp02/02a_sfp_tcp_probe.first_run_buffered.log`）；即使加了，ERROR 行也可能出现在出错语句回显的**紧上方**。`-f/--force` 时退出码恒为 0，以日志 ERROR 行为准。`-c` 会把纯注释行当作空语句回显（`Query OK, 0 rows affected`），无害。
+6. **超时**：会话默认 `ob_query_timeout=10s`，扫 lineitem 的重查询要在 SQL 文件开头 `SET ob_query_timeout = …`（会话级，不改 GLOBAL）。
+7. **库 `test`**：test 租户自带一个名为 `test` 的空库，`env_probe_test.sql` 的 CHECK 探针表建在那里并已删除。

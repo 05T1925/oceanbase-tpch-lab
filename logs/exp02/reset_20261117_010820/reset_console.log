@@ -1,0 +1,86 @@
+-- reset_tpch.sh | start 2026-11-17 01:08:20 +0800 | logdir=logs/exp02/reset_20261117_010820
+
+[2026-11-17 01:08:20] ==== 检查 1：非金表上指向金表的外键（存在则中止） ====
+无
+
+[2026-11-17 01:08:21] ==== 检查 2：库中现有的非金表对象（reset 后原样保留） ====
+e94_survivor	BASE TABLE
+e97_v	VIEW
+e97_x	BASE TABLE
+（以上为空表示没有）
+
+[2026-11-17 01:08:22] ==== 按外键依赖逆序 DROP 金表：lineitem orders customer partsupp part supplier nation region ====
+DROP TABLE IF EXISTS lineitem  ok（669 ms）
+DROP TABLE IF EXISTS orders  ok（685 ms）
+DROP TABLE IF EXISTS customer  ok（696 ms）
+DROP TABLE IF EXISTS partsupp  ok（755 ms）
+DROP TABLE IF EXISTS part  ok（698 ms）
+DROP TABLE IF EXISTS supplier  ok（680 ms）
+DROP TABLE IF EXISTS nation  ok（705 ms）
+DROP TABLE IF EXISTS region  ok（672 ms）
+e94_survivor
+e97_v
+e97_x
+
+[2026-11-17 01:08:28] ==== 调用 load_tpch.sh 重建 ====
+
+[2026-11-17 01:08:29] ==== 前置检查 ====
+容器运行中；库中无金表；日志目录 logs/exp02/reset_20261117_010820
+
+[2026-11-17 01:08:31] ==== 00 建库 ====
+ok（3s）→ logs/exp02/reset_20261117_010820/00_create_database.log
+
+[2026-11-17 01:08:33] ==== 01 建表（无约束） ====
+ok（3s）→ logs/exp02/reset_20261117_010820/01_create_tables.log
+
+[2026-11-17 01:08:36] ==== 拷数据进容器 ====
+region | 5 | 5 | 5 | OK（行数一致，每行一个 CR = CRLF）
+nation | 25 | 25 | 25 | OK（行数一致，每行一个 CR = CRLF）
+supplier | 2000 | 2000 | 2000 | OK（行数一致，每行一个 CR = CRLF）
+part | 40000 | 40000 | 40000 | OK（行数一致，每行一个 CR = CRLF）
+partsupp | 160000 | 160000 | 160000 | OK（行数一致，每行一个 CR = CRLF）
+customer | 30000 | 30000 | 30000 | OK（行数一致，每行一个 CR = CRLF）
+orders | 300000 | 300000 | 300000 | OK（行数一致，每行一个 CR = CRLF）
+lineitem | 1199969 | 1199969 | 1199969 | OK（行数一致，每行一个 CR = CRLF）
+
+[2026-11-17 01:09:05] ==== 02b secure_file_priv(socket) ====
+ok（2s）→ logs/exp02/reset_20261117_010820/02b_sfp_set_socket.log
+
+[2026-11-17 01:09:07] ==== 02c secure_file_priv 核对 ====
+ok（2s）→ logs/exp02/reset_20261117_010820/02c_sfp_check.log
+
+[2026-11-17 01:09:09] ==== 02 导入 8 表 ====
+ok（53s）→ logs/exp02/reset_20261117_010820/02_load.log
+    Query OK, 5 rows affected (0.018 sec)
+    Query OK, 25 rows affected (0.016 sec)
+    Query OK, 2000 rows affected (0.050 sec)
+    Query OK, 40000 rows affected (0.956 sec)
+    Query OK, 160000 rows affected (4.400 sec)
+    Query OK, 30000 rows affected (0.897 sec)
+    Query OK, 300000 rows affected (6.888 sec)
+    Query OK, 1199969 rows affected (37.004 sec)
+
+[2026-11-17 01:10:03] ==== verify（加约束前） ====
+ok（8s）→ logs/exp02/reset_20261117_010820/verify_tpch_after_load.log
+
+[2026-11-17 01:10:11] ==== 03 加 8 PK + 8 FK ====
+ok（39s）→ logs/exp02/reset_20261117_010820/03_constraints.log
+
+[2026-11-17 01:10:50] ==== verify（加约束后） ====
+ok（6s）→ logs/exp02/reset_20261117_010820/verify_tpch.log
+
+[2026-11-17 01:10:56] ==== 与金表基线比对 ====
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 01:11:02）
+-- load_tpch.sh 汇总 | 结束 2026-11-17 01:11:02 +0800 | 总耗时 153s
+00 建库                          3s  logs/exp02/reset_20261117_010820/00_create_database.log
+01 建表（无约束）           2s  logs/exp02/reset_20261117_010820/01_create_tables.log
+拷数据进容器                29s  logs/exp02/reset_20261117_010820/copy_data.log
+02b secure_file_priv(socket)       2s  logs/exp02/reset_20261117_010820/02b_sfp_set_socket.log
+02c secure_file_priv 核对        2s  logs/exp02/reset_20261117_010820/02c_sfp_check.log
+02 导入 8 表                   53s  logs/exp02/reset_20261117_010820/02_load.log
+verify（加约束前）           7s  logs/exp02/reset_20261117_010820/verify_tpch_after_load.log
+03 加 8 PK + 8 FK                39s  logs/exp02/reset_20261117_010820/03_constraints.log
+verify（加约束后）           6s  logs/exp02/reset_20261117_010820/verify_tpch.log
+与金表基线比对              6s  logs/exp02/reset_20261117_010820/check_gold.log
+
+[2026-11-17 01:11:02] ==== reset 完成：总耗时 162s ====
