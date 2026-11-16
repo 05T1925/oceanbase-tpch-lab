@@ -1,0 +1,18 @@
+# 本机 Git 系统级 core.autocrlf=true，这里强制仓库内文本一律 LF
+# （CRLF 的 .sh 在容器里报 $'\r': command not found；CRLF 的 .sql 干扰 DELIMITER）
+* text=auto eol=lf
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.py   text eol=lf
+*.java text eol=lf
+*.md   text eol=lf
+*.log  text eol=lf
+
+# 二进制
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.docx binary
+*.pdf  binary
+*.jar  binary
+*.zip  binary

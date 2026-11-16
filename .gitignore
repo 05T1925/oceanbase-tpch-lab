@@ -1,0 +1,27 @@
+# ---- TPC-H 数据（不入库；原始数据在课程资料目录，只读）----
+/data/
+/tpch/
+*.tbl
+*.zip
+
+# ---- Java ----
+*.jar
+*.class
+java/out/
+java/lib/
+java/target/
+target/
+out/
+
+# ---- Python ----
+.venv/
+__pycache__/
+*.pyc
+
+# ---- 临时文件 ----
+~$*
+*.tmp
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
