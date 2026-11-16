@@ -1,0 +1,163 @@
+-- run_sql.sh | start=2026-11-17 01:04:06 +0800 | sql=sql/exp02/05_sample.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 抽样查看（指导书 02 v1.4 §2.3.4 末尾：select * from lineitem order by rand() limit 10;）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 每张表随机抽几行，肉眼确认字段对齐、末列无多余字符；ORDER BY RAND() 每次结果不同
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp02/05_sample.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:04:07 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT * FROM region
+--------------
+
++-------------+-------------+------------------------------+
+| r_regionkey | r_name      | r_comment                    |
++-------------+-------------+------------------------------+
+|           0 | AFRICA      | furiously special foxes hagg |
+|           1 | AMERICA     | furiously special foxes hagg |
+|           2 | ASIA        | furiously special foxes hagg |
+|           3 | EUROPE      | furiously special foxes hagg |
+|           4 | MIDDLE EAST | furiously special foxes hagg |
++-------------+-------------+------------------------------+
+5 rows in set (0.008 sec)
+
+--------------
+SELECT * FROM nation   ORDER BY RAND() LIMIT 5
+--------------
+
++-------------+---------------+-------------+----------------------------------------------------------------------------------------------------------------+
+| n_nationkey | n_name        | n_regionkey | n_comment                                                                                                      |
++-------------+---------------+-------------+----------------------------------------------------------------------------------------------------------------+
+|          14 | KENYA         |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a           |
+|          11 | IRAQ          |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d |
+|           0 | ALGERIA       |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio              |
+|           8 | INDIA         |           2 |  the even, regular accounts. slyly special pinto bea                                                           |
+|          24 | UNITED STATES |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely     |
++-------------+---------------+-------------+----------------------------------------------------------------------------------------------------------------+
+5 rows in set (0.005 sec)
+
+--------------
+SELECT * FROM supplier ORDER BY RAND() LIMIT 5
+--------------
+
++-----------+--------------------+------------+-------------+-----------------+-----------+----------------------------------------------------------------------------------------------------+
+| s_suppkey | s_name             | s_address  | s_nationkey | s_phone         | s_acctbal | s_comment                                                                                          |
++-----------+--------------------+------------+-------------+-----------------+-----------+----------------------------------------------------------------------------------------------------+
+|       980 | Supplier#000000980 | 0000000000 |          13 | 23-105-829-3910 |   2783.33 | xcuses. unusual, special accounts integrate furio                                                  |
+|       428 | Supplier#000000428 | 0000000000 |          17 | 27-542-634-4350 |   2890.48 | ly final packages. silent depo                                                                     |
+|       955 | Supplier#000000955 | 0000000000 |          17 | 27-839-781-6125 |   -408.45 | ave instructions haggle. regular instructions past the theodolites are slyly depos                 |
+|      1982 | Supplier#000001982 | 0000000000 |          14 | 24-307-672-7764 |   2518.95 | ss accounts. furiously bold accounts affix slyly. express, ironic packages                         |
+|       450 | Supplier#000000450 | 0000000000 |          23 | 33-257-936-2585 |   8199.71 | oss the gifts. final accounts cajole. sometimes special asymptotes are carefully along the package |
++-----------+--------------------+------------+-------------+-----------------+-----------+----------------------------------------------------------------------------------------------------+
+5 rows in set (0.003 sec)
+
+--------------
+SELECT * FROM part     ORDER BY RAND() LIMIT 5
+--------------
+
++-----------+---------------------------------------+----------------+----------+-----------------------+--------+-------------+---------------+-----------------------+
+| p_partkey | p_name                                | p_mfgr         | p_brand  | p_type                | p_size | p_container | p_retailprice | p_comment             |
++-----------+---------------------------------------+----------------+----------+-----------------------+--------+-------------+---------------+-----------------------+
+|     31904 | almond antique aquamarine azure beige | Manufacturer#5 | Brand#51 | STANDARD ANODIZED TIN |     22 | SM DRUM     |       1835.90 | yly ironic ideas boos |
+|     21521 | almond antique aquamarine azure beige | Manufacturer#2 | Brand#22 | STANDARD ANODIZED TIN |     37 | JUMBO CAN   |       1442.52 | ld requests-- fox     |
+|     31827 | almond antique aquamarine azure beige | Manufacturer#4 | Brand#42 | STANDARD ANODIZED TIN |     26 | LG PACK     |       1758.82 | fully blithely expre  |
+|     24713 | almond antique aquamarine azure beige | Manufacturer#3 | Brand#35 | STANDARD ANODIZED TIN |     13 | JUMBO BAG   |       1637.71 | efully unusual deco   |
+|     19481 | almond antique aquamarine azure beige | Manufacturer#5 | Brand#52 | STANDARD ANODIZED TIN |     49 | MED PACK    |       1400.48 | sits wake blith       |
++-----------+---------------------------------------+----------------+----------+-----------------------+--------+-------------+---------------+-----------------------+
+5 rows in set (0.007 sec)
+
+--------------
+SELECT * FROM partsupp ORDER BY RAND() LIMIT 5
+--------------
+
++------------+------------+-------------+---------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ps_partkey | ps_suppkey | ps_availqty | ps_supplycost | ps_comment                                                                                                                                                                                    |
++------------+------------+-------------+---------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|      12958 |       1465 |           1 |        601.45 | slow grouches affix blithely carefully unusual pinto beans. carefully final dependencies are regularly unusual excuses. unusual, regular frays sleep quickly pending requests. fluffily even  |
+|       1391 |        892 |           1 |        756.69 | yly. silent foxes grow furiously alongside of the final ideas. blithely regular courts                                                                                                        |
+|      22265 |       1799 |           1 |        261.98 |  blithely express excuses; quickly even dinos according to the carefully regular asymptotes engage blithely carefully unusual courts. close accounts haggle quickly gifts. fluffily final dep |
+|      14396 |        397 |           1 |        467.63 | ly express ideas. final packages wake blithely. furiously bold dependencies detect furiously slyly ironic                                                                                     |
+|      21181 |       1692 |           1 |        876.43 | . slyly final instructions haggle blithely after the regular requests. special platelets cajole foxes. furiously even excuses are. quickly spec                                               |
++------------+------------+-------------+---------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+5 rows in set (0.029 sec)
+
+--------------
+SELECT * FROM customer ORDER BY RAND() LIMIT 5
+--------------
+
++-----------+--------------------+------------------------------------+-------------+-----------------+-----------+--------------+------------------------------------------------------------------------------+
+| c_custkey | c_name             | c_address                          | c_nationkey | c_phone         | c_acctbal | c_mktsegment | c_comment                                                                    |
++-----------+--------------------+------------------------------------+-------------+-----------------+-----------+--------------+------------------------------------------------------------------------------+
+|       386 | Customer#000000386 | qX8K77pGlHXkeRLb                   |           0 | 10-193-143-1425 |    232.01 | BUILDING     | counts. blithely permanent deposits wake slyly! unusual, even theodolites u  |
+|     26635 | Customer#000026635 | o,N3U6Bu3kdkyntAn Pf               |           0 | 10-510-704-3032 |   4070.30 | AUTOMOBILE   | ackages nag orbits: quickly ironic th                                        |
+|     14317 | Customer#000014317 | aScWnAdAJWvzeJ5lF6LJrdlAqptP 1bggc |           0 | 10-338-276-3764 |   -955.17 | MACHINERY    | l packages wake blithely above th                                            |
+|     28820 | Customer#000028820 | d,vTK acouFGByyaBhsI2BVgsCamb      |           0 | 10-689-643-7540 |   2869.53 | AUTOMOBILE   | press instructions across the regular, ironic requ                           |
+|     23438 | Customer#000023438 | 0rntyqwNMdxxo6esS5iJ               |           0 | 10-602-591-1980 |   8365.22 | MACHINERY    | e requests. final deposits after the blithely regular pearls are carefully t |
++-----------+--------------------+------------------------------------+-------------+-----------------+-----------+--------------+------------------------------------------------------------------------------+
+5 rows in set (0.010 sec)
+
+--------------
+SELECT * FROM orders   ORDER BY RAND() LIMIT 5
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      89346 |      6581 | F             |    161486.76 | 2016-01-07  | 3-MEDIUM        | Clerk#000000467 |              0 | furiously special f |
+|     694497 |     12064 | F             |    183469.93 | 2017-08-19  | 5-LOW           | Clerk#000000509 |              0 | furiously special f |
+|     382721 |     12232 | O             |     97644.67 | 2020-12-12  | 4-NOT SPECIFIED | Clerk#000000588 |              0 | furiously special f |
+|     320961 |     11908 | F             |    174245.68 | 2016-02-27  | 5-LOW           | Clerk#000000955 |              0 | furiously special f |
+|     545698 |     18658 | O             |    103322.07 | 2019-03-08  | 1-URGENT        | Clerk#000000860 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+5 rows in set (0.045 sec)
+
+--------------
+SELECT * FROM lineitem ORDER BY RAND() LIMIT 10
+--------------
+
++------------+-----------+-----------+--------------+------------+-----------------+------------+-------+--------------+--------------+------------+--------------+---------------+-------------------+------------+--------------------------------------------+
+| l_orderkey | l_partkey | l_suppkey | l_linenumber | l_quantity | l_extendedprice | l_discount | l_tax | l_returnflag | l_linestatus | l_shipdate | l_commitdate | l_receiptdate | l_shipinstruct    | l_shipmode | l_comment                                  |
++------------+-----------+-----------+--------------+------------+-----------------+------------+-------+--------------+--------------+------------+--------------+---------------+-------------------+------------+--------------------------------------------+
+|     102022 |     27164 |       191 |            4 |       2.00 |         2182.32 |       0.10 |  0.07 | A            | F            | 2017-05-14 | 2017-03-23   | 2017-05-21    | DELIVER IN PERSON | FOB        | furiously regular accounts                 |
+|     831555 |     11613 |      1129 |            4 |       1.00 |         1524.61 |       0.08 |  0.04 | R            | F            | 2017-12-14 | 2018-01-06   | 2017-12-17    | DELIVER IN PERSON | RAIL       | omise slyly. regular f                     |
+|     661220 |     17083 |      1084 |            6 |      18.00 |        18001.44 |       0.09 |  0.02 | R            | F            | 2016-07-21 | 2016-08-12   | 2016-08-10    | DELIVER IN PERSON | FOB        |  instructions sol                          |
+|      86625 |     25334 |      1335 |            5 |      44.00 |        55410.52 |       0.08 |  0.06 | A            | F            | 2016-11-03 | 2016-08-05   | 2016-11-10    | DELIVER IN PERSON | FOB        | ial courts. carefully final somas nag care |
+|     787015 |      2785 |       786 |            1 |      27.00 |        45570.06 |       0.10 |  0.05 | R            | F            | 2016-01-19 | 2016-01-25   | 2016-01-24    | DELIVER IN PERSON | REG AIR    |  fluffily regular de                       |
+|     420417 |      9669 |       174 |            2 |      14.00 |        22101.24 |       0.10 |  0.08 | R            | F            | 2018-04-23 | 2018-04-23   | 2018-05-08    | DELIVER IN PERSON | FOB        |  beans. blithely final theodolites         |
+|     694723 |     18363 |      1891 |            2 |      43.00 |        55098.48 |       0.00 |  0.04 | R            | F            | 2015-06-24 | 2015-03-27   | 2015-07-21    | DELIVER IN PERSON | SHIP       | epitaphs. blithely regular                 |
+|      38726 |     39580 |      1581 |            5 |       4.00 |         6078.32 |       0.07 |  0.02 | A            | F            | 2017-09-18 | 2017-06-21   | 2017-09-29    | DELIVER IN PERSON | SHIP       | jole against the furiously final gifts. f  |
+|     200514 |     24277 |      1814 |            7 |       9.00 |        10811.43 |       0.04 |  0.06 | A            | F            | 2017-10-30 | 2017-08-07   | 2017-11-26    | DELIVER IN PERSON | SHIP       | inal, special acco                         |
+|      61127 |     16800 |       801 |            2 |      35.00 |        60088.00 |       0.00 |  0.01 | N            | O            | 2018-11-26 | 2018-11-23   | 2018-12-05    | DELIVER IN PERSON | MAIL       | iously final inst                          |
++------------+-----------+-----------+--------------+------------+-----------------+------------+-------+--------------+--------------+------------+--------------+---------------+-------------------+------------+--------------------------------------------+
+10 rows in set (0.234 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:04:08 +0800 | exit=0 | wall=2s | log=logs/exp02/05_sample.log

@@ -1,0 +1,60 @@
+-- container_checks | 2026-11-17 00:53:57 +0800
+$ docker ps --filter name=oblab
+NAMES     IMAGE                          STATUS         PORTS
+oblab     oceanbase/oceanbase-ce:4.2.1   Up 2 minutes   127.0.0.1:2881->2881/tcp
+
+$ docker inspect (image/mounts/env)
+Image=oceanbase/oceanbase-ce:4.2.1@sha256:c174318dd78f954e3b308494f9df464960ea26f1dae7b3696cb1ed9e782063ce
+ImageID=sha256:c174318dd78f954e3b308494f9df464960ea26f1dae7b3696cb1ed9e782063ce
+Env=["MODE=mini","OB_MEMORY_LIMIT=6G","OB_DATAFILE_SIZE=10G","OB_LOG_DISK_SIZE=6G","PATH=/root/boot:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","STEP=2","OBVersion=4.2.1.7-107000162024060611","LD_LIBRARY_PATH=/home/admin/oceanbase/lib:/root/ob/lib:"]
+Mounts=oblab_ob->/root/ob oblab_obd->/root/.obd/cluster 
+PortBindings={"2881/tcp":[{"HostIp":"127.0.0.1","HostPort":"2881"}]}
+
+$ docker logs oblab | tail -1
+boot success!
+
+$ find /root/ob -name "*.sock"
+/root/ob/run/sql.sock
+/root/ob/run/lua.sock
+/root/ob/run/obshell.sock
+/root/ob/run/rpc.sock
+/root/ob/run/daemon.sock
+
+$ ps -ef | grep -E "observer|obproxy|obshell|obagent|monagent" | grep -v grep
+root       281     1 99 16:51 ?        00:02:23 /root/ob/bin/observer -r 127.0.0.1:2882:2881 -p 2881 -P 2882 -z zone1 -n obcluster -c 1 -d /root/ob/store -l INFO -I 127.0.0.1 -o __min_full_resource_pool_memory=2147483648,memory_limit=6G,system_memory=1G,datafile_size=10G,log_disk_size=6G,cpu_count=16,enable_syslog_wf=False,enable_syslog_recycle=True,max_syslog_file_count=4,enable_rich_error_msg=True
+root       812     1  0 16:52 ?        00:00:00 /root/ob/bin/obshell daemon --ip 127.0.0.1 --port 2886
+root       839   812  0 16:52 ?        00:00:00 /root/ob/bin/obshell server --ip 127.0.0.1 --port 2886
+root       894     1  0 16:53 ?        00:00:00 /root/obagent/bin/ob_agentd -c /root/obagent/conf/agentd.yaml
+root       900   894  0 16:53 ?        00:00:00 /root/obagent/bin/ob_monagent
+root       901   894  0 16:53 ?        00:00:00 /root/obagent/bin/ob_mgragent
+
+$ ls /root/pkg ; ls /root/.obd/repository
+jq-1.6-15.an8.x86_64.rpm
+ob-configserver-1.0.0-2.el7.x86_64.rpm
+obagent-4.2.2-100000042024011120.el7.x86_64.rpm
+oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm
+oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm
+oniguruma-6.8.2-3.0.1.an8.x86_64.rpm
+obagent
+oceanbase-ce
+oceanbase-ce-libs
+
+$ obclient -V
+obclient  Ver  Distrib 10.4.18-MariaDB, for Linux (x86_64) using readline 5.1
+
+$ free -m ; nproc ; df -h /root/ob
+              total        used        free      shared  buff/cache   available
+Mem:           9940        2889        4391          26        2659        6841
+Swap:          8192           0        8192
+32
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sde       1007G   30G  927G   4% /root/ob
+
+$ obd cluster list
++------------------------------------------------------------+
+|                        Cluster List                        |
++-----------+------------------------------+-----------------+
+| Name      | Configuration Path           | Status (Cached) |
++-----------+------------------------------+-----------------+
+| obcluster | /root/.obd/cluster/obcluster | running         |
++-----------+------------------------------+-----------------+

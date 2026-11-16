@@ -1,0 +1,16 @@
+2026-11-16T16:28:40.556 INFO  [803] [F000000000000000] [cmd/handle.go:148] current obshell version is 4.2.3.1-52024053020
+2026-11-16T16:28:40.556 INFO  [803] [F000000000000000] [cmd/handle.go:171] check backup binary /root/ob/etc/obshell
+2026-11-16T16:28:40.556 INFO  [803] [F000000000000000] [cmd/handle.go:173] backup binary not exist
+2026-11-16T16:28:40.556 INFO  [803] [F000000000000000] [cmd/handle.go:213] prepare to backup binary
+2026-11-16T16:28:40.556 INFO  [803] [F000000000000000] [cmd/handle.go:217] copy current binary to backup binary
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [global/variable.go:70] homePath is /root/ob
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [global/variable.go:63] architecture is x86_64
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [admin/start.go:100] create dir /root/ob/run
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [admin/start.go:100] create dir /root/ob/log_obshell
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [admin/start.go:70] start daemon process
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [admin/start.go:72] change work dir to /root/ob
+2026-11-16T16:28:40.708 INFO  [803] [F000000000000000] [admin/start.go:135] admin get daemon status
+2026-11-16T16:28:40.708 WARN  [803] [F000000000000000] [admin/start.go:90] failed to get daemon status fields:, error="Get \"http://localhost/api/v1/status\": dial unix /root/ob/run/daemon.sock: connect: no such file or directory"
+2026-11-16T16:28:41.709 INFO  [803] [F000000000000000] [admin/start.go:135] admin get daemon status
+2026-11-16T16:28:42.710 INFO  [803] [F000000000000000] [admin/start.go:135] admin get daemon status
+2026-11-16T16:28:43.711 INFO  [803] [F000000000000000] [process/exit.go:44] exit with code 30

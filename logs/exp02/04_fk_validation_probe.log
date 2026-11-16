@@ -1,0 +1,203 @@
+-- run_sql.sh | start=2026-11-17 01:03:51 +0800 | sql=sql/exp02/04_fk_validation_probe.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 2 章 · 探针：ALTER TABLE ADD 主键/外键时，OB 是否校验【存量数据】
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 金表数据本身干净（0 重复、0 孤儿），无法回答这个问题 → 用 e02_ 小副本故意造脏数据来测；测完即删
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp02/04_fk_validation_probe.sql   （-f：其中有预期报错）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 01:03:51 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT @@foreign_key_checks
+--------------
+
++----------------------+
+| @@foreign_key_checks |
++----------------------+
+|                    1 |
++----------------------+
+1 row in set (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_fk_child
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.012 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_fk_parent
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.012 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_pk_probe
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.011 sec)
+
+--------------
+-- (1) 外键：子表先放一条孤儿行（pid=999 在父表不存在），再追加外键
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE TABLE e02_fk_parent (id INT PRIMARY KEY)
+--------------
+
+Query OK, 0 rows affected (0.064 sec)
+
+--------------
+CREATE TABLE e02_fk_child  (id INT PRIMARY KEY, pid INT)
+--------------
+
+Query OK, 0 rows affected (0.060 sec)
+
+--------------
+INSERT INTO e02_fk_parent VALUES (1)
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+
+--------------
+INSERT INTO e02_fk_child  VALUES (1, 1), (2, 999)
+--------------
+
+Query OK, 2 rows affected (0.011 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+ERROR 5785 (HY000) at line 16: cannot validate (tpch_2024212936.fk_e02_child_parent) - parent keys not found
+--------------
+ALTER TABLE e02_fk_child ADD CONSTRAINT fk_e02_child_parent FOREIGN KEY (pid) REFERENCES e02_fk_parent(id)
+--------------
+
+--------------
+-- 外键是否建成？
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT constraint_name, table_name, referenced_table_name
+  FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name = 'e02_fk_child'
+--------------
+
+Empty set (0.034 sec)
+
+--------------
+-- 建成的话，新增孤儿行应被拒（ERROR 1452）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+INSERT INTO e02_fk_child VALUES (3, 888)
+--------------
+
+Query OK, 1 row affected (0.006 sec)
+
+--------------
+SELECT * FROM e02_fk_child ORDER BY id
+--------------
+
++----+------+
+| id | pid  |
++----+------+
+|  1 |    1 |
+|  2 |  999 |
+|  3 |  888 |
++----+------+
+3 rows in set (0.002 sec)
+
+--------------
+-- (2) 主键：表里先有重复值，再追加主键（预期 ERROR 1062 Duplicate entry）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e02_pk_probe (id INT)
+--------------
+
+Query OK, 0 rows affected (0.066 sec)
+
+--------------
+INSERT INTO e02_pk_probe VALUES (1), (1)
+--------------
+
+Query OK, 2 rows affected (0.014 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+ERROR 1062 (23000) at line 28: Duplicated primary key
+--------------
+ALTER TABLE e02_pk_probe ADD PRIMARY KEY (id)
+--------------
+
+--------------
+SHOW CREATE TABLE e02_pk_probe
+--------------
+
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                          |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e02_pk_probe | CREATE TABLE `e02_pk_probe` (
+  `id` int(11) DEFAULT NULL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.006 sec)
+
+--------------
+-- 清场
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_fk_child
+--------------
+
+Query OK, 0 rows affected (0.033 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_fk_parent
+--------------
+
+Query OK, 0 rows affected (0.035 sec)
+
+--------------
+DROP TABLE IF EXISTS e02_pk_probe
+--------------
+
+Query OK, 0 rows affected (0.035 sec)
+
+--------------
+SHOW TABLES LIKE 'e02%'
+--------------
+
+Empty set (0.007 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:03:53 +0800 | exit=0 | wall=2s | log=logs/exp02/04_fk_validation_probe.log

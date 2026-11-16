@@ -1,0 +1,121 @@
+2026-11-16T16:28:40.770 INFO  [838] [F000000000000000] [cmd/handle.go:148] current obshell version is 4.2.3.1-52024053020
+2026-11-16T16:28:40.770 INFO  [838] [F000000000000000] [cmd/handle.go:171] check backup binary /root/ob/etc/obshell
+2026-11-16T16:28:40.784 INFO  [838] [F000000000000000] [cmd/handle.go:182] backup binary version is 4.2.3.1-52024053020
+2026-11-16T16:28:40.798 INFO  [838] [F000000000000000] [server/init.go:76] initialize logger
+2026-11-16T16:28:40.798 INFO  [838] [F000000000000000] [global/variable.go:70] homePath is /root/ob
+2026-11-16T16:28:40.798 INFO  [838] [F000000000000000] [global/variable.go:63] architecture is x86_64
+2026-11-16T16:28:40.798 INFO  [838] [F000000000000000] [server/init.go:249] Check if obshell is in upgrade mode.
+2026-11-16T16:28:40.798 INFO  [838] [F000000000000000] [server/init.go:83] initialize sqlite
+2026-11-16T16:28:40.799 INFO  [838] [F000000000000000] [sqlite/builder.go:68] open sqlite succeed
+2026-11-16T16:28:41.455 INFO  [838] [F000000000000000] [server/init.go:137] initialize agent
+2026-11-16T16:28:41.455 INFO  [838] [F000000000000000] [server/init.go:141] meta from sqlite is :0
+2026-11-16T16:28:41.455 INFO  [838] [F000000000000000] [ob/etc.go:57] load ob config from config file
+2026-11-16T16:28:41.455 INFO  [838] [F000000000000000] [ob/etc.go:83] get conf from ob conf file /root/ob/etc/observer.config.bin
+2026-11-16T16:28:41.455 INFO  [838] [F000000000000000] [ob/etc.go:118] get conf from ob conf file, ip: 127.0.0.1, zone: zone1, mysqlPort: 2881, rpcPort: 2882
+2026-11-16T16:28:41.480 INFO  [838] [F000000000000000] [server/init.go:187] check agent info
+2026-11-16T16:28:41.505 INFO  [838] [F000000000000000] [server/init.go:162] initialize agent status
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [server/init.go:219] init server
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [server/init.go:226] server config is {127.0.0.1 2886 127.0.0.1:2886 /root/ob/run false}
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CreateSubStartDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckSubStartDagReadyTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RetrySubStartDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitSubStartDagFinishTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StartZoneTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:PassSubStartDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckDagStageTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckObserverForStartTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AlterStartServerTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitPassOperatorTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:GetConnForEStartTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CreateSubStopDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckSubStopDagReadyTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RetrySubStopDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitSubStopDagFinishTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:PassSubStopDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckDagStageTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ExecStopSqlTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitPassOperatorTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:MinorFreezeTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:UpdateOBClusterConfigTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:UpdateOBServerConfigTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:IntegrateObConfigTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:DeployTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:DestroyTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StartObserverTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StopObserverTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ClusterBoostrapTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:MigrateTableTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ModifyPwdTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:MigrateDataTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ConvertFollowerToClusterAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentSyncTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ConvertMasterToClusterAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentBeScalingOutTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitDeployRetryTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitStartRetryTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WatchDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:SyncFromOB
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:IntegrateSingleObConfigTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CreateLocalScaleOutDagTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitScalingReadyTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitRemoteDeployTaskFinish
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:WaitRemoteStartTaskFinish
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:PrevCheckTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AddNewZoneTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StartNewZoneTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AddServerTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AddAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:FinishTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CreateUpgradeDirTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:GetAllRequiredPkgsTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckAllRequiredPkgsTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:InstallAllRequiredPkgsTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RemoveUpgradeCheckDirTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:BackupAgentForUpgradeTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:InstallNewAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RestartAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:UpgradePostTableMaintainTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:CheckEnvTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:BackupParametersTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ExecScriptTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StopZoneTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:ReinstallAndRestartObTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:StartOneZoneTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RestoreParametersTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentJoinSelfTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentJoinMasterTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentBeFollowerTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentToSingleTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:RemoveFollowerAgentTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentRemoveFollowerRPCTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:AgentRemoveMasterTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [task/task.go:531] Register Task:SendFollowerRemoveSelfRPCTask
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [engine/enter.go:37] local task engine starting ...
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [engine/enter.go:46] local task engine started
+2026-11-16T16:28:41.530 INFO  [838] [F000000000000000] [web/server.go:123] listen unix socket on /root/ob/run/obshell.sock
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [server/run.go:71] restore secure info
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [secure/crypto.go:72] restore private key from sqlite successed
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [server/run.go:81] restore secure info successed, check password in sqlite
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [secure/crypto.go:122] get password from environment variable
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [server/run.go:95] check password in sqlite successed
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [server/run.go:188] take over flag is 1
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [oceanbase/loader.go:65] initialzie oceanbase instance without db name ...
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [oceanbase/builder.go:71] try connect oceanbase: 1
+2026-11-16T16:28:41.531 INFO  [838] [LS00000000000000] [runtime/asm_amd64.s:1598] scheduler starting
+2026-11-16T16:28:41.531 INFO  [838] [F000000000000000] [secure/crypto.go:132] current password is temporary, will dump it into sqlite
+2026-11-16T16:28:41.534 INFO  [838] [F000000000000000] [oceanbase/loader.go:142] open oceanbase failed fields:, error="Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)\n[0.0.0.0:0] [2026-11-16 16:28:41.533872] [Y0-0000000000000000-0-0]"
+2026-11-16T16:28:41.534 INFO  [838] [F000000000000000] [oceanbase/loader.go:142] password error fields:, error="Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)\n[0.0.0.0:0] [2026-11-16 16:28:41.533872] [Y0-0000000000000000-0-0]"
+2026-11-16T16:28:41.534 INFO  [838] [F000000000000000] [oceanbase/loader.go:78] loadOceanbaseInstanceWithoutDBNameUntilSucc last error is initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[0.0.0.0:0] [2026-11-16 16:28:41.533872] [Y0-0000000000000000-0-0]
+2026-11-16T16:28:41.534 WARN  [838] [F000000000000000] [oceanbase/loader.go:81] init oceanbase instance without db name failed: initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[0.0.0.0:0] [2026-11-16 16:28:41.533872] [Y0-0000000000000000-0-0]
+2026-11-16T16:28:41.534 INFO  [838] [F000000000000000] [oceanbase/loader.go:91] initialzie oceanbase instance ...
+2026-11-16T16:28:41.534 INFO  [838] [F000000000000000] [oceanbase/builder.go:71] try connect oceanbase: 1
+2026-11-16T16:28:41.535 INFO  [838] [F000000000000000] [oceanbase/loader.go:142] open oceanbase failed fields:, error="Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)\n[0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]"
+2026-11-16T16:28:41.535 INFO  [838] [F000000000000000] [oceanbase/loader.go:142] password error fields:, error="Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)\n[0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]"
+2026-11-16T16:28:41.535 INFO  [838] [F000000000000000] [oceanbase/loader.go:104] loadOceanbaseUntilSucc last error is initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]
+2026-11-16T16:28:41.535 WARN  [838] [F000000000000000] [oceanbase/loader.go:107] init oceanbase instance without db name failed: initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]
+2026-11-16T16:28:42.531 ERROR [838] [F000000000000000] [process/exit.go:32] exit with code 28: initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]

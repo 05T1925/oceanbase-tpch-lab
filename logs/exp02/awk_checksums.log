@@ -1,0 +1,44 @@
+-- awk_checksums.sh | 2026-11-17 01:02:13 +0800 | GNU Awk 5.4.0, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+-- src=/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/课程实验说明及实验指导书/OceanBase-实验指导书/tpc-h数据
+-- 自测：2 行 CRLF 文本中识别出以 \r 结尾的行数 = 2（必须为 2，否则下面的 CR 统计不可信）
+
+## [1] 行数（wc -l）与 CRLF 行数（awk 统计以 \r 结尾的行）
+rows.region	5
+crlf_lines.region	5
+rows.nation	25
+crlf_lines.nation	25
+rows.supplier	2000
+crlf_lines.supplier	2000
+rows.part	40000
+crlf_lines.part	40000
+rows.partsupp	160000
+crlf_lines.partsupp	160000
+rows.customer	30000
+crlf_lines.customer	30000
+rows.orders	300000
+crlf_lines.orders	300000
+rows.lineitem	1199969
+crlf_lines.lineitem	1199969
+
+## [3] 末列（去掉 \r 后）最大长度 / 定义上限；以及带着 \r 时的最大长度
+maxlen.region.r_comment/152	28	(带\r时=29，仍不超上限→会静默入库)
+maxlen.nation.n_comment/152	114	(带\r时=115，仍不超上限→会静默入库)
+maxlen.supplier.s_comment/101	100	(带\r时=101，仍不超上限→会静默入库)
+maxlen.part.p_comment/23	22	(带\r时=23，仍不超上限→会静默入库)
+maxlen.partsupp.ps_comment/199	198	(带\r时=199，仍不超上限→会静默入库)
+maxlen.customer.c_comment/117	116	(带\r时=117，仍不超上限→会静默入库)
+maxlen.orders.o_comment/79	19	(带\r时=20，仍不超上限→会静默入库)
+maxlen.lineitem.l_comment/44	43	(带\r时=44，仍不超上限→会静默入库)
+
+## [4] 数值/日期校验和
+sum.lineitem.l_extendedprice	43494521137.78
+sum.lineitem.l_quantity	30639852.00
+min.lineitem.l_shipdate	2015-01-02
+max.lineitem.l_shipdate	2021-12-01
+sum.orders.o_totalprice	42971872507.56
+sum.partsupp.ps_supplycost	80061021.67
+sum.customer.c_acctbal	133753560.27
+sum.supplier.s_acctbal	8690331.21
+sum.part.p_retailprice	56779840.00
+
+-- awk_checksums.sh | done 2026-11-17 01:02:45 +0800

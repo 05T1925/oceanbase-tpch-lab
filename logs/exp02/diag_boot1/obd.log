@@ -1,0 +1,1159 @@
+[2026-11-16 16:27:08.755] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - cmd: ['/root/pkg/jq-1.6-15.an8.x86_64.rpm', '/root/pkg/ob-configserver-1.0.0-2.el7.x86_64.rpm', '/root/pkg/obagent-4.2.2-100000042024011120.el7.x86_64.rpm', '/root/pkg/oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm', '/root/pkg/oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm', '/root/pkg/oniguruma-6.8.2-3.0.1.an8.x86_64.rpm']
+[2026-11-16 16:27:08.755] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - opts: {'force': None}
+[2026-11-16 16:27:08.756] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:27:08.756] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - unknown lock mode 
+[2026-11-16 16:27:08.756] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/global
+[2026-11-16 16:27:08.756] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/global`, count 1
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/remote
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/local
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - try to get exclusive lock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 1
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/jq-1.6-15.an8.x86_64.rpm is file or not
+[2026-11-16 16:27:08.757] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/jq-1.6-15.an8.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 2
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: jq
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 1.6
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:15.an8
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: 89ff72f125e93deaff15103214135697dc152bec
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 450301
+[2026-11-16 16:27:08.758] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 3
+[2026-11-16 16:27:08.759] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.759] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.760] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/jq-1.6-15.an8.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.760] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 4
+[2026-11-16 16:27:08.760] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/ob-configserver-1.0.0-2.el7.x86_64.rpm is file or not
+[2026-11-16 16:27:08.760] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/ob-configserver-1.0.0-2.el7.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 5
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: ob-configserver
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 1.0.0
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:2.el7
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: feca6b9c76e26ac49464f34bfa0780b5a8d3f4a0
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 24259515
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 6
+[2026-11-16 16:27:08.761] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.782] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.783] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/ob-configserver-1.0.0-2.el7.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.783] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 7
+[2026-11-16 16:27:08.783] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/obagent-4.2.2-100000042024011120.el7.x86_64.rpm is file or not
+[2026-11-16 16:27:08.783] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/obagent-4.2.2-100000042024011120.el7.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 8
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: obagent
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 4.2.2
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:100000042024011120.el7
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 72919140
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 9
+[2026-11-16 16:27:08.784] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.825] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.825] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/obagent-4.2.2-100000042024011120.el7.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.825] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 10
+[2026-11-16 16:27:08.825] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm is file or not
+[2026-11-16 16:27:08.825] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 11
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: oceanbase-ce
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 4.2.1.7
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:107000162024060611.el7
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 452109379
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 12
+[2026-11-16 16:27:08.826] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.990] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.991] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.991] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 13
+[2026-11-16 16:27:08.991] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm is file or not
+[2026-11-16 16:27:08.991] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 14
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: oceanbase-ce-libs
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 4.2.1.7
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:107000162024060611.el7
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 468528
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 15
+[2026-11-16 16:27:08.992] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.993] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.993] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.993] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 16
+[2026-11-16 16:27:08.993] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - /root/pkg/oniguruma-6.8.2-3.0.1.an8.x86_64.rpm is file or not
+[2026-11-16 16:27:08.993] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - load /root/pkg/oniguruma-6.8.2-3.0.1.an8.x86_64.rpm to Package Object
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 17
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] name: oniguruma
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] version: 6.8.2
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] release:3.0.1.an8
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] arch: x86_64
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] md5: 777ef3bb1a900f4019b44be1f588f6f8d28f4add
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] size: 553335
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 18
+[2026-11-16 16:27:08.994] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - RPM hash check
+[2026-11-16 16:27:08.995] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - dump PackageInfo
+[2026-11-16 16:27:08.995] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] add /root/pkg/oniguruma-6.8.2-3.0.1.an8.x86_64.rpm to local mirror
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] Trace ID: 91a0bf4a-e1da-11f1-9ba3-ea9963471873
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace 91a0bf4a-e1da-11f1-9ba3-ea9963471873
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 17
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 16
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 15
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 14
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 13
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 12
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 11
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 10
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 9
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 8
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 7
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 6
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 5
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 4
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 3
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 2
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 1
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 0
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - unlock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - share lock /root/.obd/lock/global release, count 0
+[2026-11-16 16:27:08.996] [91a0bf4a-e1da-11f1-9ba3-ea9963471873] [DEBUG] - unlock /root/.obd/lock/global
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - cmd: ['local']
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - opts: {}
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - unknown lock mode 
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/global
+[2026-11-16 16:27:09.637] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/global`, count 1
+[2026-11-16 16:27:09.638] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror
+[2026-11-16 16:27:09.638] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/remote
+[2026-11-16 16:27:09.638] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/local
+[2026-11-16 16:27:09.638] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - try to get exclusive lock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:09.638] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 1
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] +----------------------------------------------------------------------------------------------------------+
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] |                                            local Package List                                            |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] +-------------------+---------+------------------------+--------+------------------------------------------+
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | name              | version | release                | arch   | md5                                      |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] +-------------------+---------+------------------------+--------+------------------------------------------+
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | jq                | 1.6     | 15.an8                 | x86_64 | 89ff72f125e93deaff15103214135697dc152bec |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | ob-configserver   | 1.0.0   | 2.el7                  | x86_64 | feca6b9c76e26ac49464f34bfa0780b5a8d3f4a0 |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | obagent           | 4.2.2   | 100000042024011120.el7 | x86_64 | 19739a07a12eab736aff86ecf357b1ae660b554e |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | oceanbase-ce      | 4.2.1.7 | 107000162024060611.el7 | x86_64 | f69097e5f6056a0f6949867a799eea3724a905aa |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | oceanbase-ce-libs | 4.2.1.7 | 107000162024060611.el7 | x86_64 | a172d6c44ded2b9999fd09ca67cd6b60b68b1abe |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] | oniguruma         | 6.8.2   | 3.0.1.an8              | x86_64 | 777ef3bb1a900f4019b44be1f588f6f8d28f4add |
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] +-------------------+---------+------------------------+--------+------------------------------------------+
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] Trace ID: 92274d80-e1da-11f1-871f-ea9963471873
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace 92274d80-e1da-11f1-871f-ea9963471873
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 0
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - unlock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - share lock /root/.obd/lock/global release, count 0
+[2026-11-16 16:27:09.640] [92274d80-e1da-11f1-871f-ea9963471873] [DEBUG] - unlock /root/.obd/lock/global
+[2026-11-16 16:27:10.188] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - cmd: []
+[2026-11-16 16:27:10.188] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - opts: {}
+[2026-11-16 16:27:10.188] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - set lock mode to NO_LOCK(0)
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - Get deploy list
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - mkdir /root/.obd/cluster/
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [DEBUG] - mkdir /root/.obd/config_parser/
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [INFO] Local deploy is empty
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [INFO] Trace ID: 927b6cd0-e1da-11f1-bda9-ea9963471873
+[2026-11-16 16:27:10.189] [927b6cd0-e1da-11f1-bda9-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace 927b6cd0-e1da-11f1-bda9-ea9963471873
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - cmd: []
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - opts: {}
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - unknown lock mode 
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/global
+[2026-11-16 16:27:10.759] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/global`, count 1
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - set environment variable OBD_DEV_MODE value 1
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - save environment variables {'OBD_ID': '92d284c0-e1da-11f1-9e5e-ea9963471873', 'OBD_DEV_MODE': '1'}
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - open /root/.obd/.obd_environ for w
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - mkdir /root/.obd
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [INFO] Dev Mode: ON
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [INFO] Trace ID: 92d2861e-e1da-11f1-9e5e-ea9963471873
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace 92d2861e-e1da-11f1-9e5e-ea9963471873
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - share lock /root/.obd/lock/global release, count 0
+[2026-11-16 16:27:10.760] [92d2861e-e1da-11f1-9e5e-ea9963471873] [DEBUG] - unlock /root/.obd/lock/global
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - cmd: ['obcluster']
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - opts: {'config': 'boot.1794846427.yaml', 'force': None, 'clean': False, 'generate_consistent_config': None, 'unuselibrepo': None, 'auto_create_tenant': None, 'force_delete': None, 'strict_check': None}
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - unknown lock mode 
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/global
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/global`, count 1
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get Deploy by name
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/cluster/
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/config_parser/
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - try to get exclusive lock /root/.obd/lock/deploy_obcluster
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/deploy_obcluster`, count 1
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Create deploy by configuration path
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/deploy_obcluster`, count 2
+[2026-11-16 16:27:11.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/cluster/obcluster
+[2026-11-16 16:27:11.288] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - copy boot.1794846427.yaml /root/.obd/cluster/obcluster/config.yaml
+[2026-11-16 16:27:11.288] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get deploy configuration
+[2026-11-16 16:27:11.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search best suitable repository
+[2026-11-16 16:27:11.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search package for components...
+[2026-11-16 16:27:11.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get oceanbase-ce repository
+[2026-11-16 16:27:11.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository
+[2026-11-16 16:27:11.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce version: None, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:11.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:11.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/mirror_and_repo`, count 1
+[2026-11-16 16:27:11.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce
+[2026-11-16 16:27:11.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search oceanbase-ce package from mirror
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/remote
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/mirror/local
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - try to get exclusive lock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 1
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 2
+[2026-11-16 16:27:11.300] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 3
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - md5 is None
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name is oceanbase-ce
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - arch is ['ia32e', 'x86_64', 'athlon', 'i686', 'i586', 'i486', 'i386', 'noarch']
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - release is None
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - version is None
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - min_version is None
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - max_version is None
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - MirrorRepositoryType.LOCAL mirror local found pkg: name: oceanbase-ce
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get RPM package by name: oceanbase-ce
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found Package oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Package oceanbase-ce-4.2.1.7-107000162024060611.el7 is available.
+[2026-11-16 16:27:11.301] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce version: f69097e5f6056a0f6949867a799eea3724a905aa, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get obagent repository
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository obagent version: None, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/mirror_and_repo`, count 2
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search obagent package from mirror
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 4
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 5
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 6
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - md5 is None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name is obagent
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - arch is ['ia32e', 'x86_64', 'athlon', 'i686', 'i586', 'i486', 'i386', 'noarch']
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - release is None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - version is None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - min_version is None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - max_version is None
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - MirrorRepositoryType.LOCAL mirror local found pkg: name: obagent
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get RPM package by name: obagent
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140
+[2026-11-16 16:27:11.302] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found Package obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Package obagent-4.2.2-100000042024011120.el7 is available.
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository obagent version: 19739a07a12eab736aff86ecf357b1ae660b554e, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for oceanbase-ce
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/plugins
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-install-4.0.0.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:11.303] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for obagent
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-install-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 7
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 8
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:11.304] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - create instance repository for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:11.307] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] install oceanbase-ce-4.2.1.7 for local
+[2026-11-16 16:27:11.307] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - rm /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.307] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:11.310] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - extract mode: paraller
+[2026-11-16 16:27:19.239] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/observer for wb
+[2026-11-16 16:27:19.239] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin
+[2026-11-16 16:27:19.240] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_udr_body.sql for wb
+[2026-11-16 16:27:19.240] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.241] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/upgrade_checker.py for wb
+[2026-11-16 16:27:19.241] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_udr_body_mysql.sql for wb
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_udr_mysql.sql for wb
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_workload_repository.sql for wb
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_workload_repository_body.sql for wb
+[2026-11-16 16:27:19.242] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_workload_repository_body_mysql.sql for wb
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_workload_repository_mysql.sql for wb
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_xplan_mysql.sql for wb
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_xplan_mysql_body.sql for wb
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/json_element_type.sql for wb
+[2026-11-16 16:27:19.243] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/json_element_type_body.sql for wb
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/json_object_type.sql for wb
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/json_object_type_body.sql for wb
+[2026-11-16 16:27:19.244] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:19.245] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/import_srs_data.py for wb
+[2026-11-16 16:27:19.245] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin
+[2026-11-16 16:27:19.245] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/import_time_zone_info.py for wb
+[2026-11-16 16:27:19.245] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin
+[2026-11-16 16:27:19.246] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/obshell for wb
+[2026-11-16 16:27:19.246] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin
+[2026-11-16 16:27:27.058] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/default_srs_data_mysql.sql for wb
+[2026-11-16 16:27:27.058] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.110] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/fill_help_tables-ob.sql for wb
+[2026-11-16 16:27:27.110] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.113] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/oceanbase_upgrade_dep.yml for wb
+[2026-11-16 16:27:27.113] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.114] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/timezone_V1.log for wb
+[2026-11-16 16:27:27.114] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.116] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/upgrade_health_checker.py for wb
+[2026-11-16 16:27:27.117] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.117] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/upgrade_post.py for wb
+[2026-11-16 16:27:27.117] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.119] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/upgrade_pre.py for wb
+[2026-11-16 16:27:27.119] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc
+[2026-11-16 16:27:27.206] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/__dbms_upgrade_body_mysql.sql for wb
+[2026-11-16 16:27:27.206] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/__dbms_upgrade_mysql.sql for wb
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_application_body_mysql.sql for wb
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_application_mysql.sql for wb
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_ash_internal.sql for wb
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_ash_internal_body.sql for wb
+[2026-11-16 16:27:27.207] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_monitor_body_mysql.sql for wb
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_monitor_mysql.sql for wb
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_resource_manager_body_mysql.sql for wb
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_resource_manager_mysql.sql for wb
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_rls.sql for wb
+[2026-11-16 16:27:27.208] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_rls_body.sql for wb
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_scheduler_mysql.sql for wb
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_scheduler_mysql_body.sql for wb
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_session_body_mysql.sql for wb
+[2026-11-16 16:27:27.209] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_session_mysql.sql for wb
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_stats_body_mysql.sql for wb
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_stats_mysql.sql for wb
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/dbms_udr.sql for wb
+[2026-11-16 16:27:27.211] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin
+[2026-11-16 16:27:27.233] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get head repository
+[2026-11-16 16:27:27.234] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce version: 4.2.1.7, tag: oceanbase-ce, release: None, package_hash: None
+[2026-11-16 16:27:27.234] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - head repository: None
+[2026-11-16 16:27:27.234] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 9
+[2026-11-16 16:27:27.234] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - create instance repository for obagent-4.2.2
+[2026-11-16 16:27:27.235] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] install obagent-4.2.2 for local
+[2026-11-16 16:27:27.235] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - rm /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:27.235] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:27.245] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - extract mode: paraller
+[2026-11-16 16:27:28.570] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_mgragent for wb
+[2026-11-16 16:27:28.570] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin
+[2026-11-16 16:27:28.570] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_node_host.yaml for wb
+[2026-11-16 16:27:28.570] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.389] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_monagent for wb
+[2026-11-16 16:27:29.390] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin
+[2026-11-16 16:27:29.819] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_ob.yaml for wb
+[2026-11-16 16:27:29.819] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_ob_custom.yaml for wb
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_ob_log.yaml for wb
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_observer_log.yaml for wb
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/ob_logcleaner_module.yaml for wb
+[2026-11-16 16:27:29.820] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/monagent.yaml for wb
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/obd_agent_mapper.yaml for wb
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config/prometheus.yaml for wb
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config/rules/host_rules.yaml for wb
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config/rules
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config/rules/ob_rules.yaml for wb
+[2026-11-16 16:27:29.821] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/prometheus_config/rules
+[2026-11-16 16:27:29.822] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/shell_templates/shell_template.yaml for wb
+[2026-11-16 16:27:29.822] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/shell_templates
+[2026-11-16 16:27:29.871] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_agentd for wb
+[2026-11-16 16:27:29.871] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin
+[2026-11-16 16:27:30.447] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_agentctl for wb
+[2026-11-16 16:27:30.447] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin
+[2026-11-16 16:27:30.806] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/.config_secret.key for wb
+[2026-11-16 16:27:30.807] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/agentctl.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/agentd.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties/basic_auth.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties/common_meta.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties/log.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties/monagent_pipeline.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties/ob_logcleaner.yaml for wb
+[2026-11-16 16:27:31.729] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/config_properties
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/mgragent.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/common_module.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/log_module.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/mgragent_logquerier_module.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/mgragent_module.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monagent_basic_auth.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_host_log.yaml for wb
+[2026-11-16 16:27:31.730] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.731] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config/monitor_mysql.yaml for wb
+[2026-11-16 16:27:31.731] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/module_config
+[2026-11-16 16:27:31.740] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get head repository
+[2026-11-16 16:27:31.740] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository obagent version: 4.2.2, tag: obagent, release: None, package_hash: None
+[2026-11-16 16:27:31.740] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - head repository: None
+[2026-11-16 16:27:31.740] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 10
+[2026-11-16 16:27:31.741] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Cluster param config check
+[2026-11-16 16:27:31.741] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching param plugin for components ...
+[2026-11-16 16:27:31.741] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for oceanbase-ce
+[2026-11-16 16:27:31.742] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:31.742] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.051] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for obagent
+[2026-11-16 16:27:32.051] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-param-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.052] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying obagent-param-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.090] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for components ...
+[2026-11-16 16:27:32.091] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.091] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_generate_config-4.2.1.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.091] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.092] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_generate_config-0.1 for obagent-4.2.2
+[2026-11-16 16:27:32.092] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_generate_config-4.2.1.0 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.092] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import generate_config
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add generate_config ref count to 1
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub generate_config ref count to 0
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export generate_config
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_generate_config-4.2.1.0 result: True
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa param check
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_generate_config-0.1 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.097] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import generate_config
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add generate_config ref count to 1
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub generate_config ref count to 0
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export generate_config
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_generate_config-0.1 result: True
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e param check
+[2026-11-16 16:27:32.098] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Open ssh connection
+[2026-11-16 16:27:32.101] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_generate_config-0.1 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.102] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Generate obagent configuration
+[2026-11-16 16:27:32.103] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_generate_config-0.1 result: True
+[2026-11-16 16:27:32.103] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_generate_config-4.2.1.0 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.104] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Generate observer configuration
+[2026-11-16 16:27:32.106] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /proc/meminfo 
+[2026-11-16 16:27:32.111] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.112] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- Update global config production_mode to False
+[2026-11-16 16:27:32.113] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_generate_config-4.2.1.0 result: True
+[2026-11-16 16:27:32.113] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/cluster/obcluster/inner_config.yaml for w
+[2026-11-16 16:27:32.113] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/cluster/obcluster
+[2026-11-16 16:27:32.117] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get Deploy by name
+[2026-11-16 16:27:32.118] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/deploy_obcluster`, count 3
+[2026-11-16 16:27:32.118] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get deploy info
+[2026-11-16 16:27:32.118] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - judge deploy status
+[2026-11-16 16:27:32.118] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - config path is None or not
+[2026-11-16 16:27:32.118] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get deploy configuration
+[2026-11-16 16:27:32.132] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search best suitable repository
+[2026-11-16 16:27:32.132] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search package for components...
+[2026-11-16 16:27:32.132] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get oceanbase-ce repository
+[2026-11-16 16:27:32.132] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce version: None, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:32.133] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found repository oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.133] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/mirror_and_repo`, count 3
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search oceanbase-ce package from mirror
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 11
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 12
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 13
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - md5 is None
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name is oceanbase-ce
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - arch is ['ia32e', 'x86_64', 'athlon', 'i686', 'i586', 'i486', 'i386', 'noarch']
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - release is None
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - version is None
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - min_version is None
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - max_version is None
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - MirrorRepositoryType.LOCAL mirror local found pkg: name: oceanbase-ce
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get RPM package by name: oceanbase-ce
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found Package oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name: oceanbase-ce
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.134] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379 as same as oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa, Use package name: oceanbase-ce
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 452109379
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get obagent repository
+[2026-11-16 16:27:32.135] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository obagent version: None, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:32.136] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found repository obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.136] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/mirror_and_repo`, count 4
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search obagent package from mirror
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 14
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 15
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 16
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - md5 is None
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name is obagent
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - arch is ['ia32e', 'x86_64', 'athlon', 'i686', 'i586', 'i486', 'i386', 'noarch']
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - release is None
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - version is None
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - min_version is None
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - max_version is None
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - MirrorRepositoryType.LOCAL mirror local found pkg: name: obagent
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get RPM package by name: obagent
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found Package obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name: obagent
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:32.137] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140 as same as obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e, Use package name: obagent
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.2
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:100000042024011120.el7
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 72919140
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for oceanbase-ce
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-install-4.0.0.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for obagent
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-install-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.138] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - create instance repository for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - oceanbase-ce-4.2.1.7 is already install
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - create instance repository for obagent-4.2.2
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - obagent-4.2.2 is already install
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for oceanbase-ce
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-install-4.0.0.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.139] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for obagent
+[2026-11-16 16:27:32.140] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-install-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.140] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] +--------------------------------------------------------------------------------------------+
+[2026-11-16 16:27:32.140] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] |                                          Packages                                          |
+[2026-11-16 16:27:32.140] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] +--------------+---------+------------------------+------------------------------------------+
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] | Repository   | Version | Release                | Md5                                      |
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] +--------------+---------+------------------------+------------------------------------------+
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] | oceanbase-ce | 4.2.1.7 | 107000162024060611.el7 | f69097e5f6056a0f6949867a799eea3724a905aa |
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] | obagent      | 4.2.2   | 100000042024011120.el7 | 19739a07a12eab736aff86ecf357b1ae660b554e |
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] +--------------+---------+------------------------+------------------------------------------+
+[2026-11-16 16:27:32.141] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Repository integrity check
+[2026-11-16 16:27:32.142] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Load param plugin
+[2026-11-16 16:27:32.142] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching param plugin for components ...
+[2026-11-16 16:27:32.142] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for oceanbase-ce
+[2026-11-16 16:27:32.142] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.142] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for obagent
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-param-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying obagent-param-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for components ...
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_generate_config-4.2.1.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching generate_config plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_generate_config-0.1 for obagent-4.2.2
+[2026-11-16 16:27:32.143] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Open ssh connection
+[2026-11-16 16:27:32.145] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_generate_config-4.2.1.0 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.146] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_generate_config-4.2.1.0 result: True
+[2026-11-16 16:27:32.146] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_generate_config-0.1 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.146] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_generate_config-0.1 result: True
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Parameter check
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa param check
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e param check
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Cluster status check
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching status plugin for components ...
+[2026-11-16 16:27:32.147] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching status plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.148] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_status-3.1.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.148] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching status plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.148] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_status-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.148] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_status-3.1.0 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.148] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import status
+[2026-11-16 16:27:32.149] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add status ref count to 1
+[2026-11-16 16:27:32.149] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/observer.pid 
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/run/observer.pid: No such file or directory
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub status ref count to 0
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export status
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_status-3.1.0 result: True
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_status-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.154] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import status
+[2026-11-16 16:27:32.155] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add status ref count to 1
+[2026-11-16 16:27:32.155] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/obagent/run/ob_agentd.pid 
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/obagent/run/ob_agentd.pid: No such file or directory
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub status ref count to 0
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export status
+[2026-11-16 16:27:32.160] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_status-1.3.0 result: True
+[2026-11-16 16:27:32.161] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search init plugin
+[2026-11-16 16:27:32.161] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching init plugin for components ...
+[2026-11-16 16:27:32.161] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching init plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.161] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_init-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.161] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching init plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.162] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_init-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.162] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Exec oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa init plugin
+[2026-11-16 16:27:32.162] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Apply oceanbase-ce-py_script_init-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:32.162] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_init-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.162] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import init
+[2026-11-16 16:27:32.164] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add init ref count to 1
+[2026-11-16 16:27:32.164] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- option `force` is None
+[2026-11-16 16:27:32.164] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Initializes observer work home
+[2026-11-16 16:27:32.164] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 initializes observer work home
+[2026-11-16 16:27:32.164] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob 
+[2026-11-16 16:27:32.169] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.169] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob 
+[2026-11-16 16:27:32.174] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.174] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: rm -f /root/ob/.meta 
+[2026-11-16 16:27:32.179] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.180] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c "mkdir -p /root/ob/{etc,admin,.conf,log,log_obshell,bin,lib}" 
+[2026-11-16 16:27:32.186] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.187] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/store 
+[2026-11-16 16:27:32.191] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.191] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store 
+[2026-11-16 16:27:32.196] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.196] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c "mkdir -p /root/ob/store/sstable" 
+[2026-11-16 16:27:32.201] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.201] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: if [ ! '/root/ob/store' -ef '/root/ob/store' ]; then ln -sf /root/ob/store /root/ob/store; fi 
+[2026-11-16 16:27:32.204] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.205] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/store/clog 
+[2026-11-16 16:27:32.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.210] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store/clog 
+[2026-11-16 16:27:32.214] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.214] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/store/clog 
+[2026-11-16 16:27:32.218] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.218] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: if [ ! '/root/ob/store/clog' -ef '/root/ob/store/clog' ]; then ln -sf /root/ob/store/clog /root/ob/store/clog; fi 
+[2026-11-16 16:27:32.221] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.221] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/store/slog 
+[2026-11-16 16:27:32.226] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.226] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store/slog 
+[2026-11-16 16:27:32.229] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.230] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/store/slog 
+[2026-11-16 16:27:32.233] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.234] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: if [ ! '/root/ob/store/slog' -ef '/root/ob/store/slog' ]; then ln -sf /root/ob/store/slog /root/ob/store/slog; fi 
+[2026-11-16 16:27:32.237] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.237] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- check slog dir in the same disk with data dir
+[2026-11-16 16:27:32.237] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: df --block-size=1024 /root/ob/store/slog | awk 'NR == 2 { print $1 }' 
+[2026-11-16 16:27:32.249] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.250] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- slog disk is /dev/sdd
+[2026-11-16 16:27:32.250] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: df --block-size=1024 /root/ob/store | awk 'NR == 2 { print $1 }' 
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- data disk is /dev/sdd
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub init ref count to 0
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export init
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_init-4.2.1.4 result: True
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Exec obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e init plugin
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Apply obagent-py_script_init-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_init-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:32.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import init
+[2026-11-16 16:27:32.256] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add init ref count to 1
+[2026-11-16 16:27:32.256] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Initializes obagent work home
+[2026-11-16 16:27:32.257] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 init cluster work home
+[2026-11-16 16:27:32.257] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/obagent 
+[2026-11-16 16:27:32.262] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.262] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/obagent 
+[2026-11-16 16:27:32.266] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.266] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'mkdir -p /root/obagent/{run,bin,conf,log,tmp,backup,pkg_store,task_store,position_store,site-packages}' 
+[2026-11-16 16:27:32.272] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.273] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub init ref count to 0
+[2026-11-16 16:27:32.273] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export init
+[2026-11-16 16:27:32.273] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_init-1.3.0 result: True
+[2026-11-16 16:27:32.274] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call general-py_script_install_repo-0.1 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:32.275] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import install_repo
+[2026-11-16 16:27:32.276] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add install_repo ref count to 1
+[2026-11-16 16:27:32.277] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository install
+[2026-11-16 16:27:32.277] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository integrity check
+[2026-11-16 16:27:32.277] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository integrity check
+[2026-11-16 16:27:32.277] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob 
+[2026-11-16 16:27:32.281] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:32.281] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/.data 
+[2026-11-16 16:27:32.286] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:32.286] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/.data: No such file or directory
+[2026-11-16 16:27:32.286] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:32.286] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa install check
+[2026-11-16 16:27:32.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa need to be installed 
+[2026-11-16 16:27:32.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa installing
+[2026-11-16 16:27:32.287] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/bin && cp -f /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/observer /root/ob/bin/observer 
+[2026-11-16 16:27:32.686] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:32.686] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/bin && cp -frL /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/bin/* /root/ob/bin 
+[2026-11-16 16:27:32.992] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:32.993] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/etc && cp -frL /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/etc/* /root/ob/etc 
+[2026-11-16 16:27:33.010] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.011] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/admin && cp -frL /root/.obd/repository/oceanbase-ce/4.2.1.7/f69097e5f6056a0f6949867a799eea3724a905aa/admin/* /root/ob/admin 
+[2026-11-16 16:27:33.018] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.018] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce installed
+[2026-11-16 16:27:33.018] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check
+[2026-11-16 16:27:33.018] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check
+[2026-11-16 16:27:33.019] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to '/root/ob/lib:'
+[2026-11-16 16:27:33.019] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/ob/bin/observer 
+[2026-11-16 16:27:33.044] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.046] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to ''
+[2026-11-16 16:27:33.046] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub install_repo ref count to 0
+[2026-11-16 16:27:33.046] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export install_repo
+[2026-11-16 16:27:33.046] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin general-py_script_install_repo-0.1 result: True
+[2026-11-16 16:27:33.046] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call general-py_script_install_repo-0.1 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.047] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository install
+[2026-11-16 16:27:33.047] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- Remote obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository integrity check
+[2026-11-16 16:27:33.047] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository integrity check
+[2026-11-16 16:27:33.047] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/obagent 
+[2026-11-16 16:27:33.051] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.051] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/obagent/.data 
+[2026-11-16 16:27:33.056] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:33.056] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/obagent/.data: No such file or directory
+[2026-11-16 16:27:33.056] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.057] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e install check
+[2026-11-16 16:27:33.057] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e need to be installed 
+[2026-11-16 16:27:33.057] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e installing
+[2026-11-16 16:27:33.057] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/bin && cp -f /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_mgragent /root/obagent/bin/ob_mgragent 
+[2026-11-16 16:27:33.077] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.078] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/bin && cp -f /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_monagent /root/obagent/bin/ob_monagent 
+[2026-11-16 16:27:33.110] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.110] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/bin && cp -f /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_agentd /root/obagent/bin/ob_agentd 
+[2026-11-16 16:27:33.126] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.127] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/bin && cp -f /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/ob_agentctl /root/obagent/bin/ob_agentctl 
+[2026-11-16 16:27:33.150] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.150] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/bin && cp -frL /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/bin/* /root/obagent/bin 
+[2026-11-16 16:27:33.219] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.220] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/obagent/conf && cp -frL /root/.obd/repository/obagent/4.2.2/19739a07a12eab736aff86ecf357b1ae660b554e/conf/* /root/obagent/conf 
+[2026-11-16 16:27:33.228] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.229] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent installed
+[2026-11-16 16:27:33.229] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository lib check
+[2026-11-16 16:27:33.229] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository lib check
+[2026-11-16 16:27:33.230] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to '/root/obagent/lib:'
+[2026-11-16 16:27:33.230] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/obagent/bin/ob_mgragent 
+[2026-11-16 16:27:33.238] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.238] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/obagent/bin/ob_monagent 
+[2026-11-16 16:27:33.246] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.246] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/obagent/bin/ob_agentd 
+[2026-11-16 16:27:33.254] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.255] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/obagent/bin/ob_agentctl 
+[2026-11-16 16:27:33.262] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.262] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to ''
+[2026-11-16 16:27:33.263] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin general-py_script_install_repo-0.1 result: True
+[2026-11-16 16:27:33.263] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Try to get lib-repository
+[2026-11-16 16:27:33.266] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search best suitable repository libs
+[2026-11-16 16:27:33.266] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search package for components...
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get oceanbase-ce-libs repository
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce-libs version: 4.2.1.7, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/mirror_and_repo`, count 5
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce-libs
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search oceanbase-ce-libs package from mirror
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 17
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 18
+[2026-11-16 16:27:33.267] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 19
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - md5 is None
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - name is oceanbase-ce-libs
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - arch is ['ia32e', 'x86_64', 'athlon', 'i686', 'i586', 'i486', 'i386', 'noarch']
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - release is None
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - version is 4.2.1.7
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - min_version is None
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - max_version is None
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - MirrorRepositoryType.LOCAL mirror local found pkg: name: oceanbase-ce-libs
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 468528
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get RPM package by name: oceanbase-ce-libs
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] version: 4.2.1.7
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] release:107000162024060611.el7
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] arch: x86_64
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] md5: a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.268] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] size: 468528
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found Package oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Package oceanbase-ce-libs-4.2.1.7-107000162024060611.el7 is available.
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce-libs version: a172d6c44ded2b9999fd09ca67cd6b60b68b1abe, tag: None, release: None, package_hash: None
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching install plugin for components ...
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search install plugin for oceanbase-ce-libs
+[2026-11-16 16:27:33.269] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-libs-install-3.1.0 for oceanbase-ce-libs-4.2.1.7
+[2026-11-16 16:27:33.270] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 20
+[2026-11-16 16:27:33.270] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.270] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - create instance repository for oceanbase-ce-libs-4.2.1.7
+[2026-11-16 16:27:33.271] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] install oceanbase-ce-libs-4.2.1.7 for local
+[2026-11-16 16:27:33.271] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - rm /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.271] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.274] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - extract mode: paraller
+[2026-11-16 16:27:33.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so.1.0.1 for wb
+[2026-11-16 16:27:33.298] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libmariadb.so.3 for wb
+[2026-11-16 16:27:33.299] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - mkdir /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+[2026-11-16 16:27:33.318] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - link b'libaio.so.1.0.1' to /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so
+[2026-11-16 16:27:33.318] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - link b'libaio.so.1.0.1' to /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so.1
+[2026-11-16 16:27:33.319] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - link b'libmariadb.so.3' to /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libmariadb.so
+[2026-11-16 16:27:33.320] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - get head repository
+[2026-11-16 16:27:33.320] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce-libs version: 4.2.1.7, tag: oceanbase-ce-libs, release: None, package_hash: None
+[2026-11-16 16:27:33.321] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - head repository: None
+[2026-11-16 16:27:33.321] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/mirror_and_repo`, count 21
+[2026-11-16 16:27:33.321] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call general-py_script_install_repo-0.1 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.322] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe repository install
+[2026-11-16 16:27:33.322] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- Remote oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe repository integrity check
+[2026-11-16 16:27:33.322] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe repository integrity check
+[2026-11-16 16:27:33.322] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: mkdir -p /root/ob/lib 
+[2026-11-16 16:27:33.328] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.328] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/lib/.data 
+[2026-11-16 16:27:33.333] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:33.333] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/lib/.data: No such file or directory
+[2026-11-16 16:27:33.333] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.333] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe install check
+[2026-11-16 16:27:33.334] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe need to be installed 
+[2026-11-16 16:27:33.334] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe installing
+[2026-11-16 16:27:33.334] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/lib && cp -f /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so /root/ob/lib/libaio.so 
+[2026-11-16 16:27:33.341] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.342] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/lib && cp -f /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so.1 /root/ob/lib/libaio.so.1 
+[2026-11-16 16:27:33.348] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.348] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/lib && cp -f /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libaio.so.1.0.1 /root/ob/lib/libaio.so.1.0.1 
+[2026-11-16 16:27:33.355] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.355] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/lib && cp -f /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libmariadb.so /root/ob/lib/libmariadb.so 
+[2026-11-16 16:27:33.362] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.362] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- local execute: mkdir -p /root/ob/lib && cp -f /root/.obd/repository/oceanbase-ce-libs/4.2.1.7/a172d6c44ded2b9999fd09ca67cd6b60b68b1abe/libmariadb.so.3 /root/ob/lib/libmariadb.so.3 
+[2026-11-16 16:27:33.370] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] --- exited code 0
+[2026-11-16 16:27:33.370] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-libs installed
+[2026-11-16 16:27:33.371] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check
+[2026-11-16 16:27:33.371] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check
+[2026-11-16 16:27:33.371] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to '/root/ob/lib:'
+[2026-11-16 16:27:33.371] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ldd /root/ob/bin/observer 
+[2026-11-16 16:27:33.380] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.380] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to ''
+[2026-11-16 16:27:33.381] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin general-py_script_install_repo-0.1 result: True
+[2026-11-16 16:27:33.382] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call general-py_script_rsync-0.1 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.382] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import rsync
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add rsync ref count to 1
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub rsync ref count to 0
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export rsync
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin general-py_script_rsync-0.1 result: True
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call general-py_script_rsync-0.1 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin general-py_script_rsync-0.1 result: True
+[2026-11-16 16:27:33.383] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - dump deploy info to /root/.obd/cluster/obcluster/.data
+[2026-11-16 16:27:33.385] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - open /root/.obd/cluster/obcluster/inner_config.yaml for w
+[2026-11-16 16:27:33.391] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] obcluster deployed
+[2026-11-16 16:27:33.391] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get Deploy by name
+[2026-11-16 16:27:33.391] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/deploy_obcluster`, count 4
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Deploy status judge
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Get local repositories
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get local repository oceanbase-ce-4.2.1.7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository oceanbase-ce version: 4.2.1.7, tag: f69097e5f6056a0f6949867a799eea3724a905aa, release: None, package_hash: None
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found repository oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get local repository obagent-4.2.2-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search repository obagent version: 4.2.2, tag: 19739a07a12eab736aff86ecf357b1ae660b554e, release: None, package_hash: None
+[2026-11-16 16:27:33.394] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found repository obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.395] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get deploy config
+[2026-11-16 16:27:33.414] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Search plugins
+[2026-11-16 16:27:33.414] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start_check plugin for components ...
+[2026-11-16 16:27:33.414] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start_check plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.415] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_start_check-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.415] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start_check plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.415] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_start_check-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:33.415] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching create_tenant plugin for components ...
+[2026-11-16 16:27:33.415] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching create_tenant plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.416] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_create_tenant-4.2.0.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.416] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching create_tenant plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.416] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - No such create_tenant plugin for obagent-4.2.2
+[2026-11-16 16:27:33.416] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching tenant_optimize plugin for components ...
+[2026-11-16 16:27:33.416] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching tenant_optimize plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - No such tenant_optimize plugin for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching tenant_optimize plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - No such tenant_optimize plugin for obagent-4.2.2
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start plugin for components ...
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_start-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.417] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching start plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.418] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_start-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:33.418] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching connect plugin for components ...
+[2026-11-16 16:27:33.418] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching connect plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.418] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_connect-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.418] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching connect plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_connect-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching bootstrap plugin for components ...
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching bootstrap plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_bootstrap-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching bootstrap plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.419] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_bootstrap-0.1 for obagent-4.2.2
+[2026-11-16 16:27:33.420] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching display plugin for components ...
+[2026-11-16 16:27:33.420] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching display plugin for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.420] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-py_script_display-3.1.0 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.420] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching display plugin for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.420] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-py_script_display-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Load cluster param plugin
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get local repository oceanbase-ce-4.2.1.7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Get local repository obagent-4.2.2-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Searching param plugin for components ...
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for oceanbase-ce
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7
+[2026-11-16 16:27:33.421] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying oceanbase-ce-param-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.422] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Search param plugin for obagent
+[2026-11-16 16:27:33.422] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Found for obagent-param-1.3.0 for obagent-4.2.2
+[2026-11-16 16:27:33.422] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Applying obagent-param-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.422] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Open ssh connection
+[2026-11-16 16:27:33.423] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_start_check-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.423] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import start_check
+[2026-11-16 16:27:33.431] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add start_check ref count to 1
+[2026-11-16 16:27:33.431] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Check before start observer
+[2026-11-16 16:27:33.433] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store/clog/tenant_1/ 
+[2026-11-16 16:27:33.439] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 2, error output:
+[2026-11-16 16:27:33.439] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] ls: cannot access '/root/ob/store/clog/tenant_1/': No such file or directory
+[2026-11-16 16:27:33.439] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.439] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/observer.pid 
+[2026-11-16 16:27:33.444] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:33.444] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/run/observer.pid: No such file or directory
+[2026-11-16 16:27:33.444] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.444] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 port check
+[2026-11-16 16:27:33.444] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'cat /proc/net/{tcp*,udp*}' | awk -F' ' '{if($4=="0A") print $2,$4,$10}' | grep ':0B41' | awk -F' ' '{print $3}' | uniq 
+[2026-11-16 16:27:33.453] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.453] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'cat /proc/net/{tcp*,udp*}' | awk -F' ' '{if($4=="0A") print $2,$4,$10}' | grep ':0B42' | awk -F' ' '{print $3}' | uniq 
+[2026-11-16 16:27:33.462] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.462] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'cat /proc/net/{tcp*,udp*}' | awk -F' ' '{if($4=="0A") print $2,$4,$10}' | grep ':0B46' | awk -F' ' '{print $3}' | uniq 
+[2026-11-16 16:27:33.471] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.472] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store/sstable/block_file 
+[2026-11-16 16:27:33.478] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 2, error output:
+[2026-11-16 16:27:33.478] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] ls: cannot access '/root/ob/store/sstable/block_file': No such file or directory
+[2026-11-16 16:27:33.478] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.478] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /proc/sys/fs/aio-max-nr /proc/sys/fs/aio-nr 
+[2026-11-16 16:27:33.484] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.484] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1011: (127.0.0.1) The recommended value of fs.aio-max-nr is 1048576 (Current value: 65536)
+[2026-11-16 16:27:33.485] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ulimit -a 
+[2026-11-16 16:27:33.488] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.489] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1007: (127.0.0.1) The recommended number of core file size is unlimited (Current value: 0)
+[2026-11-16 16:27:33.489] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1007: (127.0.0.1) The recommended number of stack size is unlimited (Current value: 8192)
+[2026-11-16 16:27:33.489] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: sysctl -a 
+[2026-11-16 16:27:33.521] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.523] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1017: (127.0.0.1) The value of the "vm.max_map_count" must be within [327600, 1310720] (Current value: 262144, Recommended value: 655360)
+[2026-11-16 16:27:33.523] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1017: (127.0.0.1) The value of the "vm.overcommit_memory" must be 0 (Current value: 1, Recommended value: 0)
+[2026-11-16 16:27:33.523] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1017: (127.0.0.1) The value of the "fs.file-max" must be greater than 6573688 (Current value: 1014665, Recommended value: 6573688)
+[2026-11-16 16:27:33.523] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /proc/meminfo 
+[2026-11-16 16:27:33.528] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: df --block-size=1024  
+[2026-11-16 16:27:33.534] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /, total: 1081101176832 avail: 1011728187392
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /dev, total: 67108864 avail: 67108864
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /dev/shm, total: 67108864 avail: 67108864
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /root/ob, total: 1081101176832 avail: 1011728187392
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /proc/acpi, total: 4096 avail: 4096
+[2026-11-16 16:27:33.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: df --block-size=1024 /root/ob/store 
+[2026-11-16 16:27:33.540] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.541] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /root/ob, total: 1081101176832 avail: 1011728187392
+[2026-11-16 16:27:33.541] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: df --block-size=1024 /root/ob/store/clog 
+[2026-11-16 16:27:33.545] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.545] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- get disk info for path /root/ob, total: 1081101176832 avail: 1011728187392
+[2026-11-16 16:27:33.545] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- disk: {'/': {'total': 1081101176832, 'avail': 1011728187392, 'need': 0}, '/dev': {'total': 67108864, 'avail': 67108864, 'need': 0}, '/dev/shm': {'total': 67108864, 'avail': 67108864, 'need': 0}, '/root/ob': {'total': 1081101176832, 'avail': 1011728187392, 'need': 0}, '/proc/acpi': {'total': 4096, 'avail': 4096, 'need': 0}}
+[2026-11-16 16:27:33.546] [93230cc4-e1da-11f1-940d-ea9963471873] [WARNING] OBD-1012: (127.0.0.1) clog and data use the same disk (/root/ob)
+[2026-11-16 16:27:33.546] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: date +%s%N 
+[2026-11-16 16:27:33.551] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.551] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 time delta -1.597412109375
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1011: (127.0.0.1) The recommended value of fs.aio-max-nr is 1048576 (Current value: 65536)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1007: (127.0.0.1) The recommended number of core file size is unlimited (Current value: 0)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1007: (127.0.0.1) The recommended number of stack size is unlimited (Current value: 8192)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1017: (127.0.0.1) The value of the "vm.max_map_count" must be within [327600, 1310720] (Current value: 262144, Recommended value: 655360)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1017: (127.0.0.1) The value of the "vm.overcommit_memory" must be 0 (Current value: 1, Recommended value: 0)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1017: (127.0.0.1) The value of the "fs.file-max" must be greater than 6573688 (Current value: 1014665, Recommended value: 6573688)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [WARN] OBD-1012: (127.0.0.1) clog and data use the same disk (/root/ob)
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] 
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub start_check ref count to 0
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export start_check
+[2026-11-16 16:27:33.552] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_start_check-4.2.1.4 result: True
+[2026-11-16 16:27:33.553] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call obagent-py_script_start_check-1.3.0 for obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e
+[2026-11-16 16:27:33.553] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import start_check
+[2026-11-16 16:27:33.555] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add start_check ref count to 1
+[2026-11-16 16:27:33.555] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Check before start obagent
+[2026-11-16 16:27:33.557] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/obagent/run/ob_agentd.pid 
+[2026-11-16 16:27:33.562] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:33.563] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/obagent/run/ob_agentd.pid: No such file or directory
+[2026-11-16 16:27:33.563] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.563] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 port check
+[2026-11-16 16:27:33.563] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'cat /proc/net/{tcp*,udp*}' | awk -F' ' '{if($4=="0A") print $2,$4,$10}' | grep ':1F99' | awk -F' ' '{print $3}' | uniq 
+[2026-11-16 16:27:33.572] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.573] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: bash -c 'cat /proc/net/{tcp*,udp*}' | awk -F' ' '{if($4=="0A") print $2,$4,$10}' | grep ':1F98' | awk -F' ' '{print $3}' | uniq 
+[2026-11-16 16:27:33.583] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.583] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub start_check ref count to 0
+[2026-11-16 16:27:33.583] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export start_check
+[2026-11-16 16:27:33.583] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin obagent-py_script_start_check-1.3.0 result: True
+[2026-11-16 16:27:33.583] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_start-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:33.584] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import start
+[2026-11-16 16:27:33.586] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add start ref count to 1
+[2026-11-16 16:27:33.587] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Start observer
+[2026-11-16 16:27:33.587] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/store/clog/tenant_1/ 
+[2026-11-16 16:27:33.592] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 2, error output:
+[2026-11-16 16:27:33.592] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] ls: cannot access '/root/ob/store/clog/tenant_1/': No such file or directory
+[2026-11-16 16:27:33.592] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.592] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/observer.pid 
+[2026-11-16 16:27:33.597] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:27:33.597] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/run/observer.pid: No such file or directory
+[2026-11-16 16:27:33.597] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:27:33.597] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 start command construction
+[2026-11-16 16:27:33.597] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- starting 127.0.0.1 observer
+[2026-11-16 16:27:33.598] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env LD_LIBRARY_PATH to '/root/ob/lib:'
+[2026-11-16 16:27:33.598] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cd /root/ob; /root/ob/bin/observer -r '127.0.0.1:2882:2881' -p 2881 -P 2882 -z 'zone1' -n 'obcluster' -c 1 -d '/root/ob/store' -l 'INFO' -I '127.0.0.1' -o __min_full_resource_pool_memory=2147483648,memory_limit='6G',system_memory='1G',datafile_size='10G',log_disk_size='6G',cpu_count=16,enable_syslog_wf=False,enable_syslog_recycle=True,max_syslog_file_count=4,enable_rich_error_msg=True 
+[2026-11-16 16:27:33.694] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:33.695] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 delete env LD_LIBRARY_PATH
+[2026-11-16 16:27:33.695] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- start_obshell: False
+[2026-11-16 16:27:33.696] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] observer program health check
+[2026-11-16 16:27:36.698] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 program health check
+[2026-11-16 16:27:36.698] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/observer.pid 
+[2026-11-16 16:27:36.702] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:36.703] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /proc/281 
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 0
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 127.0.0.1 observer[pid: 281] started
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- need_bootstrap: True
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub start ref count to 0
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export start
+[2026-11-16 16:27:36.706] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_start-4.2.1.4 result: True
+[2026-11-16 16:27:36.707] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_connect-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:36.707] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import connect
+[2026-11-16 16:27:36.843] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add connect ref count to 1
+[2026-11-16 16:27:36.844] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- connect obshell (127.0.0.1:2886)
+[2026-11-16 16:27:36.844] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Connect to observer
+[2026-11-16 16:27:36.844] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- connect 127.0.0.1 -P2881 -uroot -pObSys2936
+[2026-11-16 16:27:39.917] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- connect 127.0.0.1 -P2881 -uroot -p
+[2026-11-16 16:27:39.919] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: select 1. args: None
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub connect ref count to 0
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export connect
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_connect-4.2.1.4 result: True
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Initialize oceanbase-ce
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - Call oceanbase-ce-py_script_bootstrap-4.2.1.4 for oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa
+[2026-11-16 16:27:39.921] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - import bootstrap
+[2026-11-16 16:27:39.923] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - add bootstrap ref count to 1
+[2026-11-16 16:27:39.923] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- bootstrap for components: dict_keys(['oceanbase-ce', 'obagent'])
+[2026-11-16 16:27:39.923] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: set session ob_query_timeout=1000000000
+[2026-11-16 16:27:39.923] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: set session ob_query_timeout=1000000000. args: None
+[2026-11-16 16:27:39.923] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: alter system bootstrap REGION "sys_region" ZONE "zone1" SERVER "127.0.0.1:2882". args: None
+[2026-11-16 16:28:40.461] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: alter user "root" IDENTIFIED BY %s. args: ['ObSys2936']
+[2026-11-16 16:28:40.506] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- execute sql: select * from oceanbase.__all_server. args: None
+[2026-11-16 16:28:40.508] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: ls /root/ob/.meta 
+[2026-11-16 16:28:40.513] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 2, error output:
+[2026-11-16 16:28:40.513] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] ls: cannot access '/root/ob/.meta': No such file or directory
+[2026-11-16 16:28:40.513] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.513] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 
+[2026-11-16 16:28:40.513] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- ls: cannot access '/root/ob/.meta': No such file or directory
+[2026-11-16 16:28:40.514] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.514] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/obshell.pid 
+[2026-11-16 16:28:40.519] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:28:40.519] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/run/obshell.pid: No such file or directory
+[2026-11-16 16:28:40.519] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.519] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: strings /root/ob/etc/observer.conf.bin 
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] strings: '/root/ob/etc/observer.conf.bin': No such file
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- 
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- strings: '/root/ob/etc/observer.conf.bin': No such file
+[2026-11-16 16:28:40.529] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.530] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cat /root/ob/run/obshell.pid 
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 1, error output:
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] cat: /root/ob/run/obshell.pid: No such file or directory
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- root@127.0.0.1 set env OB_ROOT_PASSWORD to 'ObSys2936'
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- start obshell: cd /root/ob; /root/ob/bin/obshell admin start --ip 127.0.0.1 --port 2886
+[2026-11-16 16:28:40.535] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- local execute: cd /root/ob; /root/ob/bin/obshell admin start --ip 127.0.0.1 --port 2886 
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] -- exited code 30, error output:
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] [31m[FAILED][0m initialize oceanbase failed: Error 1045 (42000): Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] [0.0.0.0:0] [2026-11-16 16:28:41.534931] [Y0-00066067429C683D-0-0]
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] obshell server exited with code 28, please check obshell.log for more details
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] 
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [ERROR] 127.0.0.1 obshell failed
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - sub bootstrap ref count to 0
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - export bootstrap
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - plugin oceanbase-ce-py_script_bootstrap-4.2.1.4 result: False
+[2026-11-16 16:28:43.713] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] [ERROR] 127.0.0.1 obshell failed
+[2026-11-16 16:28:43.714] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] 
+[2026-11-16 16:28:43.714] [93230cc4-e1da-11f1-940d-ea9963471873] [ERROR] Cluster init failed
+[2026-11-16 16:28:43.716] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] See https://www.oceanbase.com/product/ob-deployer/error-codes .
+[2026-11-16 16:28:43.716] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] Trace ID: 93230cc4-e1da-11f1-940d-ea9963471873
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace 93230cc4-e1da-11f1-940d-ea9963471873
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/deploy_obcluster release, count 3
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 20
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 19
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 18
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 17
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 16
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/mirror_and_repo release, count 4
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 15
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 14
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 13
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/mirror_and_repo release, count 3
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 12
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 11
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 10
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/mirror_and_repo release, count 2
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/deploy_obcluster release, count 2
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 9
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 8
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 7
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 6
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 5
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 4
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 3
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/mirror_and_repo release, count 1
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 2
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 1
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/mirror_and_repo release, count 0
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:28:43.717] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/mirror_and_repo release, count 0
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - unlock /root/.obd/lock/mirror_and_repo
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/deploy_obcluster release, count 1
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/deploy_obcluster release, count 0
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - unlock /root/.obd/lock/deploy_obcluster
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - share lock /root/.obd/lock/global release, count 0
+[2026-11-16 16:28:43.718] [93230cc4-e1da-11f1-940d-ea9963471873] [DEBUG] - unlock /root/.obd/lock/global
+[2026-11-16 16:28:44.426] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - cmd: ['obcluster']
+[2026-11-16 16:28:44.426] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - opts: {'tenant_name': 'test', 'max_cpu': None, 'min_cpu': None, 'max_memory': None, 'min_memory': None, 'memory_size': None, 'max_disk_size': None, 'log_disk_size': None, 'max_iops': None, 'min_iops': None, 'iops_weight': None, 'max_session_num': None, 'unit_num': None, 'zone_list': None, 'mode': 'mysql', 'charset': None, 'collate': None, 'replica_num': None, 'logonly_replica_num': None, 'tablegroup': None, 'primary_zone': 'RANDOM', 'locality': None, 'variables': "ob_tcp_invited_nodes='%'", 'optimize': None}
+[2026-11-16 16:28:44.426] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - mkdir /root/.obd/lock/
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - unknown lock mode 
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - try to get share lock /root/.obd/lock/global
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - share lock `/root/.obd/lock/global`, count 1
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - Get Deploy by name
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - mkdir /root/.obd/cluster/
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - mkdir /root/.obd/config_parser/
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - try to get exclusive lock /root/.obd/lock/deploy_obcluster
+[2026-11-16 16:28:44.427] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - exclusive lock `/root/.obd/lock/deploy_obcluster`, count 1
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - Deploy status judge
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [INFO] Deploy "obcluster" is deployed
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [INFO] See https://www.oceanbase.com/product/ob-deployer/error-codes .
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [INFO] Trace ID: caa6fad4-e1da-11f1-9e3a-ea9963471873
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [INFO] If you want to view detailed obd logs, please run: obd display-trace caa6fad4-e1da-11f1-9e3a-ea9963471873
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - exclusive lock /root/.obd/lock/deploy_obcluster release, count 0
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - unlock /root/.obd/lock/deploy_obcluster
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - share lock /root/.obd/lock/global release, count 0
+[2026-11-16 16:28:44.431] [caa6fad4-e1da-11f1-9e3a-ea9963471873] [DEBUG] - unlock /root/.obd/lock/global

@@ -1,0 +1,70 @@
+-- run_sql.sh | start=2026-11-17 00:57:47 +0800 | sql=sql/exp02/00_create_database.sql | tenant=test user=root db=(none) conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 建库（指导书 02 v1.4 §2.3.2）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书：CREATE DATABASE tpc DEFAULT CHARACTER SET UTF8;
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 本实验：库名带学号，字符集直接写 utf8mb4（指导书写 UTF8，OB 实际也存成 utf8mb4）；IF NOT EXISTS 便于重置脚本幂等
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -D - sql/exp02/00_create_database.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 00:57:48 | 5.7.25-OceanBase_CE-v4.2.1.7 | NULL       | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+CREATE DATABASE IF NOT EXISTS tpch_2024212936 DEFAULT CHARACTER SET utf8mb4
+--------------
+
+Query OK, 1 row affected (0.048 sec)
+
+--------------
+SHOW CREATE DATABASE tpch_2024212936
+--------------
+
++-----------------+-----------------------------------------------------------------------------------+
+| Database        | Create Database                                                                   |
++-----------------+-----------------------------------------------------------------------------------+
+| tpch_2024212936 | CREATE DATABASE `tpch_2024212936` DEFAULT CHARACTER SET = utf8mb4 REPLICA_NUM = 1 |
++-----------------+-----------------------------------------------------------------------------------+
+1 row in set (0.010 sec)
+
+--------------
+SHOW DATABASES
+--------------
+
++--------------------+
+| Database           |
++--------------------+
+| information_schema |
+| mysql              |
+| oceanbase          |
+| test               |
+| tpch_2024212936    |
++--------------------+
+5 rows in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 00:57:48 +0800 | exit=0 | wall=1s | log=logs/exp02/00_create_database.log

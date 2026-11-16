@@ -1,0 +1,135 @@
+///////////////////////         STEP 1: Config Generation         ///////////////////////
+oceanbase-ce docker in mini mode
+/////////////////////// phase end: 0.022 s ///////////////////////
+///////////////////////         STEP 2: Ob-deploy mirror clone         ///////////////////////
+name: jq
+version: 1.6
+release:15.an8
+arch: x86_64
+md5: 89ff72f125e93deaff15103214135697dc152bec
+size: 450301
+add /root/pkg/jq-1.6-15.an8.x86_64.rpm to local mirror
+name: ob-configserver
+version: 1.0.0
+release:2.el7
+arch: x86_64
+md5: feca6b9c76e26ac49464f34bfa0780b5a8d3f4a0
+size: 24259515
+add /root/pkg/ob-configserver-1.0.0-2.el7.x86_64.rpm to local mirror
+name: obagent
+version: 4.2.2
+release:100000042024011120.el7
+arch: x86_64
+md5: 19739a07a12eab736aff86ecf357b1ae660b554e
+size: 72919140
+add /root/pkg/obagent-4.2.2-100000042024011120.el7.x86_64.rpm to local mirror
+name: oceanbase-ce
+version: 4.2.1.7
+release:107000162024060611.el7
+arch: x86_64
+md5: f69097e5f6056a0f6949867a799eea3724a905aa
+size: 452109379
+add /root/pkg/oceanbase-ce-4.2.1.7-107000162024060611.el7.x86_64.rpm to local mirror
+name: oceanbase-ce-libs
+version: 4.2.1.7
+release:107000162024060611.el7
+arch: x86_64
+md5: a172d6c44ded2b9999fd09ca67cd6b60b68b1abe
+size: 468528
+add /root/pkg/oceanbase-ce-libs-4.2.1.7-107000162024060611.el7.x86_64.rpm to local mirror
+name: oniguruma
+version: 6.8.2
+release:3.0.1.an8
+arch: x86_64
+md5: 777ef3bb1a900f4019b44be1f588f6f8d28f4add
+size: 553335
+add /root/pkg/oniguruma-6.8.2-3.0.1.an8.x86_64.rpm to local mirror
+Trace ID: 91a0bf4a-e1da-11f1-9ba3-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace 91a0bf4a-e1da-11f1-9ba3-ea9963471873
++----------------------------------------------------------------------------------------------------------+
+|                                            local Package List                                            |
++-------------------+---------+------------------------+--------+------------------------------------------+
+| name              | version | release                | arch   | md5                                      |
++-------------------+---------+------------------------+--------+------------------------------------------+
+| jq                | 1.6     | 15.an8                 | x86_64 | 89ff72f125e93deaff15103214135697dc152bec |
+| ob-configserver   | 1.0.0   | 2.el7                  | x86_64 | feca6b9c76e26ac49464f34bfa0780b5a8d3f4a0 |
+| obagent           | 4.2.2   | 100000042024011120.el7 | x86_64 | 19739a07a12eab736aff86ecf357b1ae660b554e |
+| oceanbase-ce      | 4.2.1.7 | 107000162024060611.el7 | x86_64 | f69097e5f6056a0f6949867a799eea3724a905aa |
+| oceanbase-ce-libs | 4.2.1.7 | 107000162024060611.el7 | x86_64 | a172d6c44ded2b9999fd09ca67cd6b60b68b1abe |
+| oniguruma         | 6.8.2   | 3.0.1.an8              | x86_64 | 777ef3bb1a900f4019b44be1f588f6f8d28f4add |
++-------------------+---------+------------------------+--------+------------------------------------------+
+Trace ID: 92274d80-e1da-11f1-871f-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace 92274d80-e1da-11f1-871f-ea9963471873
+/////////////////////// phase end: 1.922 s ///////////////////////
+///////////////////////         STEP 3: Ob-deploy deploy         ///////////////////////
+Local deploy is empty
+Trace ID: 927b6cd0-e1da-11f1-bda9-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace 927b6cd0-e1da-11f1-bda9-ea9963471873
+///////////////////////         STEP 4: Ob-deploy autodeploy         ///////////////////////
+Dev Mode: ON
+Trace ID: 92d2861e-e1da-11f1-9e5e-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace 92d2861e-e1da-11f1-9e5e-ea9963471873
+Package oceanbase-ce-4.2.1.7-107000162024060611.el7 is available.
+Package obagent-4.2.2-100000042024011120.el7 is available.
+install oceanbase-ce-4.2.1.7 for local ok
+install obagent-4.2.2 for local ok
+Cluster param config check ok
+Open ssh connection ok
+Generate obagent configuration ok
+Generate observer configuration ok
++--------------------------------------------------------------------------------------------+
+|                                          Packages                                          |
++--------------+---------+------------------------+------------------------------------------+
+| Repository   | Version | Release                | Md5                                      |
++--------------+---------+------------------------+------------------------------------------+
+| oceanbase-ce | 4.2.1.7 | 107000162024060611.el7 | f69097e5f6056a0f6949867a799eea3724a905aa |
+| obagent      | 4.2.2   | 100000042024011120.el7 | 19739a07a12eab736aff86ecf357b1ae660b554e |
++--------------+---------+------------------------+------------------------------------------+
+Repository integrity check ok
+Load param plugin ok
+Open ssh connection ok
+Parameter check ok
+Cluster status check ok
+Initializes observer work home ok
+Initializes obagent work home ok
+Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository install ok
+Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check !!
+Remote obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository install ok
+Remote obagent-4.2.2-100000042024011120.el7-19739a07a12eab736aff86ecf357b1ae660b554e repository lib check ok
+Try to get lib-repository
+Package oceanbase-ce-libs-4.2.1.7-107000162024060611.el7 is available.
+install oceanbase-ce-libs-4.2.1.7 for local ok
+Remote oceanbase-ce-libs-4.2.1.7-107000162024060611.el7-a172d6c44ded2b9999fd09ca67cd6b60b68b1abe repository install ok
+Remote oceanbase-ce-4.2.1.7-107000162024060611.el7-f69097e5f6056a0f6949867a799eea3724a905aa repository lib check ok
+obcluster deployed
+Get local repositories ok
+Search plugins ok
+Load cluster param plugin ok
+Open ssh connection ok
+Check before start observer ok
+[WARN] OBD-1011: (127.0.0.1) The recommended value of fs.aio-max-nr is 1048576 (Current value: 65536)
+[WARN] OBD-1007: (127.0.0.1) The recommended number of core file size is unlimited (Current value: 0)
+[WARN] OBD-1007: (127.0.0.1) The recommended number of stack size is unlimited (Current value: 8192)
+[WARN] OBD-1017: (127.0.0.1) The value of the "vm.max_map_count" must be within [327600, 1310720] (Current value: 262144, Recommended value: 655360)
+[WARN] OBD-1017: (127.0.0.1) The value of the "vm.overcommit_memory" must be 0 (Current value: 1, Recommended value: 0)
+[WARN] OBD-1017: (127.0.0.1) The value of the "fs.file-max" must be greater than 6573688 (Current value: 1014665, Recommended value: 6573688)
+[WARN] OBD-1012: (127.0.0.1) clog and data use the same disk (/root/ob)
+
+Check before start obagent ok
+Start observer ok
+observer program health check ok
+Connect to observer ok
+Initialize oceanbase-ce x
+[ERROR] 127.0.0.1 obshell failed
+
+[ERROR] Cluster init failed
+See https://www.oceanbase.com/product/ob-deployer/error-codes .
+Trace ID: 93230cc4-e1da-11f1-940d-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace 93230cc4-e1da-11f1-940d-ea9963471873
+/////////////////////// phase end: 93.529 s ///////////////////////
+///////////////////////         STEP 5: Ob-deploy Create Tenant         ///////////////////////
+Deploy "obcluster" is deployed
+See https://www.oceanbase.com/product/ob-deployer/error-codes .
+Trace ID: caa6fad4-e1da-11f1-9e3a-ea9963471873
+If you want to view detailed obd logs, please run: obd display-trace caa6fad4-e1da-11f1-9e3a-ea9963471873
+deploy failed!

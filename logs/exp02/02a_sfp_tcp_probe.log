@@ -1,0 +1,59 @@
+-- run_sql.sh | start=2026-11-17 00:59:13 +0800 | sql=sql/exp02/02a_sfp_tcp_probe.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 2 章 · [U2] 反证：经 TCP（非本地 socket）设置 secure_file_priv 是否被拒
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书 §2.3.4："由于安全原因，设置系统变量 secure_file_priv 时，只能通过本地 Socket 连接数据库执行"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行（一次性探针，不进 load_tpch.sh）：bash scripts/run_sql.sh -f sql/exp02/02a_sfp_tcp_probe.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 00:59:14 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SHOW VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+SET GLOBAL secure_file_priv = '/root/tpch'   -- 预期报错（非本地 socket）
+--------------
+
+ERROR 1235 (0A000) at line 7: modify SECURE_FILE_PRIV not by unix socket connection not supported
+--------------
+SHOW VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 00:59:14 +0800 | exit=0 | wall=1s | log=logs/exp02/02a_sfp_tcp_probe.log

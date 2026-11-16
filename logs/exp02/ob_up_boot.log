@@ -1,0 +1,11 @@
+
+[2026-11-17 00:51:04] ==== docker run oblab (oceanbase/oceanbase-ce:4.2.1@sha256:c174318dd78f954e3b308494f9df464960ea26f1dae7b3696cb1ed9e782063ce) ====
+d75e6815fd4dfb74a5d704d89382158445414bd49a8cd9b11b4bab5afac20a5a
+
+[2026-11-17 00:51:13] ==== 等待 boot success!（上限 600s） ====
+boot success!（用时 148s）
+
+[2026-11-17 00:53:41] ==== 连通性检查 ====
+sys ok	5.7.25-OceanBase_CE-v4.2.1.7
+已为 root@test 设置实验密码（见 ENV.md）
+test ok	5.7.25-OceanBase_CE-v4.2.1.7

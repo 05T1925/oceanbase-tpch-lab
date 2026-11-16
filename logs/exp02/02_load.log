@@ -1,0 +1,206 @@
+-- run_sql.sh | start=2026-11-17 00:59:24 +0800 | sql=sql/exp02/02_load.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 2 章 · 导入 8 张表（指导书 02 v1.4 §2.3.4）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 与指导书的差异：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① 指导书 LINES TERMINATED BY '\n'，但数据文件是 CRLF → 必须 '\r\n'，否则每行末列多一个 \r 且【不会报错】
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--      （各表末列实际最大长度恰好比定义上限少 1，\r 塞得下；严格模式也拦不住，只能靠 verify_tpch.sql 的 \r 计数发现）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ② 数据路径为容器内 /root/tpch（secure_file_priv 已由 02b 在 test 租户设为此目录）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ③ 加 /*+ PARALLEL(4) */ 并行导入（需 obclient -c 才不会被当注释剥掉）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ④ 会话级调大超时：默认 ob_query_timeout=10s，lineitem 120 万行不够
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 每条 LOAD DATA 的耗时见 obclient -vvv 回显的 "(x sec)"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp02/02_load.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 00:59:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 3600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_trx_timeout   = 3600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW VARIABLES LIKE 'secure_file_priv'
+--------------
+
++------------------+------------+
+| Variable_name    | Value      |
++------------------+------------+
+| secure_file_priv | /root/tpch |
++------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/region.txt'   INTO TABLE region   FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 5 rows affected (0.059 sec)
+Records: 5  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/nation.txt'   INTO TABLE nation   FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 25 rows affected (0.022 sec)
+Records: 25  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/supplier.txt' INTO TABLE supplier FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 2000 rows affected (0.116 sec)
+Records: 2000  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/part.txt'     INTO TABLE part     FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 40000 rows affected (1.422 sec)
+Records: 40000  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/partsupp.txt' INTO TABLE partsupp FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 160000 rows affected (4.763 sec)
+Records: 160000  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/customer.txt' INTO TABLE customer FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 30000 rows affected (0.979 sec)
+Records: 30000  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/orders.txt'   INTO TABLE orders   FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 300000 rows affected (9.687 sec)
+Records: 300000  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+-- [U14] lineitem 导入前后的 memstore（是否触发 -4030 见下方 LOAD DATA 的返回）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, active_span, freeze_trigger, freeze_cnt, memstore_used, memstore_limit FROM oceanbase.GV$OB_MEMSTORE
+--------------
+
++-----------+-------------+----------------+------------+---------------+----------------+
+| tenant_id | active_span | freeze_trigger | freeze_cnt | memstore_used | memstore_limit |
++-----------+-------------+----------------+------------+---------------+----------------+
+|      1002 |   266338304 |      650970952 |          1 |     486539264 |     1073741800 |
++-----------+-------------+----------------+------------+---------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+LOAD DATA /*+ PARALLEL(4) */ INFILE '/root/tpch/lineitem.txt' INTO TABLE lineitem FIELDS TERMINATED BY '|' LINES TERMINATED BY '\r\n'
+--------------
+
+Query OK, 1199969 rows affected (33.979 sec)
+Records: 1199969  Deleted: 0  Skipped: 0  Warnings: 0
+
+--------------
+SELECT tenant_id, active_span, freeze_trigger, freeze_cnt, memstore_used, memstore_limit FROM oceanbase.GV$OB_MEMSTORE
+--------------
+
++-----------+-------------+----------------+------------+---------------+----------------+
+| tenant_id | active_span | freeze_trigger | freeze_cnt | memstore_used | memstore_limit |
++-----------+-------------+----------------+------------+---------------+----------------+
+|      1002 |   432013312 |      650970952 |          3 |     432013312 |     1073741800 |
++-----------+-------------+----------------+------------+---------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 导入后行数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'region' AS t, COUNT(*) AS n FROM region
+UNION ALL SELECT 'nation',   COUNT(*) FROM nation
+UNION ALL SELECT 'supplier', COUNT(*) FROM supplier
+UNION ALL SELECT 'part',     COUNT(*) FROM part
+UNION ALL SELECT 'partsupp', COUNT(*) FROM partsupp
+UNION ALL SELECT 'customer', COUNT(*) FROM customer
+UNION ALL SELECT 'orders',   COUNT(*) FROM orders
+UNION ALL SELECT 'lineitem', COUNT(*) FROM lineitem
+--------------
+
++----------+---------+
+| t        | n       |
++----------+---------+
+| region   |       5 |
+| nation   |      25 |
+| supplier |    2000 |
+| part     |   40000 |
+| partsupp |  160000 |
+| customer |   30000 |
+| orders   |  300000 |
+| lineitem | 1199969 |
++----------+---------+
+8 rows in set (0.305 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 01:00:17 +0800 | exit=0 | wall=53s | log=logs/exp02/02_load.log
