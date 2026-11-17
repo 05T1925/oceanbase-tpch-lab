@@ -161,3 +161,22 @@ bash scripts/clean_copies.sh && bash scripts/run_sql.sh -t sys sql/exp06/t7_fina
 
 - 写入类步骤前后都会快照 `GV$OB_LOG_STAT / GV$OB_UNITS`；test 日志盘超过 90% 必须停写并 `ALTER SYSTEM MINOR FREEZE`（本次全程 ≤ 80.17%）。不删除、不移动任何日志或数据文件；不开启归档；不执行 `kill -41/-42`。
 - 日志时间戳是 UTC；按 trace_id grep 时查 `observer.log*` 并尽快执行（历史文件名额 4 个、各类共用）。
+
+## 实验报告构建（P9）
+
+报告源文件在 `report/src/`（`ch01.md`～`ch09.md`、`appA.md`、`appB.md`），封面信息、章顺序与版式变量在 `report/meta.json`，校徽 `report/assets/logo.jpeg` 取自课程给的封面样例。生成物在 `report/out/`（不入库）。
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+python report/build_report.py --chapters 3 --out report/out/样章-第3章.docx   # 样章：封面 + 目录 + 第 3 章
+python report/build_report.py                                                # 全书 → report/out/数据库系统原理实验报告-2024212936-刘文涛.docx
+python report/build_report.py --chapters 3 --html-only                       # 只生成 report/out/report.html
+python report/check_report.py --chapters 3                                   # 自查 → logs/report/check_ch03.log；不带参数查全书
+```
+
+- 管线：`src/*.md` →（`build_report.py` 内置的 Markdown 子集转换器，不依赖 pandoc / python-docx / markdown 库）→ 单个 `report/out/report.html` → WorkBuddy `workbuddy-docx` 插件的 `convert_doc.py`（传 `--require-page-furniture --require-toc`）→ docx。转换依赖 WorkBuddy 桌面端的本地文档服务；脚本默认取插件缓存中版本最新的 `convert_doc.py`，可用环境变量 `DOCX_CONVERTER` 指定。转换脚本会在 `docProps/custom.xml` 写入 AIGC 标识，保持原样。
+- 源文件语法见 `build_report.py` 文件头。要点：`表题：标题 {#标签 w=列宽%…}` 紧接管道表格；截图写 `![图注](shot:S3-1)`，按编号取 `evidence/screenshots/expNN/S3-1.png`（绝对路径嵌入，宽度 ≤ 550 px），文件不存在时生成虚线框占位"【截图待补：编号 目的】"并在构建输出末尾列出缺图；日志节选写 ```` ```text src=logs/… lines=a-b ```` 且块体留空，构建时按行号原样取行并在块下注明来源；图表引用写 `[[图:S3-1]]`、`[[表:标签]]`，编号（图 N-k、表 N-k）由脚本生成。
+- 已知的转换引擎行为（均已在脚本中处理）：`<pre>` 字体被写死为 monospace，代码块改用单格表格 + 每行一个 `<p class="code">`（Consolas 9 磅）；`&nbsp;` / U+00A0 会被删除，只用普通空格，代码空行用全角空格 U+3000 占位；`<caption>` 的样式被忽略（固定灰色），表题改为表前段落；`body` 上的 `line-height` 会被换算成每个代码行的段前段后间距，所以行距只写在各类段落上；表格后的第一段固定有 12 磅段前距。
+- 转换脚本自带的出门校验 C-1 会把含 `<`、`>`、`&` 的段落误报为"丢段"（它对 HTML 做了实体反转义，对 docx 文本没有）。`build_report.py` 只在"唯一的问题是 C-1"时，用同一个特征提取函数对反转义后的 docx 文本逐段复核，真正缺失 0 段才放行；其他校验项（目录、分节、页码重起、标题样式）失败一律报错退出。
+- 数字溯源找不到出处的派生数字，在 `report/check_allow.tsv` 写明算式。
+- **只改 `report/src/` 与 `meta.json`，不要在 Word 里改生成的 docx**——下次构建会整份覆盖。Word 打开后右键目录 → 更新域 → 更新整个目录，再另存为 PDF。

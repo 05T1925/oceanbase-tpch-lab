@@ -25,3 +25,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# ---- 报告生成物（report/build_report.py 输出；终稿 docx 另行复制到 report/ 入库）----
+report/out/

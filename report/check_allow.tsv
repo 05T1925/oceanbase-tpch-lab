@@ -1,0 +1,3 @@
+# 数字溯源白名单：check_report.py 在 notes/expNN.md 与 logs/expNN/ 中找不到的数字，在这里逐条写明来源。
+# 格式（制表符分隔）：部分标签<TAB>数字<TAB>来源或算式（派生数字写出由哪两个数算得，如 "= 30000 − 26915，两数见 q03a/q03b 日志"）
+# 部分标签与 meta.json 的 label 一致（1～9、A、B）。

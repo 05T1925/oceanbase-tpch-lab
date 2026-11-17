@@ -1,0 +1,66 @@
+{
+  "_说明": "报告构建的唯一配置：封面信息、章顺序、版式变量。版式变量改这里，不改脚本。字号单位 pt，长度单位见各项。",
+  "doc_title": "数据库系统原理课程实验报告",
+  "output_full": "数据库系统原理实验报告-2024212936-刘文涛.docx",
+  "cover": {
+    "title_lines": ["《数据库系统原理》", "课程实验报告"],
+    "logo": "assets/logo.jpeg",
+    "logo_px": 233,
+    "info": [
+      ["学院", "计算机学院（国家示范性软件学院）"],
+      ["班级", "304"],
+      ["姓名", "刘文涛"],
+      ["学号", "2024212936"]
+    ]
+  },
+  "parts": [
+    {"label": "1", "file": "ch01.md", "exp": "exp01", "title": "第1章 《TPC-H Benchmark》数据库课程实验-数据建模"},
+    {"label": "2", "file": "ch02.md", "exp": "exp02", "title": "第2章 OceanBase安装部署与数据库实例连接和建表数据导入"},
+    {"label": "3", "file": "ch03.md", "exp": "exp03", "title": "第3章 OceanBase数据查询与修改"},
+    {"label": "4", "file": "ch04.md", "exp": "exp04", "title": "第4章 OceanBase完整性约束"},
+    {"label": "5", "file": "ch05.md", "exp": "exp05", "title": "第5章 OceanBase数据库接口"},
+    {"label": "6", "file": "ch06.md", "exp": "exp06", "title": "第6章 OceanBase数据库物理文件"},
+    {"label": "7", "file": "ch07.md", "exp": "exp07", "title": "第7章 OceanBase数据库物理设计"},
+    {"label": "8", "file": "ch08.md", "exp": "exp08", "title": "第8章 OceanBase查询优化"},
+    {"label": "9", "file": "ch09.md", "exp": "exp09", "title": "第9章 OceanBase事务管理"},
+    {"label": "A", "file": "appA.md", "exp": null, "title": "附录A 实验环境与复现说明"},
+    {"label": "B", "file": "appB.md", "exp": null, "title": "附录B 指导书勘误汇总（索引）"}
+  ],
+  "style": {
+    "ff_body": "宋体",
+    "ff_heading": "黑体",
+    "ff_cover": "等线",
+    "ff_mono": "Consolas",
+    "fs_body_pt": 10.5,
+    "fs_h1_pt": 16,
+    "fs_h2_pt": 14,
+    "fs_h3_pt": 12,
+    "fs_code_pt": 9,
+    "fs_caption_pt": 9,
+    "fs_table_pt": 9,
+    "fs_hint_pt": 9,
+    "fs_cover_title_pt": 26,
+    "fs_cover_info_pt": 20,
+    "fs_toc_title_pt": 16,
+    "lh_body": 1.5,
+    "lh_code": 1.0,
+    "h1_align": "center",
+    "content_width_cm": 14.65,
+    "page_margin_v_cm": 2.54,
+    "page_margin_h_cm": 3.17,
+    "image_max_px": 550,
+    "color_text": "#000000",
+    "color_muted": "#595959",
+    "color_border": "#808080",
+    "color_code_bg": "#F2F2F2",
+    "color_code_border": "#BFBFBF",
+    "color_th_bg": "#E7E6E6"
+  },
+  "limits": {
+    "code_line_width": 86,
+    "log_excerpt_lines": 15,
+    "analysis_chars": 150,
+    "analysis_chars_key": 300,
+    "key_analyses_per_chapter": 4
+  }
+}
