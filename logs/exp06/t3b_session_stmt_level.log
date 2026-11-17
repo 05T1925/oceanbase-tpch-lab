@@ -1,0 +1,288 @@
+-- run_sql.sh | start=2026-11-17 18:56:15 +0800 | sql=sql/exp06/t3b_session_stmt_level.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 18:56:17 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.010 sec)
+
+--------------
+-- 第 6 章 · T3 ②③ 会话级与语句级日志级别（test 租户；系统级已恢复 WDIAG）
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+--   bash scripts/run_sql.sh sql/exp06/t3b_session_stmt_level.sql，之后 bash sql/exp06/t3_grep.sh t3b_grep logs/exp06/t3b_session_stmt_level.log
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   同一条查询（列别名区分；USE_PLAN_CACHE(NONE) 保证每次硬解析）：
+--------------
+
+Query OK, 0 rows affected (0.014 sec)
+
+--------------
+--     t3b_ctrl          ：对照，什么都不设（系统级 WDIAG）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--     t3b_sess          ：会话级 SET @@ob_log_level = 'sql.*:debug'
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--     t3b_sess_stmt_err ：会话级 debug + 语句级 log_level('sql.*:error') → 语句级优先
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--     t3b_stmt          ：会话恢复 DEFAULT 后，语句级 Hint log_level('sql.*:debug')
+--------------
+
+Query OK, 0 rows affected (0.011 sec)
+
+--------------
+--     t3b_after         ：紧随其后、不带 Hint 的同一查询 → 不受影响
+--------------
+
+Query OK, 0 rows affected (0.012 sec)
+
+--------------
+--   另记 @@SESSION / @@GLOBAL 的 ob_log_level，说明会话级只改本会话。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+--   run_sql.sh 带 -c；P7 已实测经管道输入时不带 -c 也保留 Hint（E25⑪），故此处不再做"不带 -c"对照。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_level, @@GLOBAL.ob_log_level AS g_level
+--------------
+
++----------+----------+
+| s_level  | g_level  |
++----------+----------+
+| disabled | disabled |
++----------+----------+
+1 row in set (0.085 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ n_regionkey, COUNT(*) AS t3b_ctrl FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+----------+
+| n_regionkey | t3b_ctrl |
++-------------+----------+
+|           0 |        5 |
+|           1 |        5 |
+|           4 |        5 |
+|           3 |        5 |
+|           2 |        5 |
++-------------+----------+
+5 rows in set (0.154 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3b_ctrl
+--------------
+
++-----------------------------------+
+| tid_t3b_ctrl                      |
++-----------------------------------+
+| YB427F000001-00066067EF4DE3D2-0-0 |
++-----------------------------------+
+1 row in set (0.066 sec)
+
+--------------
+SET @@ob_log_level = 'sql.*:debug'
+--------------
+
+Query OK, 0 rows affected (0.045 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_level, @@GLOBAL.ob_log_level AS g_level
+--------------
+
++-------------+----------+
+| s_level     | g_level  |
++-------------+----------+
+| sql.*:debug | disabled |
++-------------+----------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ n_regionkey, COUNT(*) AS t3b_sess FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+----------+
+| n_regionkey | t3b_sess |
++-------------+----------+
+|           0 |        5 |
+|           1 |        5 |
+|           4 |        5 |
+|           3 |        5 |
+|           2 |        5 |
++-------------+----------+
+5 rows in set (0.135 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3b_sess
+--------------
+
++-----------------------------------+
+| tid_t3b_sess                      |
++-----------------------------------+
+| YB427F000001-00066067ED6DF3D5-0-0 |
++-----------------------------------+
+1 row in set (0.024 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) log_level('sql.*:error') */ n_regionkey, COUNT(*) AS t3b_sess_stmt_err FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+-------------------+
+| n_regionkey | t3b_sess_stmt_err |
++-------------+-------------------+
+|           0 |                 5 |
+|           1 |                 5 |
+|           4 |                 5 |
+|           3 |                 5 |
+|           2 |                 5 |
++-------------+-------------------+
+5 rows in set (0.037 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3b_sess_stmt_err
+--------------
+
++-----------------------------------+
+| tid_t3b_sess_stmt_err             |
++-----------------------------------+
+| YB427F000001-00066067F13DE3F8-0-0 |
++-----------------------------------+
+1 row in set (0.022 sec)
+
+--------------
+SET @@ob_log_level = DEFAULT
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_level, @@GLOBAL.ob_log_level AS g_level
+--------------
+
++----------+----------+
+| s_level  | g_level  |
++----------+----------+
+| disabled | disabled |
++----------+----------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) log_level('sql.*:debug') */ n_regionkey, COUNT(*) AS t3b_stmt FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+----------+
+| n_regionkey | t3b_stmt |
++-------------+----------+
+|           0 |        5 |
+|           1 |        5 |
+|           4 |        5 |
+|           3 |        5 |
+|           2 |        5 |
++-------------+----------+
+5 rows in set (0.078 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3b_stmt
+--------------
+
++-----------------------------------+
+| tid_t3b_stmt                      |
++-----------------------------------+
+| YB427F000001-00066067EFBDE3E3-0-0 |
++-----------------------------------+
+1 row in set (0.012 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ n_regionkey, COUNT(*) AS t3b_after FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+-----------+
+| n_regionkey | t3b_after |
++-------------+-----------+
+|           0 |         5 |
+|           1 |         5 |
+|           4 |         5 |
+|           3 |         5 |
+|           2 |         5 |
++-------------+-----------+
+5 rows in set (0.034 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3b_after
+--------------
+
++-----------------------------------+
+| tid_t3b_after                     |
++-----------------------------------+
+| YB427F000001-00066067EB1DE3E4-0-0 |
++-----------------------------------+
+1 row in set (0.019 sec)
+
+--------------
+-- 交叉核对：审计里这些查询的 trace_id（应与上面 LAST_TRACE_ID() 的结果逐个相同）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT trace_id, ret_code, elapsed_time, SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, ' AS ', -1), ' FROM', 1) AS marker
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE query_sql LIKE 'SELECT /*+ USE_PLAN_CACHE(NONE)%AS t3%'
+ ORDER BY request_time
+--------------
+
++-----------------------------------+----------+--------------+-------------------+
+| trace_id                          | ret_code | elapsed_time | marker            |
++-----------------------------------+----------+--------------+-------------------+
+| YB427F000001-00066067EA5DF153-0-0 |        0 |        95011 | t3a_sys           |
+| YB427F000001-00066067EA5DF156-0-0 |        0 |        13435 | t3a_sess_err      |
+| YB427F000001-00066067EA5DF158-0-0 |        0 |        23042 | t3a_stmt_err      |
+| YB427F000001-00066067EF4DE3D2-0-0 |        0 |       140997 | t3b_ctrl          |
+| YB427F000001-00066067ED6DF3D5-0-0 |        0 |       131809 | t3b_sess          |
+| YB427F000001-00066067F13DE3F8-0-0 |        0 |        35228 | t3b_sess_stmt_err |
+| YB427F000001-00066067EFBDE3E3-0-0 |        0 |        74606 | t3b_stmt          |
+| YB427F000001-00066067EB1DE3E4-0-0 |        0 |        28172 | t3b_after         |
++-----------------------------------+----------+--------------+-------------------+
+8 rows in set (0.757 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 18:56:19 +0800 | exit=0 | wall=4s | log=logs/exp06/t3b_session_stmt_level.log

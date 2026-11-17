@@ -1,0 +1,135 @@
+-- run_sql.sh | start=2026-11-17 19:15:18 +0800 | sql=sql/exp06/t6a_log_disk_params_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:15:21 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.013 sec)
+
+--------------
+-- 第 6 章 · T6-① 日志盘参数与 LSN ↔ 日志块换算（sys 租户，只读）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   bash scripts/run_sql.sh -t sys sql/exp06/t6a_log_disk_params_sys.sql
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   指导书 §1.8.6：log_disk_utilization_limit_threshold = 95（硬上限）、log_disk_utilization_threshold = 80（复用下限）。
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+--   每个日志块文件 67108864 字节（64 MiB），其中 4 KiB 为块头，可写日志 67104768 字节 → LSN / 67104768 = 块号
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   （依据：BASE_LSN 总是 67104768 的整数倍，官方文档示例亦然）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW PARAMETERS LIKE '%log_disk%'
+--------------
+
++-------+----------+-----------+----------+--------------------------------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name                                 | data_type | value | info                                                                                                                                                                                                                                                                                                                                | section    | scope   | source  | edit_level        |
++-------+----------+-----------+----------+--------------------------------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_percentage                  | NULL      | 0     | the percentage of disk space used by the log files. Range: [0,99] in integer;only effective when parameter log_disk_size is 0;when log_disk_percentage is 0: a) if the data and the log are on the same disk, means log_disk_percentage = 30 b) if the data and the log are on the different disks, means log_disk_perecentage = 90 | LOGSERVICE | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_size                        | NULL      | 6G    | the size of disk space used by the log files. Range: [0, +∞)                                                                                                                                                                                                                                                                        | LOGSERVICE | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_throttling_maximum_duration | NULL      | 2h    | maximum duration of log disk throttling, that is the time remaining until the log disk space is exhausted after log disk throttling triggered.                                                                                                                                                                                      | LOGSERVICE | TENANT  | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_throttling_percentage       | NULL      | 60    | the threshold of the size of the log disk when writing_limit will be triggered. Rang:[40,100]. setting 100 means turn off writing limit                                                                                                                                                                                             | LOGSERVICE | TENANT  | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_utilization_threshold       | NULL      | 80    | log disk utilization threshold before reuse log files, should be smaller than log_disk_utilization_limit_threshold. Range: [10, 100)                                                                                                                                                                                                | LOGSERVICE | TENANT  | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | log_disk_utilization_limit_threshold | NULL      | 95    | maximum of log disk usage percentage before stop submitting or receiving logs, should be bigger than log_disk_utilization_threshold. Range: [80, 100]                                                                                                                                                                               | LOGSERVICE | TENANT  | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+--------------------------------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+---------+---------+-------------------+
+6 rows in set (0.223 sec)
+
+--------------
+SELECT scope, tenant_id, name, value FROM oceanbase.GV$OB_PARAMETERS
+ WHERE name LIKE '%log_disk%' OR name IN ('log_storage_warning_tolerance_time', 'clog_sync_time_warn_threshold')
+ ORDER BY name, tenant_id
+--------------
+
++---------+-----------+--------------------------------------+-------+
+| scope   | tenant_id | name                                 | value |
++---------+-----------+--------------------------------------+-------+
+| CLUSTER |      NULL | clog_sync_time_warn_threshold        | 100ms |
+| CLUSTER |      NULL | log_disk_percentage                  | 0     |
+| CLUSTER |      NULL | log_disk_size                        | 6G    |
+| TENANT  |         1 | log_disk_throttling_maximum_duration | 2h    |
+| TENANT  |      1001 | log_disk_throttling_maximum_duration | 2h    |
+| TENANT  |      1002 | log_disk_throttling_maximum_duration | 2h    |
+| TENANT  |         1 | log_disk_throttling_percentage       | 60    |
+| TENANT  |      1001 | log_disk_throttling_percentage       | 60    |
+| TENANT  |      1002 | log_disk_throttling_percentage       | 60    |
+| TENANT  |         1 | log_disk_utilization_limit_threshold | 95    |
+| TENANT  |      1001 | log_disk_utilization_limit_threshold | 95    |
+| TENANT  |      1002 | log_disk_utilization_limit_threshold | 95    |
+| TENANT  |         1 | log_disk_utilization_threshold       | 80    |
+| TENANT  |      1001 | log_disk_utilization_threshold       | 80    |
+| TENANT  |      1002 | log_disk_utilization_threshold       | 80    |
+| CLUSTER |      NULL | log_storage_warning_tolerance_time   | 5s    |
++---------+-----------+--------------------------------------+-------+
+16 rows in set (0.104 sec)
+
+--------------
+SELECT tenant_id, log_disk_size, log_disk_in_use, ROUND(100 * log_disk_in_use / log_disk_size, 2) AS used_pct,
+       ROUND(log_disk_in_use / 67108864, 3) AS in_use_div_64mib,
+       ROUND(log_disk_size * 0.80 / 1024 / 1024, 1) AS mb_at_80, ROUND(log_disk_size * 0.90 / 1024 / 1024, 1) AS mb_at_90,
+       ROUND(log_disk_size * 0.95 / 1024 / 1024, 1) AS mb_at_95
+  FROM oceanbase.GV$OB_UNITS ORDER BY tenant_id
+--------------
+
++-----------+---------------+-----------------+----------+------------------+----------+----------+----------+
+| tenant_id | log_disk_size | log_disk_in_use | used_pct | in_use_div_64mib | mb_at_80 | mb_at_90 | mb_at_95 |
++-----------+---------------+-----------------+----------+------------------+----------+----------+----------+
+|         1 |    2147483648 |       227718808 |    10.60 |            3.393 |   1638.4 |   1843.2 |   1945.6 |
+|      1001 |     536870912 |       354614614 |    66.05 |            5.284 |    409.6 |    460.8 |    486.4 |
+|      1002 |    3758096384 |      2937440569 |    78.16 |           43.771 |   2867.2 |   3225.6 |   3404.8 |
++-----------+---------------+-----------------+----------+------------------+----------+----------+----------+
+3 rows in set (0.056 sec)
+
+--------------
+SELECT tenant_id, ls_id, begin_lsn, base_lsn, end_lsn,
+       FLOOR(begin_lsn / 67104768) AS begin_block, base_lsn / 67104768 AS base_block, FLOOR(end_lsn / 67104768) AS end_block,
+       FLOOR(end_lsn / 67104768) - FLOOR(begin_lsn / 67104768) + 1 AS blocks_on_disk,
+       (FLOOR(end_lsn / 67104768) + 1) * 67104768 - end_lsn AS bytes_to_next_block
+  FROM oceanbase.GV$OB_LOG_STAT ORDER BY tenant_id, ls_id
+--------------
+
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+----------------+---------------------+
+| tenant_id | ls_id | begin_lsn | base_lsn   | end_lsn    | begin_block | base_block | end_block | blocks_on_disk | bytes_to_next_block |
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+----------------+---------------------+
+|         1 |     1 |         0 |          0 |  160598192 |           0 |     0.0000 |         2 |              3 |            40716112 |
+|      1001 |     1 |         0 |  134209536 |  287486472 |           0 |     2.0000 |         4 |              5 |            48037368 |
+|      1002 |     1 |         0 |   67104768 |   86457848 |           0 |     1.0000 |         1 |              2 |            47751688 |
+|      1002 |  1001 |         0 | 2684190720 | 2716589109 |           0 |    40.0000 |        40 |             41 |            34706379 |
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+----------------+---------------------+
+4 rows in set (0.112 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:15:22 +0800 | exit=0 | wall=4s | log=logs/exp06/t6a_log_disk_params_sys.log

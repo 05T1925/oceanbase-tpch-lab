@@ -1,0 +1,99 @@
+-- sh_run | host=2026-11-17 19:14:35 +0800 | container_utc=2026-11-17 11:14:35 | step=T6-① store 目录总览（du 为预分配后的占用，时间 UTC）
+$ docker exec oblab sh -c 'cd /root/ob/store && ls -l --time-style=full-iso && du -sh clog sstable slog 2>/dev/null; echo; echo "[clog 一级目录]"; ls -l --time-style=full-iso clog; echo; for d in clog/tenant_*; do echo "$d: $(ls $d)"; done'
+total 12
+drwxr-xr-x 6 root root 4096 2026-11-16 16:53:09.471974757 +0000 clog
+drwxr-xr-x 6 root root 4096 2026-11-16 16:53:09.459974140 +0000 slog
+drwxr-xr-x 2 root root 4096 2026-11-16 16:51:50.329195600 +0000 sstable
+6.1G	clog
+11G	sstable
+17M	slog
+
+[clog 一级目录]
+total 16
+drwxr--r-- 2 root root 4096 2026-11-17 10:29:33.832743106 +0000 log_pool
+drwxr-xr-x 3 root root 4096 2026-11-16 16:51:53.073278667 +0000 tenant_1
+drwxr-xr-x 3 root root 4096 2026-11-16 16:53:09.835993450 +0000 tenant_1001
+drwxr-xr-x 4 root root 4096 2026-11-16 16:53:32.137281846 +0000 tenant_1002
+
+clog/tenant_1: 1
+clog/tenant_1001: 1
+clog/tenant_1002: 1
+1001
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:14:42 +0800 | container_utc=2026-11-17 11:14:42 | step=T6-① log_pool 预分配块池与 test 租户 LS 1001 的日志块（大小、编号连续性）
+$ docker exec oblab sh -c 'cd /root/ob/store/clog && echo "log_pool 块数: $(ls log_pool | wc -l)；大小种类: $(stat -c %s log_pool/* | sort -u | tr "\n" " ")"; ls -l --time-style=full-iso log_pool | head -4; echo ...; for ls in tenant_1002/1001 tenant_1002/1 tenant_1/1 tenant_1001/1; do d=$ls/log; n=$(ls $d | wc -l); mn=$(ls $d | sort -n | head -1); mx=$(ls $d | sort -n | tail -1); echo "$d: 块数=$n 编号 $mn..$mx 连续=$([ $((mx-mn+1)) -eq $n ] && echo 是 || echo 否) 大小种类=$(stat -c %s $d/* | sort -u | tr "\n" " ")"; done; echo; echo "[tenant_1002/1001/log 最早 3 块与最新 3 块（mtime UTC）]"; ls -l --time-style=full-iso tenant_1002/1001/log | sort -k9 -n | sed -n "2,4p"; echo ...; ls -l --time-style=full-iso tenant_1002/1001/log | sort -k9 -n | tail -3; echo; echo "[tenant_1002/1001/meta]"; ls -l --time-style=full-iso tenant_1002/1001/meta; echo; echo "[sstable]"; ls -l --time-style=full-iso /root/ob/store/sstable; du -sh --apparent-size /root/ob/store/sstable/block_file; du -sh /root/ob/store/sstable/block_file'
+log_pool 块数: 42；大小种类: 4096 67108864 
+total 2686980
+-rw-r--r-- 1 root root 67108864 2026-11-16 16:51:50.493200565 +0000 55
+-rw-r--r-- 1 root root 67108864 2026-11-16 16:51:50.493200565 +0000 56
+-rw-r--r-- 1 root root 67108864 2026-11-16 16:51:50.493200565 +0000 57
+...
+tenant_1002/1001/log: 块数=41 编号 0..40 连续=是 大小种类=67108864 
+tenant_1002/1/log: 块数=2 编号 0..1 连续=是 大小种类=67108864 
+tenant_1/1/log: 块数=3 编号 0..2 连续=是 大小种类=67108864 
+tenant_1001/1/log: 块数=5 编号 0..4 连续=是 大小种类=67108864 
+
+[tenant_1002/1001/log 最早 3 块与最新 3 块（mtime UTC）]
+total 2686976
+-rw-r--r-- 1 root root 67108864 2026-11-16 16:59:49.163344776 +0000 1
+-rw-r--r-- 1 root root 67108864 2026-11-16 16:59:57.971998853 +0000 2
+...
+-rw-r--r-- 1 root root 67108864 2026-11-17 08:51:42.181503449 +0000 38
+-rw-r--r-- 1 root root 67108864 2026-11-17 09:28:30.152431988 +0000 39
+-rw-r--r-- 1 root root 67108864 2026-11-17 11:14:45.527293807 +0000 40
+
+[tenant_1002/1001/meta]
+total 65536
+-rw-r--r-- 1 root root 67108864 2026-11-17 09:47:54.868748092 +0000 0
+
+[sstable]
+total 10485976
+-rw-r--r-- 1 root root 10737418240 2026-11-17 10:18:42.636085936 +0000 block_file
+10G	/root/ob/store/sstable/block_file
+11G	/root/ob/store/sstable/block_file
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:16:01 +0800 | container_utc=2026-11-17 11:16:01 | step=T6-① 补：log_pool 中 64 MiB 块与 4 KiB 文件各几个；observer.log* 中有无日志盘限流（throttl）字样
+$ docker exec oblab sh -c 'cd /root/ob/store/clog/log_pool && echo "64MiB 块: $(find . -type f -size 65536k | wc -l)；其他: $(find . -type f ! -size 65536k -printf "%f(%s B) ")"; cd /root/ob/log && echo "throttl 行数（全部已保留 observer.log*）: $(cat observer.log* | grep -ci throttl)"; cat observer.log* | grep -i throttl | grep -v "throttling_percentage" | cut -c1-300 | head -3'
+64MiB 块: 41；其他: meta(4096 B) 
+throttl 行数（全部已保留 observer.log*）: 23549
+[2026-11-17 11:06:22.365088] WDIAG [SERVER] runTimerTask (ob_server.cpp:3214) [122][ServerGTimer][T0][Y0-0000000000000000-0-0] [lt=11][errcode=-4000] ObRefreshNetworkSpeedTask reload bandwidth throttle limit failed(ret=-4000, ret="OB_ERROR")
+[2026-11-17 11:06:22.397633] INFO  [STORAGE] ~ObStorageTableGuard (ob_storage_table_guard.cpp:153) [766][T1001_TenantWea][T1001][YB427F000001-00066067F29E63BD-0-0] [lt=163] throttle statics(need_speed_limit=false, last_throttle_status=false, last_print_log_time=1794913572269676, stat={total_throttle
+[2026-11-17 11:06:22.728608] INFO  [STORAGE] ~ObStorageTableGuard (ob_storage_table_guard.cpp:153) [501][T1_ReqMemEvict][T1][YB427F000001-00066067E3ADFE81-0-0] [lt=86] throttle statics(need_speed_limit=false, last_throttle_status=false, last_print_log_time=1794913572700559, stat={total_throttle_time
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:17:15 +0800 | container_utc=2026-11-17 11:17:15 | step=T6-① 补：PALF 模块的限流日志（区别于 memstore 的 throttle statics）
+$ docker exec oblab sh -c 'cd /root/ob/store/clog/log_pool && echo "log_pool: 64MiB 块 $(find . -type f -size 65536k | wc -l) 个；其他文件: $(find . -type f ! -size 65536k -printf "%f(%s B) ")"; cd /root/ob/log && echo "PALF 且含 throttl 的行数: $(cat observer.log* | grep "\[PALF\]" | grep -ci throttl)"; cat observer.log* | grep "\[PALF\]" | grep -i throttl | sort | tail -2 | cut -c1-420'
+log_pool: 64MiB 块 41 个；其他文件: meta(4096 B) 
+PALF 且含 throttl 的行数: 7467
+[2026-11-17 11:17:33.054101] INFO  [PALF] check_and_switch_state (palf_handle_impl.cpp:2676) [838][T1002_LogLoop][T1002][Y0-0000000000000000-0-0] [lt=529] [PALF_DUMP](palf_id=1001, self="127.0.0.1:2882", [SlidingWindow]={palf_id:1001, self:"127.0.0.1:2882", lsn_allocator:{max_log_id:398129, max_lsn:2716739780, max_scn:{val:1794914252772411810, v:0}}, group_buffer:{log_group_buffer: start_lsn:{lsn:847511326}, reuse_ls
+[2026-11-17 11:17:33.139272] INFO  [PALF] try_recycle_blocks (palf_env_impl.cpp:788) [652][T1001_PalfGC][T1001][Y0-0000000000000000-0-0] [lt=412] LOG_DISK_OPTION(disk_options_wrapper_={disk_opts_for_stopping_writing:{log_disk_size(MB):512, log_disk_utilization_threshold(%):80, log_disk_utilization_limit_threshold(%):95, log_disk_throttling_percentage(%):60, log_disk_throttling_maximum_duration(s):7200, log_writer_par
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:17:57 +0800 | container_utc=2026-11-17 11:17:57 | step=T6-① 补：test 租户 PALF GC 线程最近一条 try_recycle_blocks（内部的用量 / 阈值 / 限流状态）
+$ docker exec oblab sh -c 'cd /root/ob/log && grep "T1002_PalfGC" observer.log | grep try_recycle_blocks | tail -1 | fold -w 250; echo; echo "[T1002_PalfGC 的函数与条数（当前 observer.log）]"; grep "T1002_PalfGC" observer.log | awk "{print \$5, \$6}" | sort | uniq -c'
+[2026-11-17 11:17:53.287687] INFO  [PALF] try_recycle_blocks (palf_env_impl.cpp:788) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=91] LOG_DISK_OPTION(disk_options_wrapper_={disk_opts_for_stopping_writing:{log_disk_size(MB):3584, log_disk_u
+tilization_threshold(%):80, log_disk_utilization_limit_threshold(%):95, log_disk_throttling_percentage(%):60, log_disk_throttling_maximum_duration(s):7200, log_writer_parallelism:3}, disk_opts_for_recycling_blocks:{log_disk_size(MB):3584, log_disk_ut
+ilization_threshold(%):80, log_disk_utilization_limit_threshold(%):95, log_disk_throttling_percentage(%):60, log_disk_throttling_maximum_duration(s):7200, log_writer_parallelism:3}, status:1, cur_unrecyclable_log_disk_size(MB):177, sequence:1})
+
+[T1002_PalfGC 的函数与条数（当前 observer.log）]
+     70 runTimerTask (block_gc_timer_task.cpp:101)
+      4 runTimerTask (block_gc_timer_task.cpp:98)
+    109 try_recycle_blocks (palf_env_impl.cpp:788)
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:50:25 +0800 | container_utc=2026-11-17 11:50:25 | step=T6-① 补（收尾时）：clog 下全部 64 MiB 文件的分布——log_pool / 各日志流 log / 各日志流 meta，合计 × 64 MiB 应 = log_disk_size 6G
+$ docker exec oblab sh -c 'cd /root/ob/store/clog && for d in log_pool tenant_1/1/log tenant_1/1/meta tenant_1001/1/log tenant_1001/1/meta tenant_1002/1/log tenant_1002/1/meta tenant_1002/1001/log tenant_1002/1001/meta; do echo "$d: $(find $d -type f -size 65536k | wc -l)"; done; n=$(find . -type f -size 65536k | wc -l); echo "合计 64MiB 文件: $n → $n × 67108864 = $((n * 67108864)) 字节"; du -sb .'
+log_pool: 41
+tenant_1/1/log: 3
+tenant_1/1/meta: 1
+tenant_1001/1/log: 5
+tenant_1001/1/meta: 1
+tenant_1002/1/log: 2
+tenant_1002/1/meta: 1
+tenant_1002/1001/log: 41
+tenant_1002/1001/meta: 1
+合计 64MiB 文件: 96 → 96 × 67108864 = 6442450944 字节
+6442524672	.
+-- exit=0

@@ -1,0 +1,48 @@
+-- sh_run | host=2026-11-17 18:58:31 +0800 | container_utc=2026-11-17 10:58:31 | step=按 trace_id 统计 observer.log* 行数（来源：logs/exp06/t3b_session_stmt_level.log）
+$ docker exec oblab sh -c 'cd /root/ob/log; while read lab tid; do n=$(cat observer.log* | grep -c -F "$tid"); lv=$(cat observer.log* | grep -F "$tid" | awk "{print \$3}" | sort | uniq -c | tr -s " " | tr "\n" ";"); printf "%-22s %s  lines=%-5s levels=%s\n" "$lab" "$tid" "$n" "$lv"; done <<EOF
+tid_t3b_ctrl YB427F000001-00066067EF4DE3D2-0-0
+tid_t3b_sess YB427F000001-00066067ED6DF3D5-0-0
+tid_t3b_sess_stmt_err YB427F000001-00066067F13DE3F8-0-0
+tid_t3b_stmt YB427F000001-00066067EFBDE3E3-0-0
+tid_t3b_after YB427F000001-00066067EB1DE3E4-0-0
+EOF'
+tid_t3b_ctrl           YB427F000001-00066067EF4DE3D2-0-0  lines=3     levels= 2 INFO; 1 WDIAG;
+tid_t3b_sess           YB427F000001-00066067ED6DF3D5-0-0  lines=384   levels= 2 INFO; 381 TRACE; 1 WDIAG;
+tid_t3b_sess_stmt_err  YB427F000001-00066067F13DE3F8-0-0  lines=10    levels= 10 TRACE;
+tid_t3b_stmt           YB427F000001-00066067EFBDE3E3-0-0  lines=374   levels= 2 INFO; 371 TRACE; 1 WDIAG;
+tid_t3b_after          YB427F000001-00066067EB1DE3E4-0-0  lines=3     levels= 2 INFO; 1 WDIAG;
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:59:42 +0800 | container_utc=2026-11-17 10:59:42 | step=对照组 3 行原文；语句级 error 下残留的 10 行 TRACE 属于哪些模块/函数
+$ docker exec oblab sh -c 'cd /root/ob/log && echo "[t3b_ctrl 全部行]"; cat observer.log* | grep -F YB427F000001-00066067EF4DE3D2-0-0 | cut -c1-330; echo; echo "[t3b_sess_stmt_err 的模块 + 函数]"; cat observer.log* | grep -F YB427F000001-00066067F13DE3F8-0-0 | awk "{print \$4, \$5, \$6}"; echo; echo "[t3b_sess 前 12 行的模块 + 函数（对比：Hint 生效前 parser 阶段已按会话级打印）]"; cat observer.log* | grep -F YB427F000001-00066067ED6DF3D5-0-0 | head -12 | awk "{print \$4, \$5, \$6}"'
+[t3b_ctrl 全部行]
+[2026-11-17 10:56:17.374530] INFO  [SQL.JO] compute_table_location (ob_join_order.cpp:277) [1070][T1002_L0_G0][T1002][YB427F000001-00066067EF4DE3D2-0-0] [lt=10] succeed to calculate base table sharding info(table_id=18446744073709551614, ref_table_id=500057, is_global_index=false)
+[2026-11-17 10:56:17.379060] INFO  [SQL.JO] init_est_sel_info_for_access_path (ob_join_order.cpp:12120) [1070][T1002_L0_G0][T1002][YB427F000001-00066067EF4DE3D2-0-0] [lt=120] total rowcount, use statistics(table_meta_info_.table_row_count_=25, table_meta_info_.average_row_size_=1.510000000000000000e+02, table_meta_info_.micro_bl
+[2026-11-17 10:56:17.444453] WDIAG [SQL.PC] common_free (ob_lib_cache_object_manager.cpp:141) [1070][T1002_L0_G0][T1002][YB427F000001-00066067EF4DE3D2-0-0] [lt=3128][errcode=0] set logical del time(cache_obj->get_logical_del_time()=35794098935, cache_obj->added_lc()=false, cache_obj->get_object_id()=8472, cache_obj->get_tenant_i
+
+[t3b_sess_stmt_err 的模块 + 函数]
+[SQL.PC] get_value (ob_plan_cache.cpp:1296)
+[SQL.PC] get_cache_obj (ob_plan_cache.cpp:1232)
+[SQL.PC] get_plan_cache (ob_plan_cache.cpp:1093)
+[SQL.PC] get_plan_cache (ob_plan_cache.cpp:1097)
+[SQL.PC] get_plan (ob_plan_cache.cpp:580)
+[SQL.RESV] find_column_in_single_table (ob_column_namespace_checker.cpp:397)
+[SQL.RESV] find_column_in_single_table (ob_column_namespace_checker.cpp:397)
+[SQL.RESV] init_stmt_hint (ob_sql_hint.cpp:1122)
+[SQL.RESV] init_query_hint (ob_sql_hint.cpp:321)
+[SQL] generate_stmt (ob_sql.cpp:2809)
+
+[t3b_sess 前 12 行的模块 + 函数（对比：Hint 生效前 parser 阶段已按会话级打印）]
+[SQL.PC] get_value (ob_plan_cache.cpp:1296)
+[SQL.PC] get_cache_obj (ob_plan_cache.cpp:1232)
+[SQL.PC] get_plan_cache (ob_plan_cache.cpp:1093)
+[SQL.PC] get_plan_cache (ob_plan_cache.cpp:1097)
+[SQL.PC] get_plan (ob_plan_cache.cpp:580)
+[SQL.RESV] find_column_in_single_table (ob_column_namespace_checker.cpp:397)
+[SQL.RESV] find_column_in_single_table (ob_column_namespace_checker.cpp:397)
+[SQL.RESV] init_stmt_hint (ob_sql_hint.cpp:1122)
+[SQL.RESV] init_query_hint (ob_sql_hint.cpp:321)
+[SQL] generate_stmt (ob_sql.cpp:2809)
+[SQL] fill_select_result_set (ob_sql.cpp:736)
+[SQL] fill_select_result_set (ob_sql.cpp:854)
+-- exit=0

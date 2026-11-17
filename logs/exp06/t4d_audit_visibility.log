@@ -1,0 +1,81 @@
+-- run_sql.sh | start=2026-11-17 19:03:08 +0800 | sql=sql/exp06/t4d_audit_visibility.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 19:03:10 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.022 sec)
+
+--------------
+-- 第 6 章 · T4 ② 补：test 租户的 GV$OB_SQL_AUDIT 里为什么有 tenant_id = 1 的行（t4b_audit.log 中 16784 行）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   bash scripts/run_sql.sh sql/exp06/t4d_audit_visibility.sql
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+--   按 tenant_id / effective_tenant_id / is_inner_sql / user_name 分组，并抽样看 tenant_id = 1 的语句。
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, tenant_name, effective_tenant_id, is_inner_sql, user_name, COUNT(*) AS n
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ GROUP BY tenant_id, tenant_name, effective_tenant_id, is_inner_sql, user_name
+ ORDER BY n DESC
+--------------
+
++-----------+-------------+---------------------+--------------+-----------+-------+
+| tenant_id | tenant_name | effective_tenant_id | is_inner_sql | user_name | n     |
++-----------+-------------+---------------------+--------------+-----------+-------+
+|         1 | sys         |                1002 |            1 | root      | 17580 |
+|      1002 | test        |                1002 |            0 | root      |    86 |
++-----------+-------------+---------------------+--------------+-----------+-------+
+2 rows in set (0.441 sec)
+
+--------------
+SELECT tenant_id, effective_tenant_id, is_inner_sql, user_name, db_name, LEFT(query_sql, 120) AS query_sql_head
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE tenant_id = 1
+ ORDER BY request_time DESC
+ LIMIT 8
+--------------
+
++-----------+---------------------+--------------+-----------+-----------+--------------------------------------------------------------------------------------------------------------------------+
+| tenant_id | effective_tenant_id | is_inner_sql | user_name | db_name   | query_sql_head                                                                                                           |
++-----------+---------------------+--------------+-----------+-----------+--------------------------------------------------------------------------------------------------------------------------+
+|         1 |                1002 |            1 | root      | oceanbase | SELECT value from oceanbase.__all_sys_stat where name = 'current_timezone_version'                                       |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT VALUE FROM __all_sys_stat WHERE ZONE = '' AND NAME = 'ob_max_used_rewrite_rule_version' AND TENANT_ID = 0 FOR UPD |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT /*+ query_timeout(100000000) */ effective_tenant_id(), `table_id`, `table_mode`, `index_attributes_set`, `databas |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT row_id, column_name, column_value FROM __all_core_table WHERE table_name = '__all_table' ORDER BY row_id, column_ |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT /*+ query_timeout(100000000) */ effective_tenant_id(), `table_id`, `partition_id` FROM `__all_table_stat` WHERE 1 |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT /*+ query_timeout(100000000) */ effective_tenant_id(), `database_id`, `database_name` FROM `__all_database` WHERE |
+|         1 |                1002 |            1 | root      | oceanbase | SELECT /*+ query_timeout(100000000) */ effective_tenant_id(), `tablespace_id` FROM `__all_tenant_tablespace` WHERE 1=1 A |
+|         1 |                1002 |            1 | root      | oceanbase | select * from __all_tenant_scheduler_job where tenant_id = 0 and job_name = 'WEDNESDAY_WINDOW' and job = 3               |
++-----------+---------------------+--------------+-----------+-----------+--------------------------------------------------------------------------------------------------------------------------+
+8 rows in set (0.096 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:03:11 +0800 | exit=0 | wall=3s | log=logs/exp06/t4d_audit_visibility.log

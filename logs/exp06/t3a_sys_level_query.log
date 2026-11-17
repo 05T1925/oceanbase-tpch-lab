@@ -1,0 +1,174 @@
+-- run_sql.sh | start=2026-11-17 18:52:59 +0800 | sql=sql/exp06/t3a_sys_level_query.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 18:53:01 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 第 6 章 · T3 ① 系统级 syslog_level = 'sql.*:debug, common.*:error' 生效期间（test 租户）
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   同一条查询三次（列别名不同以便在审计里区分；USE_PLAN_CACHE(NONE) 让每次都硬解析，条件可比）：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--     t3a_sys       ：只有系统级 debug
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--     t3a_sess_err  ：会话级 ob_log_level = 'sql.*:error' 覆盖系统级
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--     t3a_stmt_err  ：语句级 Hint log_level('sql.*:error') 覆盖系统级
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+--   每条之后 SELECT LAST_TRACE_ID()（返回上一条语句的 trace_id），之后到 observer.log 里 grep。
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SELECT SLEEP(1) AS wait_config_refresh
+--------------
+
++---------------------+
+| wait_config_refresh |
++---------------------+
+|                   0 |
++---------------------+
+1 row in set (1.051 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ n_regionkey, COUNT(*) AS t3a_sys FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+---------+
+| n_regionkey | t3a_sys |
++-------------+---------+
+|           0 |       5 |
+|           1 |       5 |
+|           4 |       5 |
+|           3 |       5 |
+|           2 |       5 |
++-------------+---------+
+5 rows in set (0.096 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3a_sys
+--------------
+
++-----------------------------------+
+| tid_t3a_sys                       |
++-----------------------------------+
+| YB427F000001-00066067EA5DF153-0-0 |
++-----------------------------------+
+1 row in set (0.012 sec)
+
+--------------
+SET @@ob_log_level = 'sql.*:error'
+--------------
+
+Query OK, 0 rows affected (0.016 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ n_regionkey, COUNT(*) AS t3a_sess_err FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+--------------+
+| n_regionkey | t3a_sess_err |
++-------------+--------------+
+|           0 |            5 |
+|           1 |            5 |
+|           4 |            5 |
+|           3 |            5 |
+|           2 |            5 |
++-------------+--------------+
+5 rows in set (0.016 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3a_sess_err
+--------------
+
++-----------------------------------+
+| tid_t3a_sess_err                  |
++-----------------------------------+
+| YB427F000001-00066067EA5DF156-0-0 |
++-----------------------------------+
+1 row in set (0.008 sec)
+
+--------------
+SET @@ob_log_level = DEFAULT
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) log_level('sql.*:error') */ n_regionkey, COUNT(*) AS t3a_stmt_err FROM nation GROUP BY n_regionkey
+--------------
+
++-------------+--------------+
+| n_regionkey | t3a_stmt_err |
++-------------+--------------+
+|           0 |            5 |
+|           1 |            5 |
+|           4 |            5 |
+|           3 |            5 |
+|           2 |            5 |
++-------------+--------------+
+5 rows in set (0.024 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t3a_stmt_err
+--------------
+
++-----------------------------------+
+| tid_t3a_stmt_err                  |
++-----------------------------------+
+| YB427F000001-00066067EA5DF158-0-0 |
++-----------------------------------+
+1 row in set (0.023 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_level_end
+--------------
+
++-------------+
+| s_level_end |
++-------------+
+| disabled    |
++-------------+
+1 row in set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 18:53:02 +0800 | exit=0 | wall=3s | log=logs/exp06/t3a_sys_level_query.log

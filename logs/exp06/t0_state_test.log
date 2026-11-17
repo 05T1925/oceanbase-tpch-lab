@@ -1,0 +1,264 @@
+-- run_sql.sh | start=2026-11-17 18:47:16 +0800 | sql=sql/exp06/t0_state_test.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 18:47:19 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 第 6 章 · T0 开工检查（test 租户，只读）：bash scripts/run_sql.sh sql/exp06/t0_state_test.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① GLOBAL / SESSION 变量（本章结束时应与此一致）
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   ② test 租户自己能看到的日志流 LSN 与 memstore
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ③ 统计信息：金表 last_analyzed 是否仍为 P7 的 16:48:54～59；自动收集窗口（今晚 22:00）是否已运行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ④ 副本 / 触发器 / 视图残留（应全为 0）
+--------------
+
+Query OK, 0 rows affected (0.013 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 变量（ob_enable_show_trace 只有会话级：首跑时写 @@GLOBAL.ob_enable_show_trace 报 1238 "is a SESSION variable"，已改为只查会话值）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT @@GLOBAL.transaction_isolation AS g_iso, @@GLOBAL.autocommit AS g_autocommit,
+       @@GLOBAL.ob_query_timeout AS g_query_timeout, @@GLOBAL.ob_trx_lock_timeout AS g_lock_timeout,
+       @@GLOBAL.ob_log_level AS g_ob_log_level,
+       @@GLOBAL.ob_sql_audit_percentage AS g_audit_pct, @@GLOBAL.time_zone AS g_time_zone
+--------------
+
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+| g_iso          | g_autocommit | g_query_timeout | g_lock_timeout | g_ob_log_level | g_audit_pct | g_time_zone |
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+| READ-COMMITTED |            1 |        10000000 |             -1 | disabled       |           3 | +08:00      |
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+1 row in set (0.030 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_ob_log_level, @@SESSION.ob_enable_show_trace AS s_show_trace,
+       @@SESSION.time_zone AS s_time_zone, @@system_time_zone AS system_time_zone, @@SESSION.ob_query_timeout AS s_query_timeout
+--------------
+
++----------------+--------------+-------------+------------------+-----------------+
+| s_ob_log_level | s_show_trace | s_time_zone | system_time_zone | s_query_timeout |
++----------------+--------------+-------------+------------------+-----------------+
+| disabled       |            0 | +08:00      | +00:00           |        10000000 |
++----------------+--------------+-------------+------------------+-----------------+
+1 row in set (0.026 sec)
+
+--------------
+-- ② 本租户视角
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT tenant_id, ls_id, role, begin_lsn, end_lsn, end_lsn - begin_lsn AS retained_bytes, begin_scn, end_scn
+  FROM oceanbase.GV$OB_LOG_STAT ORDER BY ls_id
+--------------
+
++-----------+-------+--------+-----------+------------+----------------+---------------------+---------------------+
+| tenant_id | ls_id | role   | begin_lsn | end_lsn    | retained_bytes | begin_scn           | end_scn             |
++-----------+-------+--------+-----------+------------+----------------+---------------------+---------------------+
+|      1002 |     1 | LEADER |         0 |   84317107 |       84317107 |                   2 | 1794912439121950213 |
+|      1002 |  1001 | LEADER |         0 | 2714695614 |     2714695614 | 1794848004106633644 | 1794912439121950213 |
++-----------+-------+--------+-----------+------------+----------------+---------------------+---------------------+
+2 rows in set (0.144 sec)
+
+--------------
+SELECT tenant_id, ROUND(active_span / 1024 / 1024) AS active_mb, ROUND(memstore_used / 1024 / 1024) AS used_mb,
+       ROUND(freeze_trigger / 1024 / 1024) AS freeze_trigger_mb, ROUND(memstore_limit / 1024 / 1024) AS limit_mb, freeze_cnt
+  FROM oceanbase.GV$OB_MEMSTORE
+--------------
+
++-----------+-----------+---------+-------------------+----------+------------+
+| tenant_id | active_mb | used_mb | freeze_trigger_mb | limit_mb | freeze_cnt |
++-----------+-----------+---------+-------------------+----------+------------+
+|      1002 |        16 |      16 |               621 |     1024 |         13 |
++-----------+-----------+---------+-------------------+----------+------------+
+1 row in set (0.049 sec)
+
+--------------
+SELECT ls_id, status, create_scn, sync_scn, readable_scn FROM oceanbase.DBA_OB_LS ORDER BY ls_id
+--------------
+
++-------+--------+---------------------+---------------------+---------------------+
+| ls_id | status | create_scn          | sync_scn            | readable_scn        |
++-------+--------+---------------------+---------------------+---------------------+
+|     1 | NORMAL |                NULL | 1794912438119739477 | 1794912438119739477 |
+|  1001 | NORMAL | 1794848004106633643 | 1794912438621046198 | 1794912438119739477 |
++-------+--------+---------------------+---------------------+---------------------+
+2 rows in set (0.202 sec)
+
+--------------
+-- ③ 统计信息
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT table_name, num_rows, last_analyzed, stale_stats
+  FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY last_analyzed
+--------------
+
++------------+----------+----------------------------+-------------+
+| table_name | num_rows | last_analyzed              | stale_stats |
++------------+----------+----------------------------+-------------+
+| region     |        5 | 2026-11-17 16:48:54.592938 | NO          |
+| nation     |       25 | 2026-11-17 16:48:54.787761 | NO          |
+| supplier   |     2000 | 2026-11-17 16:48:55.024161 | NO          |
+| customer   |    30000 | 2026-11-17 16:48:55.238483 | NO          |
+| part       |    40000 | 2026-11-17 16:48:55.488176 | NO          |
+| partsupp   |   160000 | 2026-11-17 16:48:55.852504 | NO          |
+| orders     |   300000 | 2026-11-17 16:48:56.649307 | NO          |
+| lineitem   |  1199969 | 2026-11-17 16:48:59.789592 | NO          |
++------------+----------+----------------------------+-------------+
+8 rows in set (0.667 sec)
+
+--------------
+SELECT window_name, next_run_date, last_start_date, enabled, active
+  FROM oceanbase.DBA_SCHEDULER_WINDOWS ORDER BY next_run_date
+--------------
+
++------------------+----------------------------+-----------------+---------+--------+
+| window_name      | next_run_date              | last_start_date | enabled | active |
++------------------+----------------------------+-----------------+---------+--------+
+| TUESDAY_WINDOW   | 2026-11-17 22:00:00.000000 | NULL            | 1       | NULL   |
+| WEDNESDAY_WINDOW | 2026-11-18 22:00:00.000000 | NULL            | 1       | NULL   |
+| THURSDAY_WINDOW  | 2026-11-19 22:00:00.000000 | NULL            | 1       | NULL   |
+| FRIDAY_WINDOW    | 2026-11-20 22:00:00.000000 | NULL            | 1       | NULL   |
+| SATURDAY_WINDOW  | 2026-11-21 06:00:00.000000 | NULL            | 1       | NULL   |
+| SUNDAY_WINDOW    | 2026-11-22 06:00:00.000000 | NULL            | 1       | NULL   |
+| MONDAY_WINDOW    | 2026-11-23 22:00:00.000000 | NULL            | 1       | NULL   |
++------------------+----------------------------+-----------------+---------+--------+
+7 rows in set (0.053 sec)
+
+--------------
+SELECT task_id, type, status, table_count, failed_count, start_time, end_time
+  FROM oceanbase.DBA_OB_TASK_OPT_STAT_GATHER_HISTORY ORDER BY start_time DESC LIMIT 5
+--------------
+
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+| task_id                              | type          | status  | table_count | failed_count | start_time                 | end_time                   |
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+| 9d808455-e269-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 17:31:06.708485 | 2026-11-17 17:31:10.031456 |
+| 95fade79-e269-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 17:30:54.088529 | 2026-11-17 17:30:58.304315 |
+| 490ba2dc-e269-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 17:28:45.012961 | 2026-11-17 17:28:48.351417 |
+| aa13b1e5-e267-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 17:17:08.812231 | 2026-11-17 17:17:09.808335 |
+| 8dc2fbe2-e267-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 17:16:21.307080 | 2026-11-17 17:16:21.992818 |
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+5 rows in set (0.040 sec)
+
+--------------
+SELECT owner, table_name, status, start_time, end_time
+  FROM oceanbase.DBA_OB_TABLE_OPT_STAT_GATHER_HISTORY
+ WHERE owner = DATABASE() ORDER BY start_time DESC LIMIT 10
+--------------
+
++-----------------+------------+---------+----------------------------+----------------------------+
+| owner           | table_name | status  | start_time                 | end_time                   |
++-----------------+------------+---------+----------------------------+----------------------------+
+| tpch_2024212936 | lineitem   | SUCCESS | 2026-11-17 16:48:56.703168 | 2026-11-17 16:48:59.853302 |
+| tpch_2024212936 | orders     | SUCCESS | 2026-11-17 16:48:55.922131 | 2026-11-17 16:48:56.678237 |
+| tpch_2024212936 | partsupp   | SUCCESS | 2026-11-17 16:48:55.565461 | 2026-11-17 16:48:55.884761 |
+| tpch_2024212936 | part       | SUCCESS | 2026-11-17 16:48:55.310160 | 2026-11-17 16:48:55.547004 |
+| tpch_2024212936 | customer   | SUCCESS | 2026-11-17 16:48:55.093953 | 2026-11-17 16:48:55.275064 |
+| tpch_2024212936 | supplier   | SUCCESS | 2026-11-17 16:48:54.955005 | 2026-11-17 16:48:55.070185 |
+| tpch_2024212936 | nation     | SUCCESS | 2026-11-17 16:48:54.693987 | 2026-11-17 16:48:54.932036 |
+| tpch_2024212936 | region     | SUCCESS | 2026-11-17 16:48:54.380335 | 2026-11-17 16:48:54.665315 |
++-----------------+------------+---------+----------------------------+----------------------------+
+8 rows in set (0.141 sec)
+
+--------------
+-- ④ 残留检查
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS enn_tables FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name REGEXP '^e[0-9][0-9]_'
+--------------
+
++------------+
+| enn_tables |
++------------+
+|          0 |
++------------+
+1 row in set (0.252 sec)
+
+--------------
+SELECT COUNT(*) AS triggers FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE()
+--------------
+
++----------+
+| triggers |
++----------+
+|        0 |
++----------+
+1 row in set (0.149 sec)
+
+--------------
+SELECT COUNT(*) AS views FROM information_schema.VIEWS WHERE table_schema = DATABASE()
+--------------
+
++-------+
+| views |
++-------+
+|     0 |
++-------+
+1 row in set (0.175 sec)
+
+--------------
+SELECT GROUP_CONCAT(table_name ORDER BY table_name) AS tables_in_db FROM information_schema.TABLES WHERE table_schema = DATABASE()
+--------------
+
++---------------------------------------------------------------+
+| tables_in_db                                                  |
++---------------------------------------------------------------+
+| customer,lineitem,nation,orders,part,partsupp,region,supplier |
++---------------------------------------------------------------+
+1 row in set (0.274 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 18:47:21 +0800 | exit=0 | wall=5s | log=logs/exp06/t0_state_test.log

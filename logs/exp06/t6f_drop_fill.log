@@ -1,0 +1,66 @@
+-- run_sql.sh | start=2026-11-17 19:41:36 +0800 | sql=sql/exp06/t6f_drop_fill.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 19:41:39 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.013 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 前置：删除 T6-⑤ 的填充副本 e06_fill（3 万行 × 2000 字符，任务已完成），减小全量合并的数据量。
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   e06_redo_test 保留到合并结束后再由 scripts/clean_copies.sh 清理。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS fill_rows, SUM(LENGTH(v)) AS fill_bytes FROM e06_fill
+--------------
+
++-----------+------------+
+| fill_rows | fill_bytes |
++-----------+------------+
+|     30000 |   60000000 |
++-----------+------------+
+1 row in set (2.834 sec)
+
+--------------
+DROP TABLE e06_fill
+--------------
+
+Query OK, 0 rows affected (0.686 sec)
+
+--------------
+SELECT table_name FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name LIKE 'e06%'
+--------------
+
++---------------+
+| table_name    |
++---------------+
+| e06_redo_test |
++---------------+
+1 row in set (0.445 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:41:43 +0800 | exit=0 | wall=8s | log=logs/exp06/t6f_drop_fill.log

@@ -1,0 +1,4 @@
+-- t7 check_gold | 2026-11-17 19:48:18 +0800
+$ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 19:48:33）
+exit=0

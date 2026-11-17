@@ -1,0 +1,32 @@
+-- t6c_row_inserts.sh | start=2026-11-17 19:21:49 +0800 | mode=auto ids=3000001..3010000 (n=10000)
+$ bash sql/exp06/t6c_row_inserts.sh auto 3000001   # 生成语句 | docker exec -i oblab obclient -h127.0.0.1 -P2881 -uroot@test -p*** -Dtpch_2024212936 -B --unbuffered
+-- 生成的语句共 10009 行；前 8 行与最后 4 行如下（中间省略 9998 条同形 INSERT）：
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();
+SET ob_query_timeout = 600000000;
+SELECT 'S idle-start (auto)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1) AS
+SELECT SLEEP(10) AS idle_10s;
+SELECT 'S idle-end/start (auto)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1
+SET autocommit = 1;
+SELECT @@autocommit AS autocommit_now;
+INSERT INTO e06_redo_test (id, k, v, d) VALUES (3000001, 1, RPAD(3000001, 100, 'x'), DATE '2020-01-01');
+-- …
+INSERT INTO e06_redo_test (id, k, v, d) VALUES (3009999, 99, RPAD(3009999, 100, 'x'), DATE '2020-01-01');
+INSERT INTO e06_redo_test (id, k, v, d) VALUES (3010000, 0, RPAD(3010000, 100, 'x'), DATE '2020-01-01');
+SELECT 'S end (auto)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1) AS ls1_en
+SELECT COUNT(*) AS rows_inserted, MIN(id), MAX(id), SUM(LENGTH(v)) AS v_bytes FROM e06_redo_test WHERE id BETWEEN 3000001 AND 3010000;
+-- obclient 输出：
+NOW()	VERSION()	DATABASE()	CURRENT_USER()
+2026-11-17 19:21:59	5.7.25-OceanBase_CE-v4.2.1.7	tpch_2024212936	root@%
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S idle-start (auto)	2026-11-17 19:21:59.123850	2720949250	86965803	0	2684190720	2942309275	78.29	88080384	13
+idle_10s
+0
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S idle-end/start (auto)	2026-11-17 19:22:09.575578	2720961422	86979491	0	2684190720	2942335013	78.29	88080384	13
+autocommit_now
+1
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S end (auto)	2026-11-17 19:26:42.369962	2726308801	87230076	0	2684190720	2947932733	78.44	90177536	13
+rows_inserted	MIN(id)	MAX(id)	v_bytes
+10000	3000001	3010000	1000000
+-- t6c_row_inserts.sh | end=2026-11-17 19:26:46 +0800 | exit=0 | host_wall=291.661s

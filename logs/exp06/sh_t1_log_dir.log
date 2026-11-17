@@ -1,0 +1,117 @@
+-- sh_run | host=2026-11-17 18:47:40 +0800 | container_utc=2026-11-17 10:47:39 | step=T1-① 日志目录（ls 时间为 UTC）
+$ docker exec oblab sh -c 'cd /root/ob/log && ls -l --time-style=full-iso && echo && du -sh /root/ob/log && echo && echo "[按类型统计 文件数 / 合计大小]" && for t in observer.log rootservice.log election.log trace.log; do n=$(ls -1 | grep -c "^$t"); s=$(du -cb $t* | tail -1 | cut -f1); echo "$t* : $n 个文件, $s 字节"; done && echo && echo "[.wf 文件]" && ls -l --time-style=full-iso *.wf* 2>/dev/null'
+total 1643648
+-rw-r--r-- 1 root root  96251854 2026-11-17 10:47:42.375742068 +0000 election.log
+-rw-r--r-- 1 root root         0 2026-11-16 16:51:49.669175620 +0000 election.log.wf
+-rw-r--r-- 1 root root       424 2026-11-16 17:48:43.484647169 +0000 obloaddata.log.o8Qm31
+-rw-r--r-- 1 root root  38221785 2026-11-17 10:47:42.475780317 +0000 observer.log
+-rw-r--r-- 1 root root 268435644 2026-11-17 09:34:14.193732702 +0000 observer.log.20261117093414197
+-rw-r--r-- 1 root root 268435594 2026-11-17 09:57:21.765792052 +0000 observer.log.20261117095721769
+-rw-r--r-- 1 root root 268435477 2026-11-17 10:20:52.844039452 +0000 observer.log.20261117102052846
+-rw-r--r-- 1 root root 268435995 2026-11-17 10:44:09.848126379 +0000 observer.log.20261117104409853
+-rw-r--r-- 1 root root      8294 2026-11-17 10:44:13.996775022 +0000 observer.log.wf
+-rw-r--r-- 1 root root 225715408 2026-11-17 10:47:42.367739008 +0000 rootservice.log
+-rw-r--r-- 1 root root       594 2026-11-17 07:08:30.686840969 +0000 rootservice.log.wf
+-rw-r--r-- 1 root root 249105759 2026-11-17 10:44:57.215075920 +0000 trace.log
+
+1.6G	/root/ob/log
+
+[按类型统计 文件数 / 合计大小]
+observer.log* : 6 个文件, 1111975721 字节
+rootservice.log* : 2 个文件, 225716002 字节
+election.log* : 2 个文件, 96252901 字节
+trace.log* : 1 个文件, 249105759 字节
+
+[.wf 文件]
+-rw-r--r-- 1 root root    0 2026-11-16 16:51:49.669175620 +0000 election.log.wf
+-rw-r--r-- 1 root root 8294 2026-11-17 10:44:13.996775022 +0000 observer.log.wf
+-rw-r--r-- 1 root root  594 2026-11-17 07:08:30.686840969 +0000 rootservice.log.wf
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:48:02 +0800 | container_utc=2026-11-17 10:48:02 | step=T1-② 轮转：每个历史文件的首末行时间（后缀=最后一条日志时间，17 位含毫秒）
+$ docker exec oblab sh -c 'cd /root/ob/log && for f in observer.log.2* observer.log; do printf "%-32s first=%s  last=%s\n" "$f" "$(head -c 400 $f | head -1 | cut -c1-28)" "$(tail -c 3000 $f | tail -1 | cut -c1-28)"; done'
+observer.log.20261117093414197   first=[2026-11-17 09:11:35.190426]  last=[2026-11-17 09:34:14.197159]
+observer.log.20261117095721769   first=[2026-11-17 09:34:16.144341]  last=[2026-11-17 09:57:21.769134]
+observer.log.20261117102052846   first=[2026-11-17 09:57:24.070222]  last=[2026-11-17 10:20:52.846246]
+observer.log.20261117104409853   first=[2026-11-17 10:20:58.414390]  last=[2026-11-17 10:44:09.851642]
+observer.log                     first=[2026-11-17 10:44:14.001403]  last=[2026-11-17 10:48:06.280287]
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:48:10 +0800 | container_utc=2026-11-17 10:48:10 | step=T1-③ .wf 文件内容（enable_syslog_wf=False 时为何还有内容）
+$ docker exec oblab sh -c 'cd /root/ob/log && wc -l *.wf && echo "--- observer.log.wf（截取每行前 220 字符）" && cut -c1-220 observer.log.wf && echo "--- rootservice.log.wf" && cut -c1-220 rootservice.log.wf'
+   0 election.log.wf
+  28 observer.log.wf
+   2 rootservice.log.wf
+  30 total
+--- observer.log.wf（截取每行前 220 字符）
+[2026-11-16 16:51:49.684485] WARN  init_config (ob_server.cpp:1855) [281][observer][T0][Y0-0000000000000000-0-0] [lt=2][errcode=-4187] Item not match(the devname has been rewritten, and the new value comes from local_ip,
+[2026-11-16 17:03:00.736552] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-16 17:14:28.152666] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-16 17:39:05.340679] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-16 17:58:16.866035] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 02:29:23.915725] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 02:51:44.082906] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 03:12:51.486133] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 03:35:12.976624] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 03:56:46.464188] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 04:20:34.089695] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 04:43:35.787498] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 05:05:21.798386] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 05:24:52.056500] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 05:49:25.174864] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 06:13:20.201569] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 06:36:05.746495] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 06:58:56.321973] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 07:18:28.300752] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 07:37:49.168248] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 08:01:04.666851] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 08:25:16.496957] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 08:49:18.219913] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 09:11:35.190426] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 09:34:16.144341] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 09:57:24.070222] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 10:20:58.414390] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 10:44:14.001403] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+--- rootservice.log.wf
+[2026-11-17 02:56:49.251138] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+[2026-11-17 07:08:30.691605] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysname: Linux, os relea
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:48:52 +0800 | container_utc=2026-11-17 10:48:52 | step=T1-④ 其余三类日志的首行时间（判断是否轮转过）
+$ docker exec oblab sh -c 'cd /root/ob/log && for f in rootservice.log election.log trace.log; do printf "%-18s size=%-10s first=%s  last=%s\n" "$f" "$(stat -c %s $f)" "$(head -c 400 $f | head -1 | cut -c1-28)" "$(tail -c 3000 $f | tail -1 | cut -c1-28)"; done; echo; echo "[rootservice.log 首行（轮转后新文件的横幅）]"; head -1 rootservice.log | cut -c1-200'
+rootservice.log    size=226713034  first=[2026-11-17 07:08:30.691605]  last=[2026-11-17 10:48:54.534340]
+election.log       size=96451698   first=[2026-11-16 16:51:50.222238]  last=[2026-11-17 10:48:54.612630]
+trace.log          size=249116381  first=[2026-11-16 16:52:39.048693]  last=[2026-11-17 10:48:54.390276]
+
+[rootservice.log 首行（轮转后新文件的横幅）]
+[2026-11-17 07:08:30.691605] INFO  New syslog file info: [address: "127.0.0.1:2882", observer version: OceanBase_CE 4.2.1.7, revision: 107000162024060611-69b64b84b656a4cfa126dab60b4e66dc1bc156ca, sysn
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:46:38 +0800 | container_utc=2026-11-17 11:46:38 | step=T1-⑤ 复查（约 1 小时后）：rootservice.log 是否已轮转、历史文件总数是否仍为 4（验证 max_syslog_file_count 是否跨类型共用名额）
+$ docker exec oblab sh -c 'cd /root/ob/log && ls -l --time-style=full-iso && echo && echo "[历史文件（带时间戳后缀）合计: $(ls -1 | grep -cE "\.log(\.wf)?\.[0-9]{17}$") 个]" && ls -1 | grep -E "\.log(\.wf)?\.[0-9]{17}$" && echo && echo "[rootservice.log.wf 的轮转横幅]" && cut -c1-60 rootservice.log.wf && du -sh /root/ob/log'
+total 1456008
+-rw-r--r-- 1 root root 105968102 2026-11-17 11:46:39.386971683 +0000 election.log
+-rw-r--r-- 1 root root         0 2026-11-16 16:51:49.669175620 +0000 election.log.wf
+-rw-r--r-- 1 root root       424 2026-11-16 17:48:43.484647169 +0000 obloaddata.log.o8Qm31
+-rw-r--r-- 1 root root  54266210 2026-11-17 11:46:40.447232478 +0000 observer.log
+-rw-r--r-- 1 root root 268435738 2026-11-17 11:06:21.771439116 +0000 observer.log.20261117110621778
+-rw-r--r-- 1 root root 268435707 2026-11-17 11:28:55.909461008 +0000 observer.log.20261117112855911
+-rw-r--r-- 1 root root 268439996 2026-11-17 11:43:12.743853744 +0000 observer.log.20261117114312751
+-rw-r--r-- 1 root root      9185 2026-11-17 11:43:18.272801161 +0000 observer.log.wf
+-rw-r--r-- 1 root root   7210590 2026-11-17 11:46:40.455234447 +0000 rootservice.log
+-rw-r--r-- 1 root root 268435591 2026-11-17 11:38:13.112534119 +0000 rootservice.log.20261117113813115
+-rw-r--r-- 1 root root       891 2026-11-17 11:38:21.111597341 +0000 rootservice.log.wf
+-rw-r--r-- 1 root root 249694267 2026-11-17 11:41:43.018306721 +0000 trace.log
+
+[历史文件（带时间戳后缀）合计: 4 个]
+observer.log.20261117110621778
+observer.log.20261117112855911
+observer.log.20261117114312751
+rootservice.log.20261117113813115
+
+[rootservice.log.wf 的轮转横幅]
+[2026-11-17 02:56:49.251138] INFO  New syslog file info: [ad
+[2026-11-17 07:08:30.691605] INFO  New syslog file info: [ad
+[2026-11-17 11:38:21.112454] INFO  New syslog file info: [ad
+1.4G	/root/ob/log
+-- exit=0

@@ -1,0 +1,56 @@
+-- sh_run | host=2026-11-17 18:52:51 +0800 | container_utc=2026-11-17 10:52:51 | step=before（打开 DEBUG 之前）
+$ docker exec oblab sh -c 'cd /root/ob/log && date -u "+utc=%F %T.%N" && du -sb . && ls -1 observer.log* | wc -l && stat -c "%s %n" observer.log'
+utc=2026-11-17 10:52:52.885014331
+1750020127	.
+6
+100008099 observer.log
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:53:09 +0800 | container_utc=2026-11-17 10:53:09 | step=after（恢复 WDIAG 之后）
+$ docker exec oblab sh -c 'cd /root/ob/log && date -u "+utc=%F %T.%N" && du -sb . && ls -1 observer.log* | wc -l && stat -c "%s %n" observer.log'
+utc=2026-11-17 10:53:10.665375079
+1772261280	.
+6
+121253775 observer.log
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:54:58 +0800 | container_utc=2026-11-17 10:54:58 | step=DEBUG 行实际出现的区间（UTC）与行数、模块分布
+$ docker exec oblab sh -c 'cd /root/ob/log && grep -h -E "^\[[^]]*\] DEBUG " observer.log > /tmp/p8_debug_lines.txt; wc -l < /tmp/p8_debug_lines.txt; echo "first: $(head -1 /tmp/p8_debug_lines.txt | cut -c1-28)"; echo "last : $(tail -1 /tmp/p8_debug_lines.txt | cut -c1-28)"; awk "{print \$4}" /tmp/p8_debug_lines.txt | sort | uniq -c | sort -rn | head -5; echo "[每秒 DEBUG 行数]"; cut -c2-20 /tmp/p8_debug_lines.txt | uniq -c; rm -f /tmp/p8_debug_lines.txt'
+0
+first: 
+last : 
+[每秒 DEBUG 行数]
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:55:24 +0800 | container_utc=2026-11-17 10:55:24 | step=TRACE 级别行（不含 [TRACE] 模块的强制打印）的区间（UTC）、模块分布与每秒行数——即 sql.*:debug 实际生效的窗口
+$ docker exec oblab sh -c 'cd /root/ob/log && grep -h -E "^\[[^]]*\] TRACE " observer.log | grep -v "^\[[^]]*\] TRACE \[TRACE\]" > /tmp/p8_t.txt; echo "行数: $(wc -l < /tmp/p8_t.txt)"; echo "first: $(head -1 /tmp/p8_t.txt | cut -c1-28)"; echo "last : $(tail -1 /tmp/p8_t.txt | cut -c1-28)"; echo "[模块分布]"; awk "{print \$4}" /tmp/p8_t.txt | sort | uniq -c | sort -rn | head -8; echo "[每秒行数]"; cut -c2-20 /tmp/p8_t.txt | uniq -c; echo "[按租户]"; grep -o -E "\]\[T[0-9]+\]\[Y" /tmp/p8_t.txt | sort | uniq -c; rm -f /tmp/p8_t.txt'
+行数: 27065
+first: [2026-11-17 10:52:56.858102]
+last : [2026-11-17 10:53:06.664276]
+[模块分布]
+   5145 [SQL.REWRITE]
+   5141 [SQL.OPT]
+   4402 [SQL.ENG]
+   3851 [SQL.PC]
+   2789 [SQL.DAS]
+   2470 [SQL.RESV]
+   1584 [SQL]
+    768 [SQL.DTL]
+[每秒行数]
+    592 2026-11-17 10:52:56
+   2637 2026-11-17 10:52:57
+   2041 2026-11-17 10:52:58
+   2872 2026-11-17 10:52:59
+   2792 2026-11-17 10:53:00
+   2418 2026-11-17 10:53:01
+   3111 2026-11-17 10:53:02
+   2939 2026-11-17 10:53:03
+   2228 2026-11-17 10:53:04
+   3220 2026-11-17 10:53:05
+   2215 2026-11-17 10:53:06
+[按租户]
+     60 ][T0][Y
+   8115 ][T1001][Y
+   3327 ][T1002][Y
+  15563 ][T1][Y
+-- exit=0

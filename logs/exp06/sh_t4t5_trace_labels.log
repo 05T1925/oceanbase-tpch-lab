@@ -1,0 +1,18 @@
+-- sh_run | host=2026-11-17 19:00:35 +0800 | container_utc=2026-11-17 11:00:35 | step=observer.log* 中 [TRACE] 模块强制打印的标签与函数（syslog_level=WDIAG 下仍会打印）
+$ docker exec oblab sh -c 'cd /root/ob/log && cat observer.log* | grep -E "^\[[^]]*\] TRACE \[TRACE\]" | grep -o -E "\] (\[[A-Za-z_ ]+\])\(TRACE=" | sort | uniq -c | sort -rn; echo; cat observer.log* | grep -E "^\[[^]]*\] TRACE \[TRACE\]" | awk "{print \$5, \$6}" | sort | uniq -c | sort -rn | head; echo; echo "[trace.log 末 2 行（截取）]"; tail -2 trace.log | cut -c1-300'
+   4059 ] [dump tenant_info_loader](TRACE=
+   2887 ] [err query](TRACE=
+    133 ] [slow query](TRACE=
+     35 ] [packet retry query](TRACE=
+
+   4062 dump_tenant_info_ (ob_tenant_info_loader.cpp:216)
+   2893 after_process (obmp_base.cpp:154)
+   1850 print_trace_log_if_necessary_ (ob_trans_ctx.cpp:149)
+    528 print_trace_log_if_necessary_ (ob_trans_ctx.cpp:147)
+    133 after_process (obmp_base.cpp:145)
+     35 after_process (obmp_base.cpp:157)
+
+[trace.log 末 2 行（截取）]
+[2026-11-17 10:48:58.451782] [1079][T1002_L0_G0][T1002][YB427F000001-00066067EA5DF14A-0-0] {"trace_id":"00066076-a403-eb25-3022-21a40f229c48","name":"com_query_process","id":"00066076-a403-ecd1-9a11-f98809eac13a","start_ts":1794912534392017,"end_ts":1794912538450493,"parent_id":"00066076-a403-eb26-3
+[2026-11-17 10:48:58.452182] [1079][T1002_L0_G0][T1002][YB427F000001-00066067EA5DF14B-0-0] {"trace_id":"00066076-a403-eb25-3022-21a40f229c48","name":"obclient","id":"00066076-a403-eb26-3718-448b39e6b5ae","start_ts":1794912534391590,"end_ts":1794912538451342,"parent_id":"00000000-0000-0000-0000-00000
+-- exit=0

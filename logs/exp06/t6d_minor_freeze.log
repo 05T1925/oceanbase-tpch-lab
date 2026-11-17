@@ -1,0 +1,416 @@
+-- run_sql.sh | start=2026-11-17 19:31:53 +0800 | sql=sql/exp06/t6d_minor_freeze.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 19:31:58 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.009 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.029 sec)
+
+--------------
+-- 第 6 章 · T6-④ memtable → sstable：MINOR FREEZE 前后（test 租户，副本 e06_redo_test 3 万行）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   bash scripts/run_sql.sh sql/exp06/t6d_minor_freeze.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① e06_redo_test 的 tablet（DBA_OB_TABLE_LOCATIONS）→ ② freeze 前：memstore、该 tablet 的存储对象（GV$OB_SSTABLES）、LSN
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   → ③ ALTER SYSTEM MINOR FREEZE（test 租户自己执行，只冻结本租户）→ ④ 每 5 s 查一次，最多 8 次
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+--   → ⑤ GV$OB_TABLET_COMPACTION_HISTORY 中该 tablet 的转储记录 → ⑥ freeze 后 memstore 与 LSN（base_lsn 是否前移）
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+-- ①
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT table_name, tablet_id, ls_id, role FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+ WHERE database_name = DATABASE() AND table_name = 'e06_redo_test'
+--------------
+
++---------------+-----------+-------+--------+
+| table_name    | tablet_id | ls_id | role   |
++---------------+-----------+-------+--------+
+| e06_redo_test |    200308 |  1001 | LEADER |
++---------------+-----------+-------+--------+
+1 row in set (1.895 sec)
+
+--------------
+SELECT tablet_id INTO @tid FROM oceanbase.DBA_OB_TABLE_LOCATIONS WHERE database_name = DATABASE() AND table_name = 'e06_redo_test'
+--------------
+
+Query OK, 1 row affected (0.960 sec)
+
+--------------
+SELECT @tid AS e06_redo_test_tablet
+--------------
+
++----------------------+
+| e06_redo_test_tablet |
++----------------------+
+|               200308 |
++----------------------+
+1 row in set (0.038 sec)
+
+--------------
+SELECT COUNT(*) AS rows_now FROM e06_redo_test
+--------------
+
++----------+
+| rows_now |
++----------+
+|    30000 |
++----------+
+1 row in set (1.695 sec)
+
+--------------
+-- ②
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'before' AS stage, NOW(6) AS t_bj, ROUND(active_span / 1048576, 1) AS active_mb, ROUND(memstore_used / 1048576, 1) AS used_mb,
+       ROUND(freeze_trigger / 1048576, 1) AS trigger_mb, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE
+--------------
+
++--------+----------------------------+-----------+---------+------------+------------+
+| stage  | t_bj                       | active_mb | used_mb | trigger_mb | freeze_cnt |
++--------+----------------------------+-----------+---------+------------+------------+
+| before | 2026-11-17 19:32:03.568696 |      92.0 |    92.0 |      620.8 |         13 |
++--------+----------------------------+-----------+---------+------------+------------+
+1 row in set (0.030 sec)
+
+--------------
+SELECT 'before' AS stage, table_type, size, start_log_scn, end_log_scn, is_active, contain_uncommitted_row
+  FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type, end_log_scn
+--------------
+
++--------+------------+----------+---------------+---------------------+-----------+-------------------------+
+| stage  | table_type | size     | start_log_scn | end_log_scn         | is_active | contain_uncommitted_row |
++--------+------------+----------+---------------+---------------------+-----------+-------------------------+
+| before | MAJOR      |        0 |             0 |                   1 | NO        | NO                      |
+| before | MEMTABLE   | 33554432 |             1 | 4611686018427387903 | YES       | YES                     |
++--------+------------+----------+---------------+---------------------+-----------+-------------------------+
+2 rows in set (0.121 sec)
+
+--------------
+SELECT 'before' AS stage, begin_lsn, base_lsn, end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001
+--------------
+
++--------+-----------+------------+------------+
+| stage  | begin_lsn | base_lsn   | end_lsn    |
++--------+-----------+------------+------------+
+| before |         0 | 2684190720 | 2726659151 |
++--------+-----------+------------+------------+
+1 row in set (0.056 sec)
+
+--------------
+SELECT COUNT(*) AS mini_merges_before FROM oceanbase.GV$OB_TABLET_COMPACTION_HISTORY WHERE tablet_id = @tid
+--------------
+
++--------------------+
+| mini_merges_before |
++--------------------+
+|                  1 |
++--------------------+
+1 row in set (0.374 sec)
+
+--------------
+-- ③
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM MINOR FREEZE
+--------------
+
+Query OK, 0 rows affected (0.416 sec)
+
+--------------
+SELECT NOW(6) AS freeze_issued_bj
+--------------
+
++----------------------------+
+| freeze_issued_bj           |
++----------------------------+
+| 2026-11-17 19:32:04.562316 |
++----------------------------+
+1 row in set (0.059 sec)
+
+--------------
+-- ④
+--------------
+
+Query OK, 0 rows affected (0.014 sec)
+
+--------------
+SELECT SLEEP(5) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (5.074 sec)
+
+--------------
+SELECT 'poll 5s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++---------+----------------------------+------------+----------+-----------+
+| stage   | t_bj                       | table_type | size     | is_active |
++---------+----------------------------+------------+----------+-----------+
+| poll 5s | 2026-11-17 19:32:09.747429 | MAJOR      |        0 | NO        |
+| poll 5s | 2026-11-17 19:32:09.747429 | MEMTABLE   | 33554432 | NO        |
++---------+----------------------------+------------+----------+-----------+
+2 rows in set (0.126 sec)
+
+--------------
+SELECT SLEEP(5) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (5.036 sec)
+
+--------------
+SELECT 'poll 10s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++----------+----------------------------+------------+--------+-----------+
+| stage    | t_bj                       | table_type | size   | is_active |
++----------+----------------------------+------------+--------+-----------+
+| poll 10s | 2026-11-17 19:32:14.870995 | MAJOR      |      0 | NO        |
+| poll 10s | 2026-11-17 19:32:14.870995 | MINI       | 559914 | NO        |
++----------+----------------------------+------------+--------+-----------+
+2 rows in set (0.016 sec)
+
+--------------
+SELECT SLEEP(5) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (5.014 sec)
+
+--------------
+SELECT 'poll 15s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++----------+----------------------------+------------+--------+-----------+
+| stage    | t_bj                       | table_type | size   | is_active |
++----------+----------------------------+------------+--------+-----------+
+| poll 15s | 2026-11-17 19:32:19.910267 | MAJOR      |      0 | NO        |
+| poll 15s | 2026-11-17 19:32:19.910267 | MINI       | 559914 | NO        |
++----------+----------------------------+------------+--------+-----------+
+2 rows in set (0.016 sec)
+
+--------------
+SELECT SLEEP(5) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (5.134 sec)
+
+--------------
+SELECT 'poll 20s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++----------+----------------------------+------------+--------+-----------+
+| stage    | t_bj                       | table_type | size   | is_active |
++----------+----------------------------+------------+--------+-----------+
+| poll 20s | 2026-11-17 19:32:25.091477 | MAJOR      |      0 | NO        |
+| poll 20s | 2026-11-17 19:32:25.091477 | MINI       | 559914 | NO        |
++----------+----------------------------+------------+--------+-----------+
+2 rows in set (0.057 sec)
+
+--------------
+SELECT SLEEP(10) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (10.007 sec)
+
+--------------
+SELECT 'poll 30s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++----------+----------------------------+------------+--------+-----------+
+| stage    | t_bj                       | table_type | size   | is_active |
++----------+----------------------------+------------+--------+-----------+
+| poll 30s | 2026-11-17 19:32:35.107739 | MAJOR      |      0 | NO        |
+| poll 30s | 2026-11-17 19:32:35.107739 | MINI       | 559914 | NO        |
++----------+----------------------------+------------+--------+-----------+
+2 rows in set (0.003 sec)
+
+--------------
+SELECT SLEEP(15) AS w
+--------------
+
++------+
+| w    |
++------+
+|    0 |
++------+
+1 row in set (15.029 sec)
+
+--------------
+SELECT 'poll 45s' AS stage, NOW(6) AS t_bj, table_type, size, is_active FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type
+--------------
+
++----------+----------------------------+------------+--------+-----------+
+| stage    | t_bj                       | table_type | size   | is_active |
++----------+----------------------------+------------+--------+-----------+
+| poll 45s | 2026-11-17 19:32:50.140490 | MAJOR      |      0 | NO        |
+| poll 45s | 2026-11-17 19:32:50.140490 | MINI       | 559914 | NO        |
++----------+----------------------------+------------+--------+-----------+
+2 rows in set (0.007 sec)
+
+--------------
+-- ⑤
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT type, compaction_scn, start_time, finish_time, occupy_size, macro_block_count, total_row_count, incremental_row_count,
+       compression_ratio, LEFT(comments, 80) AS comments
+  FROM oceanbase.GV$OB_TABLET_COMPACTION_HISTORY WHERE tablet_id = @tid ORDER BY start_time
+--------------
+
++-----------------+---------------------+----------------------------+----------------------------+-------------+-------------------+-----------------+-----------------------+-------------------+------------------------------------------+
+| type            | compaction_scn      | start_time                 | finish_time                | occupy_size | macro_block_count | total_row_count | incremental_row_count | compression_ratio | comments                                 |
++-----------------+---------------------+----------------------------+----------------------------+-------------+-------------------+-----------------+-----------------------+-------------------+------------------------------------------+
+| MDS_TABLE_MERGE | 1794914372655496238 | 2026-11-17 19:19:32.776369 | 2026-11-17 19:19:32.842367 |           0 |                 0 |               0 |                     0 |                 1 | extra_info="time_guard=total=66.00ms;";  |
+| MINI_MERGE      | 1794915124165089263 | 2026-11-17 19:32:09.738807 | 2026-11-17 19:32:10.071155 |      559914 |                 1 |           30000 |                 30000 |              0.12 | extra_info="time_guard=total=465.54ms;"; |
++-----------------+---------------------+----------------------------+----------------------------+-------------+-------------------+-----------------+-----------------------+-------------------+------------------------------------------+
+2 rows in set (0.136 sec)
+
+--------------
+SELECT type, COUNT(*) AS n, MIN(start_time) AS first_start, MAX(finish_time) AS last_finish
+  FROM oceanbase.GV$OB_TABLET_COMPACTION_HISTORY WHERE start_time > (SELECT MAX(start_time) - INTERVAL 2 MINUTE FROM oceanbase.GV$OB_TABLET_COMPACTION_HISTORY)
+ GROUP BY type
+--------------
+
++-------------+------+----------------------------+----------------------------+
+| type        | n    | first_start                | last_finish                |
++-------------+------+----------------------------+----------------------------+
+| MINI_MERGE  |   18 | 2026-11-17 19:32:04.282088 | 2026-11-17 19:32:10.071155 |
+| MINOR_MERGE |   13 | 2026-11-17 19:32:09.398961 | 2026-11-17 19:32:42.202272 |
++-------------+------+----------------------------+----------------------------+
+2 rows in set (0.210 sec)
+
+--------------
+-- ⑥
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT 'after' AS stage, NOW(6) AS t_bj, ROUND(active_span / 1048576, 1) AS active_mb, ROUND(memstore_used / 1048576, 1) AS used_mb,
+       ROUND(freeze_trigger / 1048576, 1) AS trigger_mb, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE
+--------------
+
++-------+----------------------------+-----------+---------+------------+------------+
+| stage | t_bj                       | active_mb | used_mb | trigger_mb | freeze_cnt |
++-------+----------------------------+-----------+---------+------------+------------+
+| after | 2026-11-17 19:32:50.497262 |      86.0 |    86.0 |      620.8 |         13 |
++-------+----------------------------+-----------+---------+------------+------------+
+1 row in set (0.007 sec)
+
+--------------
+SELECT 'after' AS stage, table_type, size, start_log_scn, end_log_scn, is_active, contain_uncommitted_row
+  FROM oceanbase.GV$OB_SSTABLES WHERE tablet_id = @tid ORDER BY table_type, end_log_scn
+--------------
+
++-------+------------+--------+---------------+---------------------+-----------+-------------------------+
+| stage | table_type | size   | start_log_scn | end_log_scn         | is_active | contain_uncommitted_row |
++-------+------------+--------+---------------+---------------------+-----------+-------------------------+
+| after | MAJOR      |      0 |             0 |                   1 | NO        | NO                      |
+| after | MINI       | 559914 |             1 | 1794915124165089263 | NO        | NO                      |
++-------+------------+--------+---------------+---------------------+-----------+-------------------------+
+2 rows in set (0.006 sec)
+
+--------------
+SELECT 'after' AS stage, begin_lsn, base_lsn, end_lsn, log_disk_in_use, ROUND(100 * log_disk_in_use / log_disk_size, 2) AS used_pct
+  FROM oceanbase.GV$OB_LOG_STAT, oceanbase.GV$OB_UNITS WHERE ls_id = 1001
+--------------
+
++-------+-----------+------------+------------+-----------------+----------+
+| stage | begin_lsn | base_lsn   | end_lsn    | log_disk_in_use | used_pct |
++-------+-----------+------------+------------+-----------------+----------+
+| after |         0 | 2684190720 | 2726708927 |      2948786091 |    78.46 |
++-------+-----------+------------+------------+-----------------+----------+
+1 row in set (0.111 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after_freeze, SUM(LENGTH(v)) AS v_bytes FROM e06_redo_test
+--------------
+
++-------------------+---------+
+| rows_after_freeze | v_bytes |
++-------------------+---------+
+|             30000 | 3000000 |
++-------------------+---------+
+1 row in set (0.061 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:32:51 +0800 | exit=0 | wall=59s | log=logs/exp06/t6d_minor_freeze.log

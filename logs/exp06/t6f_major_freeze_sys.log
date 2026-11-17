@@ -1,0 +1,102 @@
+-- run_sql.sh | start=2026-11-17 19:41:45 +0800 | sql=sql/exp06/t6f_major_freeze_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:41:46 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥（可选）全量合并：sys 租户为 test 发起 MAJOR FREEZE（安全约束 5、6）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   由 sql/exp06/t6f_major_run.sh 调用：本文件发起合并 → t6f_major_poll_sys.sql 每 10 s 轮询 → t6f_major_result.sql（test 租户）看结果。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   发起前宿主空闲内存 1072 MB（19:40:13，> 1 GB）；e06_fill（60 MB 填充数据）已先删除以减小合并量。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   发起前 test 租户从未做过全量合并（CDB_OB_MAJOR_COMPACTION.frozen_scn = 1，见 t0_state.log）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, frozen_scn, frozen_time, global_broadcast_scn, last_scn, last_finish_time, start_time, status, is_error, info
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION WHERE tenant_id = 1002
+--------------
+
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+------+
+| tenant_id | frozen_scn | frozen_time                | global_broadcast_scn | last_scn | last_finish_time           | start_time                 | status | is_error | info |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+------+
+|      1002 |          1 | 1970-01-01 08:00:00.000000 |                    1 |        1 | 1970-01-01 08:00:00.000000 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |      |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+------+
+1 row in set (0.048 sec)
+
+--------------
+SELECT tenant_id, ROUND(data_disk_in_use / 1048576, 1) AS data_disk_in_use_mb FROM oceanbase.GV$OB_UNITS WHERE tenant_id = 1002
+--------------
+
++-----------+---------------------+
+| tenant_id | data_disk_in_use_mb |
++-----------+---------------------+
+|      1002 |                92.0 |
++-----------+---------------------+
+1 row in set (0.025 sec)
+
+--------------
+ALTER SYSTEM MAJOR FREEZE TENANT = test
+--------------
+
+Query OK, 0 rows affected (0.171 sec)
+
+--------------
+SELECT NOW(6) AS major_freeze_issued_bj
+--------------
+
++----------------------------+
+| major_freeze_issued_bj     |
++----------------------------+
+| 2026-11-17 19:41:46.831221 |
++----------------------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT tenant_id, frozen_scn, frozen_time, global_broadcast_scn, last_scn, start_time, status
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION WHERE tenant_id = 1002
+--------------
+
++-----------+------------+----------------------------+----------------------+----------+----------------------------+--------+
+| tenant_id | frozen_scn | frozen_time                | global_broadcast_scn | last_scn | start_time                 | status |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+--------+
+|      1002 |          1 | 1970-01-01 08:00:00.000000 |                    1 |        1 | 1970-01-01 08:00:00.000000 | IDLE   |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+--------+
+1 row in set (0.017 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:41:47 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_freeze_sys.log

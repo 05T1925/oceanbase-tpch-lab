@@ -1,0 +1,265 @@
+-- run_sql.sh | start=2026-11-17 18:45:58 +0800 | sql=sql/exp06/t0_state.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 18:46:00 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.006 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.016 sec)
+
+--------------
+-- 第 6 章 · T0 开工检查（sys 租户，只读）：bash scripts/run_sql.sh -t sys sql/exp06/t0_state.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① 时间与时区（容器 / 日志时间戳为 UTC，会话 time_zone 为 +08:00）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   ② 三个租户的 log_mode（应全为 NOARCHIVELOG，通用约定 D7）与归档状态
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ③ 本章要动或要引用的集群 / 租户参数原值（syslog_level 等，改之前先记下）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ④ 日志盘占用（GV$OB_UNITS / GV$OB_SERVERS）与各日志流 LSN（GV$OB_LOG_STAT）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+--   ⑤ memstore 与合并状态
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 对应 test 租户侧的检查见 t0_state_test.sql。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 时间
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW() AS now_session, UTC_TIMESTAMP() AS utc_now, @@time_zone AS time_zone, @@system_time_zone AS system_time_zone
+--------------
+
++---------------------+---------------------+-----------+------------------+
+| now_session         | utc_now             | time_zone | system_time_zone |
++---------------------+---------------------+-----------+------------------+
+| 2026-11-17 18:46:00 | 2026-11-17 10:46:00 | +08:00    | +00:00           |
++---------------------+---------------------+-----------+------------------+
+1 row in set (0.053 sec)
+
+--------------
+-- ② 租户与日志归档
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, tenant_name, tenant_type, status, log_mode FROM oceanbase.DBA_OB_TENANTS ORDER BY tenant_id
+--------------
+
++-----------+-------------+-------------+--------+--------------+
+| tenant_id | tenant_name | tenant_type | status | log_mode     |
++-----------+-------------+-------------+--------+--------------+
+|         1 | sys         | SYS         | NORMAL | NOARCHIVELOG |
+|      1001 | META$1002   | META        | NORMAL | NOARCHIVELOG |
+|      1002 | test        | USER        | NORMAL | NOARCHIVELOG |
++-----------+-------------+-------------+--------+--------------+
+3 rows in set (0.529 sec)
+
+--------------
+SELECT tenant_id, dest_id, round_id, status, start_scn_display, checkpoint_scn_display FROM oceanbase.CDB_OB_ARCHIVELOG
+--------------
+
++-----------+---------+----------+--------+----------------------------+----------------------------+
+| tenant_id | dest_id | round_id | status | start_scn_display          | checkpoint_scn_display     |
++-----------+---------+----------+--------+----------------------------+----------------------------+
+|      1002 |    1001 |        1 | STOP   | 2026-11-17 05:22:10.560872 | 2026-11-17 05:26:10.626682 |
++-----------+---------+----------+--------+----------------------------+----------------------------+
+1 row in set (0.026 sec)
+
+--------------
+-- ③ 参数原值（集群级 + test 租户级；tenant_id 为 NULL 的是集群级）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT scope, tenant_id, name, value, edit_level
+  FROM oceanbase.GV$OB_PARAMETERS
+ WHERE name IN ('syslog_level', 'enable_syslog_wf', 'enable_syslog_recycle', 'max_syslog_file_count',
+                'syslog_io_bandwidth_limit', 'enable_async_syslog', 'diag_syslog_per_error_limit',
+                'trace_log_slow_query_watermark', 'enable_sql_audit', 'enable_record_trace_log',
+                'enable_perf_event', 'log_disk_size', 'log_disk_percentage', 'datafile_size', 'data_dir',
+                'log_disk_utilization_threshold', 'log_disk_utilization_limit_threshold',
+                'freeze_trigger_percentage', 'memstore_limit_percentage', 'minor_compact_trigger',
+                'major_freeze_duty_time', 'ob_sql_audit_percentage')
+   AND (tenant_id IS NULL OR tenant_id = 1002)
+ ORDER BY name, tenant_id
+--------------
+
++---------+-----------+--------------------------------------+----------------+-------------------+
+| scope   | tenant_id | name                                 | value          | edit_level        |
++---------+-----------+--------------------------------------+----------------+-------------------+
+| CLUSTER |      NULL | datafile_size                        | 10G            | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | data_dir                             | /root/ob/store | READONLY          |
+| CLUSTER |      NULL | diag_syslog_per_error_limit          | 200            | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_async_syslog                  | True           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_perf_event                    | True           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_record_trace_log              | True           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_sql_audit                     | True           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_syslog_recycle                | True           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | enable_syslog_wf                     | False          | DYNAMIC_EFFECTIVE |
+| TENANT  |      1002 | freeze_trigger_percentage            | 20             | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | log_disk_percentage                  | 0              | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | log_disk_size                        | 6G             | DYNAMIC_EFFECTIVE |
+| TENANT  |      1002 | log_disk_utilization_limit_threshold | 95             | DYNAMIC_EFFECTIVE |
+| TENANT  |      1002 | log_disk_utilization_threshold       | 80             | DYNAMIC_EFFECTIVE |
+| TENANT  |      1002 | major_freeze_duty_time               | 02:00          | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | max_syslog_file_count                | 4              | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | memstore_limit_percentage            | 50             | DYNAMIC_EFFECTIVE |
+| TENANT  |      1002 | minor_compact_trigger                | 2              | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | syslog_io_bandwidth_limit            | 30MB           | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | syslog_level                         | WDIAG          | DYNAMIC_EFFECTIVE |
+| CLUSTER |      NULL | trace_log_slow_query_watermark       | 1s             | DYNAMIC_EFFECTIVE |
++---------+-----------+--------------------------------------+----------------+-------------------+
+21 rows in set (0.151 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'syslog_level'
+--------------
+
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name         | data_type | value | info                                                                                                                         | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | syslog_level | NULL      | WDIAG | specifies the current level of logging. There are DEBUG, TRACE, WDIAG, EDIAG, INFO, WARN, ERROR, seven different log levels. | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+1 row in set (0.163 sec)
+
+--------------
+-- ④ 日志盘：租户 Unit 维度（已用 / 配额 / 百分比）与节点维度
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT tenant_id,
+       ROUND(log_disk_size / 1024 / 1024) AS log_disk_mb,
+       ROUND(log_disk_in_use / 1024 / 1024) AS log_disk_in_use_mb,
+       ROUND(100 * log_disk_in_use / log_disk_size, 2) AS used_pct,
+       ROUND(data_disk_in_use / 1024 / 1024) AS data_disk_in_use_mb,
+       ROUND(memory_size / 1024 / 1024) AS memory_mb
+  FROM oceanbase.GV$OB_UNITS ORDER BY tenant_id
+--------------
+
++-----------+-------------+--------------------+----------+---------------------+-----------+
+| tenant_id | log_disk_mb | log_disk_in_use_mb | used_pct | data_disk_in_use_mb | memory_mb |
++-----------+-------------+--------------------+----------+---------------------+-----------+
+|         1 |        2048 |                211 |    10.32 |                  28 |      2048 |
+|      1001 |         512 |                327 |    63.82 |                  62 |      1024 |
+|      1002 |        3584 |               2797 |    78.05 |                  92 |      2048 |
++-----------+-------------+--------------------+----------+---------------------+-----------+
+3 rows in set (0.064 sec)
+
+--------------
+SELECT ROUND(log_disk_capacity / 1024 / 1024) AS log_disk_capacity_mb,
+       ROUND(log_disk_assigned / 1024 / 1024) AS log_disk_assigned_mb,
+       ROUND(log_disk_in_use / 1024 / 1024) AS log_disk_in_use_mb,
+       ROUND(data_disk_capacity / 1024 / 1024) AS data_disk_capacity_mb,
+       ROUND(data_disk_in_use / 1024 / 1024) AS data_disk_in_use_mb
+  FROM oceanbase.GV$OB_SERVERS
+--------------
+
++----------------------+----------------------+--------------------+-----------------------+---------------------+
+| log_disk_capacity_mb | log_disk_assigned_mb | log_disk_in_use_mb | data_disk_capacity_mb | data_disk_in_use_mb |
++----------------------+----------------------+--------------------+-----------------------+---------------------+
+|                 6144 |                 6144 |               3520 |                 10240 |                 226 |
++----------------------+----------------------+--------------------+-----------------------+---------------------+
+1 row in set (0.042 sec)
+
+--------------
+SELECT tenant_id, ls_id, role, begin_lsn, end_lsn, end_lsn - begin_lsn AS retained_bytes,
+       ROUND((end_lsn - begin_lsn) / 1024 / 1024) AS retained_mb, base_lsn, begin_scn, end_scn
+  FROM oceanbase.GV$OB_LOG_STAT ORDER BY tenant_id, ls_id
+--------------
+
++-----------+-------+--------+-----------+------------+----------------+-------------+------------+---------------------+---------------------+
+| tenant_id | ls_id | role   | begin_lsn | end_lsn    | retained_bytes | retained_mb | base_lsn   | begin_scn           | end_scn             |
++-----------+-------+--------+-----------+------------+----------------+-------------+------------+---------------------+---------------------+
+|         1 |     1 | LEADER |         0 |  154601986 |      154601986 |         147 |          0 |                   2 | 1794912361556053155 |
+|      1001 |     1 | LEADER |         0 |  275480213 |      275480213 |         263 |  134209536 |                   2 | 1794912361703515154 |
+|      1002 |     1 | LEADER |         0 |   84222277 |       84222277 |          80 |   67104768 |                   2 | 1794912361227580172 |
+|      1002 |  1001 | LEADER |         0 | 2714611405 |     2714611405 |        2589 | 2684190720 | 1794848004106633644 | 1794912361227580172 |
++-----------+-------+--------+-----------+------------+----------------+-------------+------------+---------------------+---------------------+
+4 rows in set (0.085 sec)
+
+--------------
+-- ⑤ memstore 与合并
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT tenant_id, ROUND(active_span / 1024 / 1024) AS active_mb, ROUND(memstore_used / 1024 / 1024) AS used_mb,
+       ROUND(freeze_trigger / 1024 / 1024) AS freeze_trigger_mb, ROUND(memstore_limit / 1024 / 1024) AS limit_mb, freeze_cnt
+  FROM oceanbase.GV$OB_MEMSTORE ORDER BY tenant_id
+--------------
+
++-----------+-----------+---------+-------------------+----------+------------+
+| tenant_id | active_mb | used_mb | freeze_trigger_mb | limit_mb | freeze_cnt |
++-----------+-----------+---------+-------------------+----------+------------+
+|         1 |       136 |     136 |               301 |     1024 |          0 |
+|      1001 |        72 |      72 |               134 |      512 |          0 |
+|      1002 |        16 |      16 |               621 |     1024 |         13 |
++-----------+-----------+---------+-------------------+----------+------------+
+3 rows in set (0.047 sec)
+
+--------------
+SELECT tenant_id, frozen_scn, frozen_time, global_broadcast_scn, last_scn, last_finish_time, start_time, status, is_error
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION ORDER BY tenant_id
+--------------
+
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+
+| tenant_id | frozen_scn | frozen_time                | global_broadcast_scn | last_scn | last_finish_time           | start_time                 | status | is_error |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+
+|         1 |          1 | 1970-01-01 08:00:00.000000 |                    1 |        1 | 1970-01-01 08:00:00.000000 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |
+|      1001 |          1 | 1970-01-01 08:00:00.000000 |                    1 |        1 | 1970-01-01 08:00:00.000000 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |
+|      1002 |          1 | 1970-01-01 08:00:00.000000 |                    1 |        1 | 1970-01-01 08:00:00.000000 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |
++-----------+------------+----------------------------+----------------------+----------+----------------------------+----------------------------+--------+----------+
+3 rows in set (0.077 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 18:46:02 +0800 | exit=0 | wall=5s | log=logs/exp06/t0_state.log

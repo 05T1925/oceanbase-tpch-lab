@@ -135,3 +135,29 @@ bash scripts/clean_copies.sh && bash scripts/check_gold.sh     # 金表统计信
 
 - 计时组与 SQL 小节的对应：T822/T823 在 t22 之后；T831/T832 在 t231 之后、t232 之前；T833～T836 在 t232 之后；T837 在 t233 之后；T838/T839 在 t233g 之后；T8341/T8342 任意时刻（只读金表）；T8351 在 t235a 之后、T8352 在 t235b 之后；T8361/T8362 在 t236 之后（T8362 约 10 分钟，后台运行）；T8363～T8381 在 t238 之前副本仍在时。
 - 每个计时文件开头 `ALTER SYSTEM FLUSH PLAN CACHE`（只清 test 租户）；重跑同一组时旧日志自动改名为 `*.superseded.log`。
+
+## 第 6 章物理文件与日志实验（P8）复现
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+bash scripts/run_sql.sh -t sys sql/exp06/t0_state.sql && bash scripts/run_sql.sh sql/exp06/t0_state_test.sql   # 原值与日志盘
+bash sql/exp06/sh_run.sh -n t1_log_dir "T1-①" 'cd /root/ob/log && ls -l --time-style=full-iso'               # 容器命令一律经 sh_run.sh 留证
+bash scripts/run_sql.sh -t sys sql/exp06/t1_log_params.sql
+bash sql/exp06/t3a_run.sh                                           # 系统级 sql.*:debug 只开几秒，脚本内立即恢复 WDIAG（中断时 trap 也会恢复）
+bash sql/exp06/t3_grep.sh t3a_grep logs/exp06/t3a_sys_level_query.log
+bash scripts/run_sql.sh sql/exp06/t3b_session_stmt_level.sql && bash sql/exp06/t3_grep.sh t3b_grep logs/exp06/t3b_session_stmt_level.log
+bash scripts/run_sql.sh -f sql/exp06/t4a_err_sql_err.sql            # 之后 t4b_audit（test）/ t4b_audit_sys（-t sys）/ t4d_audit_visibility / t4e_show_trace
+bash scripts/run_sql.sh -f sql/exp06/t5_slow_sql_err.sql && bash sql/exp06/t5_grep.sh
+bash scripts/run_sql.sh -t sys sql/exp06/t6a_log_disk_params_sys.sql
+bash sql/exp06/t6_palf_stats.sh -n t6_palf_baseline "基线"           # PALF 慢写分布（可带 UTC 窗口参数）
+bash scripts/run_sql.sh sql/exp06/t6b_redo_single_txn.sql            # A：建 e06_redo_test，一事务 1 万行
+bash sql/exp06/t6c_row_inserts.sh txn 2000001                         # B：1 万条单行 INSERT 同一事务
+bash sql/exp06/t6c_row_inserts.sh auto 3000001                        # C：逐条自动提交（约 4.5 分钟）
+bash scripts/run_sql.sh sql/exp06/t6d_minor_freeze.sql               # MINOR FREEZE 前后
+bash sql/exp06/t6e_recycle.sh                                         # 受控写入 e06_fill，跨过 80% 后停写并观察回收（85% 硬停止）
+bash sql/exp06/t6f_major_run.sh                                       # 可选：删 e06_fill → sys 发起 MAJOR FREEZE → 轮询 → 结果（先确认宿主空闲内存 > 1 GB）
+bash scripts/clean_copies.sh && bash scripts/run_sql.sh -t sys sql/exp06/t7_final_state_sys.sql && bash scripts/run_sql.sh sql/exp06/t7_final_state_test.sql && bash scripts/check_gold.sh
+```
+
+- 写入类步骤前后都会快照 `GV$OB_LOG_STAT / GV$OB_UNITS`；test 日志盘超过 90% 必须停写并 `ALTER SYSTEM MINOR FREEZE`（本次全程 ≤ 80.17%）。不删除、不移动任何日志或数据文件；不开启归档；不执行 `kill -41/-42`。
+- 日志时间戳是 UTC；按 trace_id grep 时查 `observer.log*` 并尽快执行（历史文件名额 4 个、各类共用）。

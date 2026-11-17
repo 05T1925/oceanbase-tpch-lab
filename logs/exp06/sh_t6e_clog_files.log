@@ -1,0 +1,69 @@
+-- sh_run | host=2026-11-17 19:33:58 +0800 | container_utc=2026-11-17 11:33:57 | step=回收前：clog 块文件数
+$ docker exec oblab sh -c 'cd /root/ob/store/clog && echo "tenant_1002/1001/log 块数: $(ls tenant_1002/1001/log | wc -l)（编号 $(ls tenant_1002/1001/log | sort -n | head -1)..$(ls tenant_1002/1001/log | sort -n | tail -1)）；log_pool 64MiB 块数: $(find log_pool -type f -size 65536k | wc -l)"; du -sh /root/ob/store/clog'
+tenant_1002/1001/log 块数: 41（编号 0..40）；log_pool 64MiB 块数: 41
+6.1G	/root/ob/store/clog
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:35:22 +0800 | container_utc=2026-11-17 11:35:22 | step=回收后：clog 块文件数
+$ docker exec oblab sh -c 'cd /root/ob/store/clog && echo "tenant_1002/1001/log 块数: $(ls tenant_1002/1001/log | wc -l)（编号 $(ls tenant_1002/1001/log | sort -n | head -1)..$(ls tenant_1002/1001/log | sort -n | tail -1)）；log_pool 64MiB 块数: $(find log_pool -type f -size 65536k | wc -l)"; du -sh /root/ob/store/clog'
+tenant_1002/1001/log 块数: 41（编号 1..41）；log_pool 64MiB 块数: 41
+6.1G	/root/ob/store/clog
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:35:58 +0800 | container_utc=2026-11-17 11:35:57 | step=回收时刻（约 11:34:41～11:34:50 UTC）T1002 PALF / PalfGC 的相关日志（含 recycle / delete_block / block 字样，截取）
+$ docker exec oblab sh -c 'cd /root/ob/log && grep -h "^\[2026-11-17 11:34:[3-5]" observer.log* | grep "\]\[T1002\]" | grep -E "\[PALF\]" | grep -iE "recycl|delete|gc|block_id|min_block" | cut -c1-420 | head -12'
+[2026-11-17 11:34:30.000967] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=98][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762564565}], scn_array=[{val:1794915269524114320, v:0}], curr_size=56855, accum_size=1272079, time_cost=21737)
+[2026-11-17 11:34:30.022445] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=118][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762621420}], scn_array=[{val:1794915269524114323, v:0}], curr_size=56858, accum_size=1328937, time_cost=20230)
+[2026-11-17 11:34:30.049993] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=100][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762678278}], scn_array=[{val:1794915269524114326, v:0}], curr_size=37924, accum_size=1366861, time_cost=27116)
+[2026-11-17 11:34:30.050009] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [831][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=52][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:87819308}], scn_array=[{val:1794915270025404461, v:0}], curr_size=122, accum_size=610, time_cost=14581)
+[2026-11-17 11:34:30.141691] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [831][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=41][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:87819430}], scn_array=[{val:1794915270045872844, v:0}], curr_size=496, accum_size=1106, time_cost=91327)
+[2026-11-17 11:34:30.141698] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=95][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762716202}], scn_array=[{val:1794915269524114328, v:0}], curr_size=56924, accum_size=1423785, time_cost=90150)
+[2026-11-17 11:34:30.195102] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=51][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762773126}], scn_array=[{val:1794915270025404464, v:0}], curr_size=75789, accum_size=1499574, time_cost=52796)
+[2026-11-17 11:34:30.259252] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=93][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762848915}], scn_array=[{val:1794915270025404468, v:0}], curr_size=37922, accum_size=1537496, time_cost=63750)
+[2026-11-17 11:34:30.273997] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [831][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=58][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:87819926}], scn_array=[{val:1794915270045872845, v:0}], curr_size=122, accum_size=1228, time_cost=38285)
+[2026-11-17 11:34:30.287834] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=50][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2762886837}], scn_array=[{val:1794915270025404470, v:0}], curr_size=132590, accum_size=1670086, time_cost=28162)
+[2026-11-17 11:34:30.314502] WDIAG [PALF] runTimerTask (block_gc_timer_task.cpp:98) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=112][errcode=-4389] try_recycle_blocks cost too much time(ret=-4389, cost_time_us=2679, palf_env_impl_={IPalfEnvImpl:{IPalfEnvImpl:"Dummy"}, self:"127.0.0.1:2882", log_dir:"/root/ob/store/clog/tenant_1002", disk_options_wrapper:{disk_opts_for_stopping_writing:{log_disk_size(MB):3
+[2026-11-17 11:34:30.331564] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [832][T1002_IOWorker][T1002][Y0-0000000000000000-0-0] [lt=45][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:2763019427}], scn_array=[{val:1794915270025404477, v:0}], curr_size=75789, accum_size=1745875, time_cost=43403)
+-- exit=0
+
+-- sh_run | host=2026-11-17 19:36:37 +0800 | container_utc=2026-11-17 11:36:36 | step=回收时刻（11:34:40～11:34:59 UTC）T1002_PalfGC 线程的全部日志（第一次 grep 的正则把 has_set_deleted 也匹配进来，已改为只看 PalfGC 线程）
+$ docker exec oblab sh -c 'cd /root/ob/log && grep -h "^\[2026-11-17 11:34:[45]" observer.log* | grep "T1002_PalfGC" | awk "{print \$1, \$2, \$3, \$4, \$5, \$6}" | uniq -c; echo; echo "[其中非 try_recycle_blocks 周期打印的行（全文折行）]"; grep -h "^\[2026-11-17 11:34:[45]" observer.log* | grep "T1002_PalfGC" | grep -v "LOG_DISK_OPTION" | grep -v "cost too much time" | fold -w 250 | head -20'
+      1 [2026-11-17 11:34:41.502986] INFO [PALF] try_recycle_blocks (palf_env_impl.cpp:788)
+      1 [2026-11-17 11:34:45.523631] INFO [PALF] try_recycle_blocks (palf_env_impl.cpp:788)
+      1 [2026-11-17 11:34:48.065248] INFO [PALF] runTimerTask (block_gc_timer_task.cpp:101)
+      1 [2026-11-17 11:34:49.874941] INFO [PALF] reuse_block_at (log_define.cpp:253)
+      1 [2026-11-17 11:34:49.915236] INFO [CLOG] fsync_after_rename_ (ob_server_log_block_mgr.cpp:946)
+      1 [2026-11-17 11:34:49.916163] INFO [CLOG] remove_block_at (ob_server_log_block_mgr.cpp:305)
+      1 [2026-11-17 11:34:49.916880] INFO [PALF] do_delete_block_ (log_block_mgr.cpp:456)
+      1 [2026-11-17 11:34:49.917367] INFO [PALF] delete_block (log_block_mgr.cpp:249)
+      1 [2026-11-17 11:34:49.917390] INFO [PALF] delete_block (log_storage.cpp:485)
+      1 [2026-11-17 11:34:49.917592] INFO [PALF] delete_block (log_engine.cpp:766)
+      1 [2026-11-17 11:34:49.922678] WDIAG [PALF] delete_block (palf_handle_impl.cpp:2106)
+      1 [2026-11-17 11:34:49.922995] INFO [PALF] recycle_blocks_ (palf_env_impl.cpp:1152)
+      1 [2026-11-17 11:34:49.923107] WDIAG [PALF] runTimerTask (block_gc_timer_task.cpp:98)
+      1 [2026-11-17 11:34:55.573060] INFO [PALF] try_recycle_blocks (palf_env_impl.cpp:788)
+      1 [2026-11-17 11:34:56.880122] WDIAG [PALF] runTimerTask (block_gc_timer_task.cpp:98)
+      1 [2026-11-17 11:34:58.069450] INFO [PALF] runTimerTask (block_gc_timer_task.cpp:101)
+
+[其中非 try_recycle_blocks 周期打印的行（全文折行）]
+[2026-11-17 11:34:48.065248] INFO  [PALF] runTimerTask (block_gc_timer_task.cpp:101) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=131] BlockGCTimerTask success(ret=0, cost_time_us=54, palf_env_impl_={IPalfEnvImpl:{IPalfEnvImpl:"Dummy"}, se
+lf:"127.0.0.1:2882", log_dir:"/root/ob/store/clog/tenant_1002", disk_options_wrapper:{disk_opts_for_stopping_writing:{log_disk_size(MB):3584, log_disk_utilization_threshold(%):80, log_disk_utilization_limit_threshold(%):95, log_disk_throttling_percen
+tage(%):60, log_disk_throttling_maximum_duration(s):7200, log_writer_parallelism:3}, disk_opts_for_recycling_blocks:{log_disk_size(MB):3584, log_disk_utilization_threshold(%):80, log_disk_utilization_limit_threshold(%):95, log_disk_throttling_percent
+age(%):60, log_disk_throttling_maximum_duration(s):7200, log_writer_parallelism:3}, status:1, cur_unrecyclable_log_disk_size(MB):239, sequence:1}, log_alloc_mgr_:{flying_log_task:2, flying_meta_task:0}})
+[2026-11-17 11:34:49.874941] INFO  [PALF] reuse_block_at (log_define.cpp:253) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=185] reuse_block_at success(ret=0, block_path="0.tmp")
+[2026-11-17 11:34:49.915236] INFO  [CLOG] fsync_after_rename_ (ob_server_log_block_mgr.cpp:946) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=73] fsync_after_rename_ success(ret=0, this={dir::"/root/ob/store/clog/log_pool", dir_fd:14, meta_
+fd:15, log_pool_meta:{curr_total_size:6442450944, next_total_size:6442450944, status:0}, min_block_id:56, max_block_id:97, min_log_disk_size_for_all_tenants_:6442450944, is_inited:true}, dest_dir_fd=147)
+[2026-11-17 11:34:49.916163] INFO  [CLOG] remove_block_at (ob_server_log_block_mgr.cpp:305) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=162] delete_block_at success(ret=0, this={dir::"/root/ob/store/clog/log_pool", dir_fd:14, meta_fd:15, 
+log_pool_meta:{curr_total_size:6442450944, next_total_size:6442450944, status:0}, min_block_id:56, max_block_id:97, min_log_disk_size_for_all_tenants_:6442450944, is_inited:true}, src_dir_fd=147, src_block_path="0.tmp")
+[2026-11-17 11:34:49.916880] INFO  [PALF] do_delete_block_ (log_block_mgr.cpp:456) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=49] do_delete_block_ success(ret=0, this={log_dir:"/root/ob/store/clog/tenant_1002/1001/log", dir_fd:147, min_b
+lock_id:1, max_block_id:42, curr_writable_block_id:41})
+[2026-11-17 11:34:49.917367] INFO  [PALF] delete_block (log_block_mgr.cpp:249) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=482] delete_block success(ret=0, block_id=0)
+[2026-11-17 11:34:49.917390] INFO  [PALF] delete_block (log_storage.cpp:485) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=21] LogStorage delete_block success(ret=0, block_id=0, this={log_tail:{lsn:2784908887}, readable_log_tail:{lsn:278490
+8887}, log_block_header:{magic:18754, version:1, min_lsn:{lsn:2751295488}, min_scn:{val:1794915261505678281, v:0}, curr_block_id:41, palf_id:1001}, block_mgr:{log_dir:"/root/ob/store/clog/tenant_1002/1001/log", dir_fd:147, min_block_id:1, max_block_i
+d:42, curr_writable_block_id:41}, logical_block_size_:67104768, curr_block_writable_size_:33491369, block_header_serialize_buf_:0x772f863c4838, flashback_version:0})
+[2026-11-17 11:34:49.917592] INFO  [PALF] delete_block (log_engine.cpp:766) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=198] delete success(block_id=0, palf_id=1001, is_inited=true)
+[2026-11-17 11:34:49.922678] WDIAG [PALF] delete_block (palf_handle_impl.cpp:2106) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=17][errcode=0] delete block success(ret=0, this={palf_id:1001, self:"127.0.0.1:2882", has_set_deleted:false}, b
+lock_id=0)
+[2026-11-17 11:34:49.922995] INFO  [PALF] recycle_blocks_ (palf_env_impl.cpp:1152) [836][T1002_PalfGC][T1002][Y0-0000000000000000-0-0] [lt=184] recycle_blocks success(functor={id:1001, min_block_max_scn:{val:1794848374819452934, v:0}, min_block_id:0,
+ min_using_block_id:40, oldest_palf_id:1001, oldest_block_scn:{val:1794848374819452934, v:0}, ret_code:0})
+-- exit=0

@@ -1,0 +1,187 @@
+-- run_sql.sh | start=2026-11-17 19:47:57 +0800 | sql=sql/exp06/t7_final_state_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:47:59 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 第 6 章 · T7 收尾核对（sys 租户，只读）：bash scripts/run_sql.sh -t sys sql/exp06/t7_final_state_sys.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① syslog_level 已恢复 WDIAG（参数视图与 SHOW PARAMETERS 两处）；其他日志参数未动
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ② 三个租户 NOARCHIVELOG，归档 STOP；P4 的备份目的地配置保留
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ③ 日志盘与 LSN 终值（与 t0_state.log 对照：LS 1001 begin_lsn 0 → 67104768，base_lsn 第 40 → 41 块）
+--------------
+
+Query OK, 0 rows affected (0.012 sec)
+
+--------------
+--   ④ 合并状态（本章做过一次全量合并）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'syslog_level'
+--------------
+
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name         | data_type | value | info                                                                                                                         | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | syslog_level | NULL      | WDIAG | specifies the current level of logging. There are DEBUG, TRACE, WDIAG, EDIAG, INFO, WARN, ERROR, seven different log levels. | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+1 row in set (0.241 sec)
+
+--------------
+SELECT scope, tenant_id, name, value FROM oceanbase.GV$OB_PARAMETERS
+ WHERE name IN ('syslog_level', 'enable_syslog_wf', 'enable_syslog_recycle', 'max_syslog_file_count', 'syslog_io_bandwidth_limit',
+                'trace_log_slow_query_watermark', 'enable_sql_audit', 'enable_record_trace_log',
+                'log_disk_utilization_threshold', 'log_disk_utilization_limit_threshold', 'log_disk_throttling_percentage')
+   AND (tenant_id IS NULL OR tenant_id = 1002)
+ ORDER BY name
+--------------
+
++---------+-----------+--------------------------------------+-------+
+| scope   | tenant_id | name                                 | value |
++---------+-----------+--------------------------------------+-------+
+| CLUSTER |      NULL | enable_record_trace_log              | True  |
+| CLUSTER |      NULL | enable_sql_audit                     | True  |
+| CLUSTER |      NULL | enable_syslog_recycle                | True  |
+| CLUSTER |      NULL | enable_syslog_wf                     | False |
+| TENANT  |      1002 | log_disk_throttling_percentage       | 60    |
+| TENANT  |      1002 | log_disk_utilization_limit_threshold | 95    |
+| TENANT  |      1002 | log_disk_utilization_threshold       | 80    |
+| CLUSTER |      NULL | max_syslog_file_count                | 4     |
+| CLUSTER |      NULL | syslog_io_bandwidth_limit            | 30MB  |
+| CLUSTER |      NULL | syslog_level                         | WDIAG |
+| CLUSTER |      NULL | trace_log_slow_query_watermark       | 1s    |
++---------+-----------+--------------------------------------+-------+
+11 rows in set (0.059 sec)
+
+--------------
+SELECT tenant_id, tenant_name, log_mode FROM oceanbase.DBA_OB_TENANTS ORDER BY tenant_id
+--------------
+
++-----------+-------------+--------------+
+| tenant_id | tenant_name | log_mode     |
++-----------+-------------+--------------+
+|         1 | sys         | NOARCHIVELOG |
+|      1001 | META$1002   | NOARCHIVELOG |
+|      1002 | test        | NOARCHIVELOG |
++-----------+-------------+--------------+
+3 rows in set (0.213 sec)
+
+--------------
+SELECT tenant_id, dest_id, round_id, status FROM oceanbase.CDB_OB_ARCHIVELOG
+--------------
+
++-----------+---------+----------+--------+
+| tenant_id | dest_id | round_id | status |
++-----------+---------+----------+--------+
+|      1002 |    1001 |        1 | STOP   |
++-----------+---------+----------+--------+
+1 row in set (0.186 sec)
+
+--------------
+SELECT tenant_id, dest_no, name, value FROM oceanbase.CDB_OB_ARCHIVE_DEST ORDER BY tenant_id, dest_no, name
+--------------
+
++-----------+---------+-----------------------+--------------------------------+
+| tenant_id | dest_no | name                  | value                          |
++-----------+---------+-----------------------+--------------------------------+
+|      1002 |       0 | binding               | OPTIONAL                       |
+|      1002 |       0 | dest_id               | 1001                           |
+|      1002 |       0 | path                  | file:///root/ob/backup/archive |
+|      1002 |       0 | piece_switch_interval | 1d                             |
+|      1002 |       0 | state                 | ENABLE                         |
++-----------+---------+-----------------------+--------------------------------+
+5 rows in set (0.069 sec)
+
+--------------
+SELECT tenant_id, name, value FROM oceanbase.CDB_OB_BACKUP_PARAMETER ORDER BY tenant_id, name
+--------------
+
++-----------+------------------+-----------------------------+
+| tenant_id | name             | value                       |
++-----------+------------------+-----------------------------+
+|      1002 | data_backup_dest | file:///root/ob/backup/data |
++-----------+------------------+-----------------------------+
+1 row in set (0.148 sec)
+
+--------------
+SELECT tenant_id, ROUND(log_disk_size / 1048576) AS log_disk_mb, ROUND(log_disk_in_use / 1048576) AS log_disk_in_use_mb,
+       ROUND(100 * log_disk_in_use / log_disk_size, 2) AS used_pct, ROUND(data_disk_in_use / 1048576) AS data_disk_in_use_mb
+  FROM oceanbase.GV$OB_UNITS ORDER BY tenant_id
+--------------
+
++-----------+-------------+--------------------+----------+---------------------+
+| tenant_id | log_disk_mb | log_disk_in_use_mb | used_pct | data_disk_in_use_mb |
++-----------+-------------+--------------------+----------+---------------------+
+|         1 |        2048 |                223 |    10.91 |                  28 |
+|      1001 |         512 |                352 |    68.68 |                  84 |
+|      1002 |        3584 |               2812 |    78.45 |                  92 |
++-----------+-------------+--------------------+----------+---------------------+
+3 rows in set (0.054 sec)
+
+--------------
+SELECT tenant_id, ls_id, begin_lsn, base_lsn, end_lsn, FLOOR(begin_lsn / 67104768) AS begin_block,
+       base_lsn / 67104768 AS base_block, FLOOR(end_lsn / 67104768) AS end_block
+  FROM oceanbase.GV$OB_LOG_STAT ORDER BY tenant_id, ls_id
+--------------
+
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+
+| tenant_id | ls_id | begin_lsn | base_lsn   | end_lsn    | begin_block | base_block | end_block |
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+
+|         1 |     1 |         0 |          0 |  167221566 |           0 |     0.0000 |         2 |
+|      1001 |     1 |         0 |  201314304 |  301600770 |           0 |     3.0000 |         4 |
+|      1002 |     1 |         0 |   67104768 |   89184948 |           0 |     1.0000 |         1 |
+|      1002 |  1001 |  67104768 | 2751295488 | 2791676918 |           1 |    41.0000 |        41 |
++-----------+-------+-----------+------------+------------+-------------+------------+-----------+
+4 rows in set (0.099 sec)
+
+--------------
+SELECT tenant_id, frozen_scn, last_scn, last_finish_time, status, is_error FROM oceanbase.CDB_OB_MAJOR_COMPACTION ORDER BY tenant_id
+--------------
+
++-----------+---------------------+---------------------+----------------------------+--------+----------+
+| tenant_id | frozen_scn          | last_scn            | last_finish_time           | status | is_error |
++-----------+---------------------+---------------------+----------------------------+--------+----------+
+|         1 |                   1 |                   1 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |
+|      1001 |                   1 |                   1 | 1970-01-01 08:00:00.000000 | IDLE   | NO       |
+|      1002 | 1794915706762461646 | 1794915706762461646 | 2026-11-17 19:45:55.042856 | IDLE   | NO       |
++-----------+---------------------+---------------------+----------------------------+--------+----------+
+3 rows in set (0.079 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:48:00 +0800 | exit=0 | wall=3s | log=logs/exp06/t7_final_state_sys.log

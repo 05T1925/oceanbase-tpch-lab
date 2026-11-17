@@ -1,0 +1,39 @@
+-- sh_run | host=2026-11-17 19:12:55 +0800 | container_utc=2026-11-17 11:12:55 | step=T6-③ 基线（实验前）：全部已保留行的分布（min=10001 → 打印阈值 10 ms）
+$ docker exec oblab sh -c 'cd /root/ob/log && cat observer.log* | grep "write log cost too much time" \
+ | sed -E "s/^\[([0-9: .-]+)\].*\]\[T([0-9]+)\]\[.*palf_id:([0-9]+).*time_cost=([0-9]+)\).*/\1|T\2|ls\3|\4/" | sort > /tmp/p8_palf.txt
+echo "已保留的慢写行: $(wc -l < /tmp/p8_palf.txt)，最早 $(head -1 /tmp/p8_palf.txt | cut -c1-19)，最晚 $(tail -1 /tmp/p8_palf.txt | cut -c1-19)（UTC）"
+while IFS="|" read from to; do
+  [ -n "$from" ] || continue
+  echo "== 窗口 [$from, $to) UTC"
+  awk -F"|" -v f="$from" -v t="$to" "\$1 >= f && \$1 < t" /tmp/p8_palf.txt > /tmp/p8_w.txt
+  echo "  租户 日志流 条数 min p50 p90 max(µs)"
+  for k in $(cut -d"|" -f2,3 /tmp/p8_w.txt | sort -u); do
+    awk -F"|" -v k="$k" "\$2\"|\"\$3 == k {print \$4}" /tmp/p8_w.txt | sort -n > /tmp/p8_v.txt
+    n=$(wc -l < /tmp/p8_v.txt); p50=$(( (n + 1) / 2 )); p90=$(( n * 9 / 10 )); [ $p90 -ge 1 ] || p90=1
+    echo "  $(echo $k | tr "|" " ") $n $(head -1 /tmp/p8_v.txt) $(sed -n "${p50}p" /tmp/p8_v.txt) $(sed -n "${p90}p" /tmp/p8_v.txt) $(tail -1 /tmp/p8_v.txt)"
+  done
+done <<EOF
+0000-00-00 00:00:00|9999-99-99 99:99:99
+EOF
+echo "[每 10 分钟条数（全部租户，UTC）]"; cut -c1-15 /tmp/p8_palf.txt | uniq -c
+rm -f /tmp/p8_palf.txt /tmp/p8_w.txt /tmp/p8_v.txt'
+已保留的慢写行: 147307，最早 2026-11-17 09:34:14，最晚 2026-11-17 11:13:02（UTC）
+== 窗口 [0000-00-00 00:00:00, 9999-99-99 99:99:99) UTC
+  租户 日志流 条数 min p50 p90 max(µs)
+  T1001 ls1 42938 10001 13693 45460 3924463
+  T1002 ls1 35106 10001 13586 47750 3953294
+  T1002 ls1001 35193 10001 14059 47389 3953147
+  T1 ls1 34070 10001 13970 53804 4020816
+[每 10 分钟条数（全部租户，UTC）]
+   7194 2026-11-17 09:3
+  12062 2026-11-17 09:4
+  11232 2026-11-17 09:5
+  10043 2026-11-17 10:0
+  16086 2026-11-17 10:1
+  15297 2026-11-17 10:2
+  16522 2026-11-17 10:3
+  18886 2026-11-17 10:4
+  17678 2026-11-17 10:5
+  16573 2026-11-17 11:0
+   5734 2026-11-17 11:1
+-- exit=0

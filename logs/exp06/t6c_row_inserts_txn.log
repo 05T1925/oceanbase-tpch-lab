@@ -1,0 +1,34 @@
+-- t6c_row_inserts.sh | start=2026-11-17 19:20:49 +0800 | mode=txn ids=2000001..2010000 (n=10000)
+$ bash sql/exp06/t6c_row_inserts.sh txn 2000001   # 生成语句 | docker exec -i oblab obclient -h127.0.0.1 -P2881 -uroot@test -p*** -Dtpch_2024212936 -B --unbuffered
+-- 生成的语句共 10011 行；前 8 行与最后 4 行如下（中间省略 9998 条同形 INSERT）：
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();
+SET ob_query_timeout = 600000000;
+SELECT 'S idle-start (txn)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1) AS 
+SELECT SLEEP(10) AS idle_10s;
+SELECT 'S idle-end/start (txn)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1)
+START TRANSACTION;
+SELECT @@autocommit AS autocommit_now;
+INSERT INTO e06_redo_test (id, k, v, d) VALUES (2000001, 1, RPAD(2000001, 100, 'x'), DATE '2020-01-01');
+-- …
+SELECT 'in-txn before COMMIT (txn)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id 
+COMMIT;
+SELECT 'S end (txn)' AS snap, NOW(6) AS t_bj, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1001) AS ls1001_end, (SELECT end_lsn FROM oceanbase.GV$OB_LOG_STAT WHERE ls_id = 1) AS ls1_end
+SELECT COUNT(*) AS rows_inserted, MIN(id), MAX(id), SUM(LENGTH(v)) AS v_bytes FROM e06_redo_test WHERE id BETWEEN 2000001 AND 2010000;
+-- obclient 输出：
+NOW()	VERSION()	DATABASE()	CURRENT_USER()
+2026-11-17 19:20:56	5.7.25-OceanBase_CE-v4.2.1.7	tpch_2024212936	root@%
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S idle-start (txn)	2026-11-17 19:20:56.970517	2718908323	86891951	0	2684190720	2940194374	78.24	62914560	13
+idle_10s
+0
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S idle-end/start (txn)	2026-11-17 19:21:07.324662	2718920617	86905639	0	2684190720	2940220112	78.24	62914560	13
+autocommit_now
+1
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+in-txn before COMMIT (txn)	2026-11-17 19:21:22.434685	2720890668	86922008	0	2684190720	2942207150	78.29	88080384	13
+snap	t_bj	ls1001_end	ls1_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used	freeze_cnt
+S end (txn)	2026-11-17 19:21:22.616601	2720911513	86922504	0	2684190720	2942227995	78.29	88080384	13
+rows_inserted	MIN(id)	MAX(id)	v_bytes
+10000	2000001	2010000	1000000
+-- t6c_row_inserts.sh | end=2026-11-17 19:21:23 +0800 | exit=0 | host_wall=0.000s

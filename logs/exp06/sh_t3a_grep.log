@@ -1,0 +1,10 @@
+-- sh_run | host=2026-11-17 18:53:38 +0800 | container_utc=2026-11-17 10:53:38 | step=按 trace_id 统计 observer.log* 行数（来源：logs/exp06/t3a_sys_level_query.log）
+$ docker exec oblab sh -c 'cd /root/ob/log; while read lab tid; do n=$(cat observer.log* | grep -c -F "$tid"); lv=$(cat observer.log* | grep -F "$tid" | awk "{print \$3}" | sort | uniq -c | tr -s " " | tr "\n" ";"); printf "%-22s %s  lines=%-5s levels=%s\n" "$lab" "$tid" "$n" "$lv"; done <<EOF
+tid_t3a_sys YB427F000001-00066067EA5DF153-0-0
+tid_t3a_sess_err YB427F000001-00066067EA5DF156-0-0
+tid_t3a_stmt_err YB427F000001-00066067EA5DF158-0-0
+EOF'
+tid_t3a_sys            YB427F000001-00066067EA5DF153-0-0  lines=385   levels= 2 INFO; 382 TRACE; 1 WDIAG;
+tid_t3a_sess_err       YB427F000001-00066067EA5DF156-0-0  lines=1     levels= 1 TRACE;
+tid_t3a_stmt_err       YB427F000001-00066067EA5DF158-0-0  lines=11    levels= 11 TRACE;
+-- exit=0

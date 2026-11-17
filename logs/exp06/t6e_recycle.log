@@ -1,0 +1,30 @@
+-- t6e_recycle.sh | start=2026-11-17 19:33:54 +0800 | 每批 5000 行 × 2000 字符；停写条件 used_pct ≥ 80（转入轮询）或 ≥ 85（安全线）；最多 8 批
+$ bash sql/exp06/t6e_recycle.sh   # 每步: printf '<SQL>' | docker exec -i oblab obclient -h127.0.0.1 -P2881 -uroot@test -p*** -Dtpch_2024212936 -B --unbuffered
+NOW()	VERSION()	DATABASE()	CURRENT_USER()
+2026-11-17 19:34:02	5.7.25-OceanBase_CE-v4.2.1.7	tpch_2024212936	root@%
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R0 before	2026-11-17 19:34:04.044494	2726796610	0	2684190720	2948977734	78.47	92274688
+-- batch 1: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 0
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R1 after batch 1	2026-11-17 19:34:07.476793	2737265503	0	2684190720	2959451252	78.75	104857600
+-- batch 2: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 5000
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R2 after batch 2	2026-11-17 19:34:15.543804	2747770315	0	2684190720	2969967087	79.03	117440512
+-- batch 3: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 10000
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R3 after batch 3	2026-11-17 19:34:23.243737	2759338857	0	2684190720	2981549867	79.34	130023424
+-- batch 4: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 15000
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R4 after batch 4	2026-11-17 19:34:31.647997	2769852675	0	2684190720	2992072252	79.62	142606336
+-- batch 5: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 20000
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R5 after batch 5	2026-11-17 19:34:41.182311	2780309010	0	2684190720	3002539966	79.90	155189248
+-- batch 6: INSERT INTO e06_fill SELECT o_orderkey, RPAD(o_orderkey, 2000, 'y') FROM orders ORDER BY o_orderkey LIMIT 5000 OFFSET 25000
+snap	t_bj	ls1001_end	ls1001_begin	ls1001_base	in_use	used_pct	memstore_used
+R6 after batch 6	2026-11-17 19:34:50.405588	2790781206	67104768	2684190720	2945915025	78.39	167772160
+-- begin_lsn=67104768 已前移（写入过程中已回收），停写
+P1 poll +5s	2026-11-17 19:35:01.171245	2790793622	67104768	2684190720	2945941991	78.39	167772160
+-- begin_lsn 前移 → 已回收；再观察 2 次
+Q1 after-recycle +5s	2026-11-17 19:35:09.885063	2790799825	67104768	2684190720	2945955417	78.39	167772160
+Q2 after-recycle +10s	2026-11-17 19:35:18.344156	2790809679	67104768	2684190720	2945976123	78.39	167772160
+-- t6e_recycle.sh | end=2026-11-17 19:35:25 +0800

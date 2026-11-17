@@ -1,0 +1,65 @@
+-- run_sql.sh | start=2026-11-17 19:02:17 +0800 | sql=sql/exp06/t4b_audit_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:02:19 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 第 6 章 · T4 ② sys 租户视角（指导书做法）：bash scripts/run_sql.sh -t sys sql/exp06/t4b_audit_sys.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   sys 租户的 GV$OB_SQL_AUDIT 能看到所有租户的记录（按 tenant_id 分组计数），因此能查到 test 租户里执行的错误 SQL。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT svr_ip, trace_id, tenant_id, tenant_name, user_name, query_sql, ret_code, elapsed_time, USEC_TO_TIME(request_time) AS request_time_bj
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE query_sql LIKE 'select timestamp%'
+ ORDER BY request_time
+--------------
+
++-----------+-----------------------------------+-----------+-------------+-----------+------------------------------+----------+--------------+----------------------------+
+| svr_ip    | trace_id                          | tenant_id | tenant_name | user_name | query_sql                    | ret_code | elapsed_time | request_time_bj            |
++-----------+-----------------------------------+-----------+-------------+-----------+------------------------------+----------+--------------+----------------------------+
+| 127.0.0.1 | YB427F000001-00066067EA5DF163-0-0 |      1002 | test        | root      | select timestamp'0001-01-33' |    -5241 |        78189 | 2026-11-17 19:01:35.300088 |
++-----------+-----------------------------------+-----------+-------------+-----------+------------------------------+----------+--------------+----------------------------+
+1 row in set (0.665 sec)
+
+--------------
+SELECT tenant_id, tenant_name, COUNT(*) AS audit_rows, USEC_TO_TIME(MIN(request_time)) AS oldest, USEC_TO_TIME(MAX(request_time)) AS newest
+  FROM oceanbase.GV$OB_SQL_AUDIT GROUP BY tenant_id, tenant_name ORDER BY tenant_id
+--------------
+
++-----------+-------------+------------+----------------------------+----------------------------+
+| tenant_id | tenant_name | audit_rows | oldest                     | newest                     |
++-----------+-------------+------------+----------------------------+----------------------------+
+|         1 | sys         |      26450 | 2026-11-17 18:51:17.783338 | 2026-11-17 19:02:20.447395 |
+|      1002 | test        |         79 | 2026-11-17 18:51:59.437235 | 2026-11-17 19:02:14.830613 |
++-----------+-------------+------------+----------------------------+----------------------------+
+2 rows in set (0.452 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:02:20 +0800 | exit=0 | wall=4s | log=logs/exp06/t4b_audit_sys.log

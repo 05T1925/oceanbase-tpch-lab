@@ -1,0 +1,281 @@
+-- run_sql.sh | start=2026-11-17 19:05:11 +0800 | sql=sql/exp06/t5_slow_sql_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 19:05:13 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 第 6 章 · T5 慢 SQL 发现（OBServer 侧替代 ODP 日志；test 租户，只读金表）
+--------------
+
+Query OK, 0 rows affected (0.011 sec)
+
+--------------
+--   bash scripts/run_sql.sh -f sql/exp06/t5_slow_sql_err.sql（含指导书 obproxy_error 的预期报错 1054），之后 bash sql/exp06/t5_grep.sh
+--------------
+
+Query OK, 0 rows affected (0.019 sec)
+
+--------------
+--   本环境没有 obproxy（ENV.md §2、U12），obproxy_digest / stat / slow / error / limit 日志不可得。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① 指导书的 SELECT SLEEP(3) + 一条真实慢查询（lineitem 全表分组）+ 一条快查询作对照
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ② GV$OB_SQL_AUDIT 按 ELAPSED_TIME > 1 s（= trace_log_slow_query_watermark）找出慢 SQL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ③ 用审计拼出与 obproxy_digest.log / obproxy_stat.log / obproxy_error.log 对应的三种视图
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   首跑（logs/exp06/t5_slow_sql_err.first_run.log）的 ③-a/③-b 把 run_sql.sh -c 发出的注释行也算进去了，
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   重跑时加 query_sql NOT LIKE '--%' 过滤，并在 ③-b 前记录审计里本租户最早一条记录的时间（环形队列淘汰）。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.019 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT SLEEP(3) AS t5_sleep
+--------------
+
++----------+
+| t5_sleep |
++----------+
+|        0 |
++----------+
+1 row in set (3.001 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t5_sleep
+--------------
+
++-----------------------------------+
+| tid_t5_sleep                      |
++-----------------------------------+
+| YB427F000001-00066067EA1E18D1-0-0 |
++-----------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT l_suppkey, COUNT(*) AS t5_slow, SUM(l_extendedprice * (1 - l_discount)) AS revenue
+  FROM lineitem GROUP BY l_suppkey ORDER BY revenue DESC LIMIT 5
+--------------
+
++-----------+---------+---------------+
+| l_suppkey | t5_slow | revenue       |
++-----------+---------+---------------+
+|       473 |     660 | 26919092.1884 |
+|      1995 |     635 | 26356452.7910 |
+|      1989 |     653 | 26327161.7549 |
+|       993 |     650 | 26250256.4752 |
+|      1500 |     639 | 26105284.5673 |
++-----------+---------+---------------+
+5 rows in set (1.350 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t5_slow
+--------------
+
++-----------------------------------+
+| tid_t5_slow                       |
++-----------------------------------+
+| YB427F000001-00066067EA1E18D3-0-0 |
++-----------------------------------+
+1 row in set (0.012 sec)
+
+--------------
+SELECT COUNT(*) AS t5_fast FROM nation
+--------------
+
++---------+
+| t5_fast |
++---------+
+|      25 |
++---------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t5_fast
+--------------
+
++-----------------------------------+
+| tid_t5_fast                       |
++-----------------------------------+
+| YB427F000001-00066067EA1E18D4-0-0 |
++-----------------------------------+
+1 row in set (0.001 sec)
+
+ERROR 1054 (42S22) at line 20: Unknown column 'obproxy_error' in 'field list'
+--------------
+select obproxy_error from dual
+--------------
+
+--------------
+SELECT LAST_TRACE_ID() AS tid_t5_err
+--------------
+
++-----------------------------------+
+| tid_t5_err                        |
++-----------------------------------+
+| YB427F000001-00066067EA1E18D5-0-0 |
++-----------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ② 最近 10 分钟、本租户、执行时间超过 1 s 的语句
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT trace_id, USEC_TO_TIME(request_time) AS request_time_bj, elapsed_time, queue_time, get_plan_time, execute_time,
+       ret_code, LEFT(query_sql, 70) AS query_sql_head
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE tenant_id = 1002 AND elapsed_time > 1000000 AND request_time > (UNIX_TIMESTAMP() - 600) * 1000000
+ ORDER BY elapsed_time DESC LIMIT 10
+--------------
+
++-----------------------------------+----------------------------+--------------+------------+---------------+--------------+----------+------------------------------------------------------------------------+
+| trace_id                          | request_time_bj            | elapsed_time | queue_time | get_plan_time | execute_time | ret_code | query_sql_head                                                         |
++-----------------------------------+----------------------------+--------------+------------+---------------+--------------+----------+------------------------------------------------------------------------+
+| YB427F000001-00066067EEFDE3FE-0-0 | 2026-11-17 19:04:36.169573 |      3061510 |       3554 |         54256 |      3003637 |        0 | SELECT SLEEP(3) AS t5_sleep                                            |
+| YB427F000001-00066067EA1E18D1-0-0 | 2026-11-17 19:05:13.254024 |      3000605 |        105 |           188 |      3000272 |        0 | SELECT SLEEP(3) AS t5_sleep                                            |
+| YB427F000001-00066067EA5DF16A-0-0 | 2026-11-17 19:04:39.258269 |      1419387 |        102 |         20300 |      1398908 |        0 | SELECT l_suppkey, COUNT(*) AS t5_slow, SUM(l_extendedprice * (1 - l_di |
+| YB427F000001-00066067EA1E18D3-0-0 | 2026-11-17 19:05:16.257053 |      1349536 |        160 |           266 |      1349089 |        0 | SELECT l_suppkey, COUNT(*) AS t5_slow, SUM(l_extendedprice * (1 - l_di |
++-----------------------------------+----------------------------+--------------+------------+---------------+--------------+----------+------------------------------------------------------------------------+
+4 rows in set (0.007 sec)
+
+--------------
+-- ③-a 仿 obproxy_digest.log：打印时间, 物理库(cluster:tenant:database), 类型, SQL 命令, 结果, 错误码, SQL, 总耗时, 预执行(排队+取计划), 数据库执行, trace_id, 节点
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT CONCAT_WS(',', USEC_TO_TIME(request_time + elapsed_time), CONCAT('obcluster:', tenant_name, ':', db_name), 'OB_MYSQL',
+                 'COM_QUERY', IF(ret_code = 0, 'success', 'failed'), IF(ret_code = 0, '', ret_code),
+                 REPLACE(query_sql, ',', '%2C'), CONCAT(elapsed_time, 'us'), CONCAT(queue_time + get_plan_time, 'us'),
+                 CONCAT(execute_time, 'us'), trace_id, CONCAT(svr_ip, ':', svr_port)) AS digest_like
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE tenant_id = 1002 AND query_sql LIKE '%t5\_%' AND query_sql NOT LIKE '%GV$OB_SQL_AUDIT%' AND query_sql NOT LIKE 'SELECT LAST_TRACE_ID%'
+   AND query_sql NOT LIKE '--%'
+ ORDER BY request_time
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| digest_like                                                                                                                                                                                                                                                                                                                       |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| 2026-11-17 19:04:39.231083,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT SLEEP(3) AS t5_sleep,3061510us,57810us,3003637us,YB427F000001-00066067EEFDE3FE-0-0,127.0.0.1:2882                                                                                                                                    |
+| 2026-11-17 19:04:40.677656,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT l_suppkey%2C COUNT(*) AS t5_slow%2C SUM(l_extendedprice * (1 - l_discount)) AS revenue
+  FROM lineitem GROUP BY l_suppkey ORDER BY revenue DESC LIMIT 5,1419387us,20402us,1398908us,YB427F000001-00066067EA5DF16A-0-0,127.0.0.1:2882 |
+| 2026-11-17 19:04:40.715335,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT COUNT(*) AS t5_fast FROM nation,22701us,17168us,5473us,YB427F000001-00066067EA5DF16C-0-0,127.0.0.1:2882                                                                                                                              |
+| 2026-11-17 19:05:16.254629,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT SLEEP(3) AS t5_sleep,3000605us,293us,3000272us,YB427F000001-00066067EA1E18D1-0-0,127.0.0.1:2882                                                                                                                                      |
+| 2026-11-17 19:05:17.606589,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT l_suppkey%2C COUNT(*) AS t5_slow%2C SUM(l_extendedprice * (1 - l_discount)) AS revenue
+  FROM lineitem GROUP BY l_suppkey ORDER BY revenue DESC LIMIT 5,1349536us,426us,1349089us,YB427F000001-00066067EA1E18D3-0-0,127.0.0.1:2882   |
+| 2026-11-17 19:05:17.628297,obcluster:test:tpch_2024212936,OB_MYSQL,COM_QUERY,success,,SELECT COUNT(*) AS t5_fast FROM nation,8809us,354us,8427us,YB427F000001-00066067EA1E18D4-0-0,127.0.0.1:2882                                                                                                                                 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+6 rows in set (0.156 sec)
+
+--------------
+SELECT COUNT(*) AS rows_1002_user, USEC_TO_TIME(MIN(request_time)) AS oldest_bj
+  FROM oceanbase.GV$OB_SQL_AUDIT WHERE tenant_id = 1002 AND is_inner_sql = 0
+--------------
+
++----------------+----------------------------+
+| rows_1002_user | oldest_bj                  |
++----------------+----------------------------+
+|             52 | 2026-11-17 19:04:36.120432 |
++----------------+----------------------------+
+1 row in set (0.171 sec)
+
+--------------
+-- ③-b 仿 obproxy_stat.log（每分钟一行：总数、[30ms,100ms)、[100ms,500ms)、[500ms,+∞)、总耗时）——最近 10 分钟、本租户用户 SQL
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT DATE_FORMAT(USEC_TO_TIME(request_time), '%Y-%m-%d %H:%i') AS minute_bj, COUNT(*) AS total,
+       SUM(elapsed_time >= 30000 AND elapsed_time < 100000) AS ms30_100,
+       SUM(elapsed_time >= 100000 AND elapsed_time < 500000) AS ms100_500,
+       SUM(elapsed_time >= 500000) AS ms500_inf,
+       SUM(ret_code <> 0) AS failed, CONCAT(SUM(elapsed_time), 'us') AS total_elapsed
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE tenant_id = 1002 AND is_inner_sql = 0 AND query_sql NOT LIKE '--%'
+   AND request_time > (UNIX_TIMESTAMP() - 600) * 1000000
+ GROUP BY minute_bj ORDER BY minute_bj
+--------------
+
++------------------+-------+----------+-----------+-----------+--------+---------------+
+| minute_bj        | total | ms30_100 | ms100_500 | ms500_inf | failed | total_elapsed |
++------------------+-------+----------+-----------+-----------+--------+---------------+
+| 2026-11-17 19:04 |    15 |        4 |         1 |         2 |      1 | 4946973us     |
+| 2026-11-17 19:05 |    14 |        1 |         2 |         2 |      1 | 4749278us     |
++------------------+-------+----------+-----------+-----------+--------+---------------+
+2 rows in set (0.159 sec)
+
+--------------
+-- ③-c 仿 obproxy_error.log：最近 30 分钟本租户失败的语句
+--------------
+
+Query OK, 0 rows affected (0.043 sec)
+
+--------------
+SELECT USEC_TO_TIME(request_time) AS request_time_bj, ret_code, trace_id, LEFT(query_sql, 60) AS query_sql_head
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE tenant_id = 1002 AND ret_code <> 0 AND request_time > (UNIX_TIMESTAMP() - 1800) * 1000000
+ ORDER BY request_time
+--------------
+
++----------------------------+----------+-----------------------------------+--------------------------------+
+| request_time_bj            | ret_code | trace_id                          | query_sql_head                 |
++----------------------------+----------+-----------------------------------+--------------------------------+
+| 2026-11-17 19:04:40.734792 |    -5217 | YB427F000001-00066067EF9DE3EF-0-0 | select obproxy_error from dual |
+| 2026-11-17 19:05:17.630055 |    -5217 | YB427F000001-00066067EA1E18D5-0-0 | select obproxy_error from dual |
++----------------------------+----------+-----------------------------------+--------------------------------+
+2 rows in set (0.011 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:05:18 +0800 | exit=0 | wall=7s | log=logs/exp06/t5_slow_sql_err.log

@@ -1,0 +1,555 @@
+
+-- run_sql.sh | start=2026-11-17 19:41:59 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:42:01 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:42:01.298324 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                     599 |    62.0 |          62.0 | 2026-11-17 19:43:08.955168 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.117 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:42:01 +0800 | exit=0 | wall=3s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:42:16 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:42:18 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:42:18.271579 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                     599 |    62.0 |          62.0 | 2026-11-17 19:43:08.955168 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:42:18 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:42:31 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:42:32 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:42:32.920577 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                     599 |    62.0 |          62.0 | 2026-11-17 19:43:08.955168 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:42:33 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:42:46 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:42:48 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:42:48.058037 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                     599 |    62.0 |          62.0 | 2026-11-17 19:43:08.955168 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:42:48 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:43:02 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:43:07 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.008 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:43:07.312664 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                     198 |    66.7 |          62.8 | 2026-11-17 20:17:42.495237 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.006 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:43:07 +0800 | exit=0 | wall=6s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:43:23 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:43:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:43:25.095768 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:43:25 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:43:40 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:43:44 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:43:44.369794 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:43:45 +0800 | exit=0 | wall=6s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:43:59 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:44:00 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:44:00.686074 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:44:00 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:44:14 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:44:15 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:44:15.262812 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:44:15 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:44:29 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:44:30 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:44:30.714384 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:44:31 +0800 | exit=0 | wall=2s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:44:45 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:44:47 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:44:47.960087 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:45:01.231937 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:44:48 +0800 | exit=0 | wall=3s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:45:03 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:45:05 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:45:05.738516 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       3 |    73.7 |          12.6 | 2026-11-17 19:47:05.741083 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.006 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:45:06 +0800 | exit=0 | wall=3s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:45:21 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:45:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:45:25.669992 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       2 |    74.3 |          12.6 | 2026-11-17 19:46:19.716621 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.019 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:45:26 +0800 | exit=0 | wall=6s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:45:41 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:45:44 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status     | frozen_scn          | last_scn | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:45:44.022966 | COMPACTING | 1794915706762461646 |        1 | 1970-01-01 08:00:00.000000 |                599 |                       1 |    74.3 |          12.6 | 2026-11-17 19:46:38.505838 |
++----------------------------+------------+---------------------+----------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.009 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:45:44 +0800 | exit=0 | wall=3s | log=logs/exp06/t6f_major_poll_sys.log
+
+-- run_sql.sh | start=2026-11-17 19:46:00 +0800 | sql=sql/exp06/t6f_major_poll_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 19:46:03 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 6 章 · T6-⑥ 全量合并轮询（sys 租户，只读；t6f_major_run.sh 每 10 s 追加运行一次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(6) AS poll_bj, c.status, c.frozen_scn, c.last_scn, c.last_finish_time,
+       p.total_tablet_count, p.unfinished_tablet_count, ROUND(p.data_size / 1048576, 1) AS data_mb,
+       ROUND(p.unfinished_data_size / 1048576, 1) AS unfinished_mb, p.estimated_finish_time
+  FROM oceanbase.CDB_OB_MAJOR_COMPACTION c
+  LEFT JOIN oceanbase.GV$OB_COMPACTION_PROGRESS p ON p.tenant_id = c.tenant_id AND p.type = 'MAJOR_MERGE' AND p.compaction_scn = c.frozen_scn
+ WHERE c.tenant_id = 1002
+--------------
+
++----------------------------+--------+---------------------+---------------------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| poll_bj                    | status | frozen_scn          | last_scn            | last_finish_time           | total_tablet_count | unfinished_tablet_count | data_mb | unfinished_mb | estimated_finish_time      |
++----------------------------+--------+---------------------+---------------------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+| 2026-11-17 19:46:03.167510 | IDLE   | 1794915706762461646 | 1794915706762461646 | 2026-11-17 19:45:55.042856 |                599 |                       0 |    74.4 |          12.6 | 2026-11-17 19:46:38.505838 |
++----------------------------+--------+---------------------+---------------------+----------------------------+--------------------+-------------------------+---------+---------------+----------------------------+
+1 row in set (0.006 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:46:03 +0800 | exit=0 | wall=3s | log=logs/exp06/t6f_major_poll_sys.log

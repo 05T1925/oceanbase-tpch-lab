@@ -1,0 +1,145 @@
+-- run_sql.sh | start=2026-11-17 19:48:02 +0800 | sql=sql/exp06/t7_final_state_test.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 19:48:04 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.009 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 第 6 章 · T7 收尾核对（test 租户，只读）：bash scripts/run_sql.sh sql/exp06/t7_final_state_test.sql
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+--   GLOBAL 变量与 T0 一致（本章只改过会话级 ob_log_level / ob_enable_show_trace / ob_query_timeout，未改 GLOBAL）；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   e06_ 副本、触发器、视图为 0；金表统计信息仍为 P7 的 16:48:54～59（全量合并不改统计信息）。
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT @@GLOBAL.transaction_isolation AS g_iso, @@GLOBAL.autocommit AS g_autocommit,
+       @@GLOBAL.ob_query_timeout AS g_query_timeout, @@GLOBAL.ob_trx_lock_timeout AS g_lock_timeout,
+       @@GLOBAL.ob_log_level AS g_ob_log_level, @@GLOBAL.ob_sql_audit_percentage AS g_audit_pct, @@GLOBAL.time_zone AS g_time_zone
+--------------
+
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+| g_iso          | g_autocommit | g_query_timeout | g_lock_timeout | g_ob_log_level | g_audit_pct | g_time_zone |
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+| READ-COMMITTED |            1 |        10000000 |             -1 | disabled       |           3 | +08:00      |
++----------------+--------------+-----------------+----------------+----------------+-------------+-------------+
+1 row in set (0.050 sec)
+
+--------------
+SELECT @@SESSION.ob_log_level AS s_ob_log_level, @@SESSION.ob_enable_show_trace AS s_show_trace
+--------------
+
++----------------+--------------+
+| s_ob_log_level | s_show_trace |
++----------------+--------------+
+| disabled       |            0 |
++----------------+--------------+
+1 row in set (0.050 sec)
+
+--------------
+SELECT COUNT(*) AS enn_tables FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name REGEXP '^e[0-9][0-9]_'
+--------------
+
++------------+
+| enn_tables |
++------------+
+|          0 |
++------------+
+1 row in set (0.049 sec)
+
+--------------
+SELECT COUNT(*) AS triggers FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE()
+--------------
+
++----------+
+| triggers |
++----------+
+|        0 |
++----------+
+1 row in set (0.010 sec)
+
+--------------
+SELECT COUNT(*) AS views FROM information_schema.VIEWS WHERE table_schema = DATABASE()
+--------------
+
++-------+
+| views |
++-------+
+|     0 |
++-------+
+1 row in set (0.020 sec)
+
+--------------
+SELECT GROUP_CONCAT(table_name ORDER BY table_name) AS tables_in_db FROM information_schema.TABLES WHERE table_schema = DATABASE()
+--------------
+
++---------------------------------------------------------------+
+| tables_in_db                                                  |
++---------------------------------------------------------------+
+| customer,lineitem,nation,orders,part,partsupp,region,supplier |
++---------------------------------------------------------------+
+1 row in set (0.057 sec)
+
+--------------
+SELECT table_name, num_rows, last_analyzed, stale_stats
+  FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY last_analyzed
+--------------
+
++------------+----------+----------------------------+-------------+
+| table_name | num_rows | last_analyzed              | stale_stats |
++------------+----------+----------------------------+-------------+
+| region     |        5 | 2026-11-17 16:48:54.592938 | NO          |
+| nation     |       25 | 2026-11-17 16:48:54.787761 | NO          |
+| supplier   |     2000 | 2026-11-17 16:48:55.024161 | NO          |
+| customer   |    30000 | 2026-11-17 16:48:55.238483 | NO          |
+| part       |    40000 | 2026-11-17 16:48:55.488176 | NO          |
+| partsupp   |   160000 | 2026-11-17 16:48:55.852504 | NO          |
+| orders     |   300000 | 2026-11-17 16:48:56.649307 | NO          |
+| lineitem   |  1199969 | 2026-11-17 16:48:59.789592 | NO          |
++------------+----------+----------------------------+-------------+
+8 rows in set (0.097 sec)
+
+--------------
+SELECT window_name, next_run_date, last_start_date FROM oceanbase.DBA_SCHEDULER_WINDOWS WHERE window_name = 'TUESDAY_WINDOW'
+--------------
+
++----------------+----------------------------+-----------------+
+| window_name    | next_run_date              | last_start_date |
++----------------+----------------------------+-----------------+
+| TUESDAY_WINDOW | 2026-11-17 22:00:00.000000 | NULL            |
++----------------+----------------------------+-----------------+
+1 row in set (0.116 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 19:48:05 +0800 | exit=0 | wall=3s | log=logs/exp06/t7_final_state_test.log

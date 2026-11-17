@@ -1,0 +1,32 @@
+-- sh_run | host=2026-11-17 18:50:02 +0800 | container_utc=2026-11-17 10:50:01 | step=T2-① 当前 observer.log 各级别行数（第 3 列是级别）
+$ docker exec oblab sh -c 'cd /root/ob/log && wc -l observer.log && awk "{print \$3}" observer.log | grep -E "^(ERROR|WARN|INFO|EDIAG|WDIAG|TRACE|DEBUG|USER_ERR)$" | sort | uniq -c | sort -rn'
+193383 observer.log
+ 117476 INFO
+  27119 WDIAG
+    505 TRACE
+-- exit=0
+
+-- sh_run | host=2026-11-17 18:50:11 +0800 | container_utc=2026-11-17 10:50:11 | step=T2-② 样本：一条 PALF 慢写 WDIAG、一条 INFO（带租户 T1002 与非零 trace_id）、一条 WARN
+$ docker exec oblab sh -c 'cd /root/ob/log && echo "[WDIAG]"; grep -m1 "write log cost too much time" observer.log; echo; echo "[INFO]"; grep -m1 -E "^\[[^]]*\] INFO  \[[A-Z.]+\] .*\[T1002\]\[Y[0-9A-F]{12}-" observer.log; echo; echo "[WARN]"; grep -m1 -E "^\[[^]]*\] WARN  " observer.log; echo; echo "[EDIAG]"; grep -m1 -E "^\[[^]]*\] EDIAG " observer.log'
+[WDIAG]
+[2026-11-17 10:44:09.890859] WDIAG [PALF] inner_append_log (palf_handle_impl.cpp:2193) [422][T1_IOWorker][T1][Y0-0000000000000000-0-0] [lt=62][errcode=-4389] write log cost too much time(ret=-4389, this={palf_id:1, self:"127.0.0.1:2882", has_set_deleted:false}, lsn_array=[{lsn:154209633}], scn_array=[{val:1794912249876640892, v:0}], curr_size=536, accum_size=1850, time_cost=13919)
+
+[INFO]
+
+[WARN]
+
+[EDIAG]
+-- exit=1
+
+-- sh_run | host=2026-11-17 18:50:32 +0800 | container_utc=2026-11-17 10:50:32 | step=T2-②' 重取样本（上一段 INFO 正则把 trace_id 首段写成固定 12 位，未命中；当前文件无 WARN/EDIAG 行）
+$ docker exec oblab sh -c 'cd /root/ob/log && echo "[INFO，test 租户 T1002，非零 trace_id]"; grep -m1 -E "^\[[^]]*\] INFO  \[[A-Z.]+\] .*\[T1002\]\[Y[0-9A-F]+-[0-9A-F]{16}-" observer.log | cut -c1-600; echo; echo "[TRACE 行样本（syslog_level=WDIAG 下仍出现的 505 行是什么）]"; grep -m2 -E "^\[[^]]*\] TRACE " observer.log | cut -c1-400; echo; echo "[TRACE 行的模块分布]"; grep -E "^\[[^]]*\] TRACE " observer.log | awk "{print \$4}" | sort | uniq -c | sort -rn | head'
+[INFO，test 租户 T1002，非零 trace_id]
+[2026-11-17 10:44:09.871340] INFO  [SERVER] runTimerTask (ob_eliminate_task.cpp:171) [965][T1002_ReqMemEvi][T1002][Y0-0000000000000000-0-0] [lt=154] Eliminate task evict sql audit(request_manager_->get_tenant_id()=1002, queue_size=100000, config_mem_limit_=64424509, request_manager_->get_size_used()=6808, evict_high_size_level=90000, evict_low_size_level=80000, allocator->allocated()=14558208, evict_high_mem_level=32212254, evict_low_mem_level=0)
+
+[TRACE 行样本（syslog_level=WDIAG 下仍出现的 505 行是什么）]
+[2026-11-17 10:44:09.858185] TRACE [TRACE] dump_tenant_info_ (ob_tenant_info_loader.cpp:216) [843][T1002_TenantInf][T1002][Y0-0000000000000000-0-0] [lt=36] [dump tenant_info_loader](TRACE=begin_ts=1794912249858182 2026-11-17 10:44:09.858182|[ob_tenant_info_loader] u=0 tenant_id:1002, is_sys_ls_leader:true, broadcast_cost_time:1075, broadcast_times:1, broadcast_per_sec:1, rpc_update_times:0, rpc_up
+[2026-11-17 10:44:11.298676] TRACE [TRACE] after_process (obmp_base.cpp:154) [629][T1_L0_G0][T1][YB427F000001-00066067EBDDE66A-0-0] [lt=5] [err query](TRACE=begin_ts=1794912251298508 2026-11-17 10:44:11.298508|[process_begin] u=0 in_queue_time:39, receive_ts:1794912251298468, enqueue_ts:1794912251298472|[start_sql] u=0 addr:{ip:"127.0.0.1", port:50360}|[query_begin] u=1 trace_id:YB427F000001-00066
+
+[TRACE 行的模块分布]
+    546 [TRACE]
+-- exit=0

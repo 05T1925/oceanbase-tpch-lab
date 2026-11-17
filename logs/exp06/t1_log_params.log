@@ -1,0 +1,144 @@
+-- run_sql.sh | start=2026-11-17 18:49:44 +0800 | sql=sql/exp06/t1_log_params.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 18:49:45 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 第 6 章 · T1 系统日志参数（sys 租户，只读）：bash scripts/run_sql.sh -t sys sql/exp06/t1_log_params.sql
+--------------
+
+Query OK, 0 rows affected (0.016 sec)
+
+--------------
+--   指导书 §1.4 / §1.6：syslog_level、enable_syslog_wf、enable_syslog_recycle、max_syslog_file_count，
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   另加 syslog_io_bandwidth_limit、enable_async_syslog、trace_log_slow_query_watermark 等。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   info 列是参数的内置说明（4.2.1.7 的级别列表在这里）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'syslog_level'
+--------------
+
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name         | data_type | value | info                                                                                                                         | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | syslog_level | NULL      | WDIAG | specifies the current level of logging. There are DEBUG, TRACE, WDIAG, EDIAG, INFO, WARN, ERROR, seven different log levels. | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+--------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+1 row in set (0.105 sec)
+
+--------------
+SHOW PARAMETERS LIKE '%syslog%'
+--------------
+
++-------+----------+-----------+----------+-----------------------------+-----------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name                        | data_type | value | info                                                                                                                                                                                                                                             | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+-----------------------------+-----------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | enable_syslog_recycle       | NULL      | True  | specifies whether log file recycling is turned on. Value: True：turned on; False: turned off                                                                                                                                                     | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | enable_syslog_wf            | NULL      | False | specifies whether any log message with a log level higher than \'WARN\' would be printed into a separate file with a suffix of \'wf\'                                                                                                            | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | enable_async_syslog         | NULL      | True  | specifies whether use async log for observer.log, elec.log and rs.log                                                                                                                                                                            | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | max_syslog_file_count       | NULL      | 4     | specifies the maximum number of the log files that can co-exist before the log file recycling kicks in. Each log file can occupy at most 256MB disk space. When this value is set to 0, no log file will be removed. Range: [0, +∞) in integer   | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | diag_syslog_per_error_limit | NULL      | 200   | DIAG syslog limitation for each error per second, exceeding syslog would be truncated                                                                                                                                                            | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | syslog_io_bandwidth_limit   | NULL      | 30MB  | Syslog IO bandwidth limitation, exceeding syslog would be truncated. Use 0 to disable ERROR log.                                                                                                                                                 | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
+| zone1 | observer | 127.0.0.1 |     2882 | syslog_level                | NULL      | WDIAG | specifies the current level of logging. There are DEBUG, TRACE, WDIAG, EDIAG, INFO, WARN, ERROR, seven different log levels.                                                                                                                     | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+-----------------------------+-----------+-------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+7 rows in set (0.021 sec)
+
+--------------
+SELECT name, value, data_type, scope, edit_level, info
+  FROM oceanbase.GV$OB_PARAMETERS
+ WHERE name IN ('syslog_level', 'enable_syslog_wf', 'enable_syslog_recycle', 'max_syslog_file_count',
+                'syslog_io_bandwidth_limit', 'enable_async_syslog', 'diag_syslog_per_error_limit',
+                'trace_log_slow_query_watermark', 'enable_record_trace_log', 'enable_sql_audit')
+ ORDER BY name
+--------------
+
++--------------------------------+-------+-----------+---------+-------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| name                           | value | data_type | scope   | edit_level        | info                                                                                                                                                                                                                                             |
++--------------------------------+-------+-----------+---------+-------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| diag_syslog_per_error_limit    | 200   | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | DIAG syslog limitation for each error per second, exceeding syslog would be truncated                                                                                                                                                            |
+| enable_async_syslog            | True  | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies whether use async log for observer.log, elec.log and rs.log                                                                                                                                                                            |
+| enable_record_trace_log        | True  | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies whether to always record the trace log. The default value is True.                                                                                                                                                                     |
+| enable_sql_audit               | True  | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies whether SQL audit is turned on. The default value is TRUE. Value: TRUE: turned on FALSE: turned off                                                                                                                                    |
+| enable_syslog_recycle          | True  | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies whether log file recycling is turned on. Value: True：turned on; False: turned off                                                                                                                                                     |
+| enable_syslog_wf               | False | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies whether any log message with a log level higher than \'WARN\' would be printed into a separate file with a suffix of \'wf\'                                                                                                            |
+| max_syslog_file_count          | 4     | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies the maximum number of the log files that can co-exist before the log file recycling kicks in. Each log file can occupy at most 256MB disk space. When this value is set to 0, no log file will be removed. Range: [0, +∞) in integer   |
+| syslog_io_bandwidth_limit      | 30MB  | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | Syslog IO bandwidth limitation, exceeding syslog would be truncated. Use 0 to disable ERROR log.                                                                                                                                                 |
+| syslog_level                   | WDIAG | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | specifies the current level of logging. There are DEBUG, TRACE, WDIAG, EDIAG, INFO, WARN, ERROR, seven different log levels.                                                                                                                     |
+| trace_log_slow_query_watermark | 1s    | NULL      | CLUSTER | DYNAMIC_EFFECTIVE | the threshold of execution time (in milliseconds) of a query beyond which it is considered to be a \'slow query\'. Range: [1ms,+∞)                                                                                                               |
++--------------------------------+-------+-----------+---------+-------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+10 rows in set (0.036 sec)
+
+--------------
+-- 按实测参数估算最大占用（MB，单文件 256 MB）：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   guide_formula      指导书公式 max_syslog_file_count * 256M * 3 * (enable_syslog_wf ? 2 : 1)（3 类：observer/rootservice/election）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   per_type_4types    若每类各保留 N 个历史文件：(N + 1) * 256 * 4 类（含 trace.log）
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   shared_4types      若 N 个历史文件是各类共用的名额：(N + 4 个当前文件) * 256
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT n AS max_syslog_file_count, wf AS enable_syslog_wf,
+       n * 256 * 3 * IF(wf = 'True', 2, 1) AS guide_formula_mb,
+       (n + 1) * 256 * 4 AS per_type_4types_mb,
+       (n + 4) * 256 AS shared_4types_mb
+  FROM (SELECT CAST(MAX(CASE WHEN name = 'max_syslog_file_count' THEN value END) AS SIGNED) AS n,
+               MAX(CASE WHEN name = 'enable_syslog_wf' THEN value END) AS wf
+          FROM oceanbase.GV$OB_PARAMETERS WHERE name IN ('max_syslog_file_count', 'enable_syslog_wf')) p
+--------------
+
++-----------------------+------------------+------------------+--------------------+------------------+
+| max_syslog_file_count | enable_syslog_wf | guide_formula_mb | per_type_4types_mb | shared_4types_mb |
++-----------------------+------------------+------------------+--------------------+------------------+
+|                     4 | False            |             3072 |               5120 |             2048 |
++-----------------------+------------------+------------------+--------------------+------------------+
+1 row in set (0.106 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 18:49:46 +0800 | exit=0 | wall=3s | log=logs/exp06/t1_log_params.log
