@@ -58,3 +58,23 @@ P1 首次是逐步手工执行的，留证日志都在 `logs/exp02/`（`00_creat
 - 8 张金表 P1 之后不得改；实验改数据/结构一律用 `eNN_<表名>` 副本，阶段末 `bash scripts/clean_copies.sh` 清场。
 - 停容器用 `docker stop -t 120 oblab`，起用 `bash scripts/ob_up.sh`；**不要 `docker rm` / `docker volume rm`**。
 - 写 `.sh/.sql` 必须 LF；在 Git Bash 里检查 CR 要用 `grep -U` 或 `awk -v BINMODE=1`。
+
+## 第 9 章事务实验（P4）复现
+
+多会话实验由 `scripts/txn_harness.py`（编排器）执行 `scripts/txn_scenarios.py`（步骤表）；单会话实验仍用 `run_sql.sh`。
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+python -m venv .venv && ./.venv/Scripts/python.exe -m pip install -r requirements.txt   # PyMySQL 1.2.4；.venv 不入库
+
+bash scripts/run_sql.sh sql/exp09/t0_setup.sql                 # 建 e09_supplier/customer/part/nation 副本并与金表核对
+bash scripts/run_sql.sh -f sql/exp09/t1_check_update_err.sql   # 单会话：T1、T5、T6、T7 语法、T10 锁语法（*_err.sql 用 -f）
+./.venv/Scripts/python.exe scripts/txn_harness.py --list       # 列出全部多会话场景
+./.venv/Scripts/python.exe scripts/txn_harness.py --all        # 全部跑一遍（约 3 分钟）；或只跑指定场景名
+bash scripts/run_sql.sh sql/exp09/t11_deadlock_history.sql     # 死锁历史（跑完死锁场景之后）
+bash scripts/clean_copies.sh                                   # 收尾：删除 e09_ 副本
+```
+
+- harness 每个场景输出 `logs/exp09/<场景>.md`（时序表 + 人工复现步骤）、`.log`（原始结果）和 `sql/exp09/<场景>_session1.sql` 等（两三个终端人工复现用）；场景开头按金表重置用到的 e09_ 行，结束时所有会话 ROLLBACK 并断开。
+- 连接一律 `autocommit=True`，事务显式 `START TRANSACTION`；持锁方先 `SET ob_query_timeout = 120000000`。
+- `t7_global_isolation` 会临时修改租户级 `GLOBAL transaction_isolation` 并在场景内恢复（teardown 再兜底一次）。

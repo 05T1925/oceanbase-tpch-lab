@@ -1,0 +1,23 @@
+-- t6_idle_timeout · T6 失败类型：事务空闲超时（ob_trx_idle_timeout = 5 s） —— s1（窗口1）：事务 T1
+-- 由 scripts/txn_harness.py 生成，勿手改。人工复现：按 logs/exp09/t6_idle_timeout.md 末尾表格的步骤号，
+-- 在对应窗口逐条粘贴执行（不要整份粘贴）；阻塞的语句会停住，按表格切到另一窗口继续。
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation;
+-- [步骤 0] 准备数据（自动提交）
+DELETE FROM e09_supplier WHERE s_suppkey > 2000;
+UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment;
+-- [步骤 1] 窗口1 身份：CONNECTION_ID / autocommit / 隔离级别
+SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now;
+-- [步骤 4] 空闲超时 5 s
+SET ob_trx_idle_timeout = 5000000;
+-- [步骤 5] 
+START TRANSACTION;
+-- [步骤 6] 预期：影响 1 行
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 4;
+-- [步骤 13] 
+SELECT s_acctbal FROM e09_supplier WHERE s_suppkey = 4;
+-- [步骤 14] 
+COMMIT;
+-- [收尾] 清理
+DELETE FROM e09_supplier WHERE s_suppkey > 2000;
+UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment;

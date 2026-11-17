@@ -1,0 +1,116 @@
+-- txn_harness 1.1 | scenario=t9_lock_view | start=2026-11-17 13:02:51.276962 | end=2026-11-17 13:02:55.011207 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501233, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:51.461725, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501234, cli=13:02:51.466
+-- session s2: conn_id=3221501235, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:51.603805, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501236, cli=13:02:51.606
+-- session mon: conn_id=3221501237, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:51.735351, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501238, cli=13:02:51.738
+[setup] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=0 (0.001 s)
+[setup] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=0 (0.003 s)
+[13:02:51.739] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:51.737515 srv_after=2026-11-17 13:02:51.740770 cli_start=13:02:51.739 cli_end=13:02:51.741 elapsed=0.001226s
+    cols: conn_id | ac | iso | srv_now
+    3221501233 | 1 | READ-COMMITTED | 2026-11-17 13:02:51.738595
+    (1 rows)
+[13:02:51.743] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:51.741848 srv_after=2026-11-17 13:02:51.743998 cli_start=13:02:51.743 cli_end=13:02:51.744 elapsed=0.001244s
+    cols: conn_id | ac | iso | srv_now
+    3221501235 | 1 | READ-COMMITTED | 2026-11-17 13:02:51.742924
+    (1 rows)
+[13:02:51.746] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:51.745069 srv_after=2026-11-17 13:02:51.747245 cli_start=13:02:51.746 cli_end=13:02:51.748 elapsed=0.001166s
+    cols: conn_id | ac | iso | srv_now
+    3221501237 | 1 | READ-COMMITTED | 2026-11-17 13:02:51.746157
+    (1 rows)
+[13:02:51.750] #4 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:02:51.748316 srv_after=2026-11-17 13:02:51.750624 cli_start=13:02:51.750 cli_end=13:02:51.751 elapsed=0.001255s
+    OK rowcount=0 info=
+[13:02:51.754] #5 s2 SET ob_query_timeout = 60000000
+    srv_before=2026-11-17 13:02:51.751705 srv_after=2026-11-17 13:02:51.753869 cli_start=13:02:51.754 cli_end=13:02:51.755 elapsed=0.001134s
+    OK rowcount=0 info=
+[13:02:51.757] #6 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:02:51.756024 srv_after=2026-11-17 13:02:51.784117 cli_start=13:02:51.757 cli_end=13:02:51.784 elapsed=0.026741s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    (0 rows)
+[13:02:51.787] #7 mon SELECT table_name, table_id, tablet_id FROM oceanbase.DBA_OB_TABLE_LOCATIONS WHERE database_name = DATABASE() AND table_name = 'e09_supplier'
+    srv_before=2026-11-17 13:02:51.785186 srv_after=2026-11-17 13:02:51.805754 cli_start=13:02:51.787 cli_end=13:02:51.806 elapsed=0.019354s
+    cols: table_name | table_id | tablet_id
+    e09_supplier | 500175 | 200087
+    (1 rows)
+[13:02:51.808] #8 s1 START TRANSACTION
+    srv_before=2026-11-17 13:02:51.806831 srv_after=2026-11-17 13:02:51.808980 cli_start=13:02:51.808 cli_end=13:02:51.809 elapsed=0.001056s
+    OK rowcount=0 info=
+[13:02:51.812] #9 s1 UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 3
+    srv_before=2026-11-17 13:02:51.810055 srv_after=2026-11-17 13:02:51.812273 cli_start=13:02:51.812 cli_end=13:02:51.813 elapsed=0.001278s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:02:51.815] #10 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:02:51.813355 srv_after=2026-11-17 13:02:51.863175 cli_start=13:02:51.815 cli_end=13:02:51.864 elapsed=0.048648s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046297 | TM | 200087 | NULL | RX | NONE | 49800 | 0 | 0
+    1046297 | TR | 200087 | 1046297-{"INT":3} | X | NONE | 44077 | 0 | 0
+    1046297 | TX | 1046297 | NULL | X | NONE | 45407 | 0 | 0
+    (3 rows)
+[13:02:51.867] #11 mon SELECT session_id, tx_id, state, isolation_level, snapshot_version, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221501233, 3221501235) ORDER BY session_id
+    srv_before=2026-11-17 13:02:51.864250 srv_after=2026-11-17 13:02:51.869722 cli_start=13:02:51.867 cli_end=13:02:51.870 elapsed=0.003803s
+    cols: session_id | tx_id | state | isolation_level | snapshot_version | active_time
+    3221501233 | 1046297 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:02:51.807903
+    (1 rows)
+[13:02:51.873] #12 s2 START TRANSACTION
+    srv_before=2026-11-17 13:02:51.870833 srv_after=2026-11-17 13:02:51.872982 cli_start=13:02:51.873 cli_end=13:02:51.874 elapsed=0.000980s
+    OK rowcount=0 info=
+[13:02:51.875] #13 s2 UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 3    -- 已发出（预期阻塞）
+[13:02:54.888] #13… still blocked after 3 s (srv 2026-11-17 13:02:54.888803)
+[13:02:54.892] #14 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:02:54.889876 srv_after=2026-11-17 13:02:54.907128 cli_start=13:02:54.892 cli_end=13:02:54.907 elapsed=0.015072s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046297 | TM | 200087 | NULL | RX | NONE | 3093392 | 3 | 0
+    1046297 | TR | 200087 | 1046297-{"INT":3} | X | NONE | 3090515 | 3 | 0
+    1046297 | TX | 1046297 | NULL | X | NONE | 3091483 | 3 | 0
+    1046298 | TR | 200087 | 1046297-{"INT":3} | NONE | X | 3023883 | 3 | 1
+    1046298 | TX | 1046297 | NULL | NONE | X | 3024114 | 3 | 1
+    (5 rows)
+[13:02:54.910] #15 mon SELECT tenant_id, trans_id, type, id1, id2, lmode, request, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS WHERE block = 1 ORDER BY trans_id
+    srv_before=2026-11-17 13:02:54.908202 srv_after=2026-11-17 13:02:54.912510 cli_start=13:02:54.910 cli_end=13:02:54.913 elapsed=0.003314s
+    cols: tenant_id | trans_id | type | id1 | id2 | lmode | request | ctime_s | block
+    1002 | 1046298 | TR | 200087 | 1046297-{"INT":3} | NONE | X | 3 | 1
+    1002 | 1046298 | TX | 1046297 | NULL | NONE | X | 3 | 1
+    (2 rows)
+[13:02:54.916] #16 mon SELECT session_id, tx_id, state, isolation_level, snapshot_version, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221501233, 3221501235) ORDER BY session_id
+    srv_before=2026-11-17 13:02:54.914662 srv_after=2026-11-17 13:02:54.920072 cli_start=13:02:54.916 cli_end=13:02:54.920 elapsed=0.004209s
+    cols: session_id | tx_id | state | isolation_level | snapshot_version | active_time
+    3221501233 | 1046297 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:02:51.807903
+    3221501235 | 1046298 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:02:51.871908
+    (2 rows)
+[13:02:54.923] #17 s1 COMMIT
+    srv_before=2026-11-17 13:02:54.921148 srv_after=2026-11-17 13:02:54.931049 cli_start=13:02:54.923 cli_end=13:02:54.932 elapsed=0.008929s
+    OK rowcount=0 info=
+[13:02:54.925] #13 s2 RET UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 3
+    srv_before=2026-11-17 13:02:51.874059 srv_after=2026-11-17 13:02:54.925465 cli_start=13:02:51.876 cli_end=13:02:54.925 elapsed=3.048802s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:02:54.933] #18 join s2
+[13:02:54.936] #19 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:02:54.934286 srv_after=2026-11-17 13:02:54.944009 cli_start=13:02:54.936 cli_end=13:02:54.944 elapsed=0.008483s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046298 | TM | 200087 | NULL | RX | NONE | 18645 | 0 | 0
+    1046298 | TR | 200087 | 1046298-{"INT":3} | X | NONE | 3061564 | 3 | 0
+    1046298 | TX | 1046298 | NULL | X | NONE | 3062708 | 3 | 0
+    (3 rows)
+[13:02:54.946] #20 s2 COMMIT
+    srv_before=2026-11-17 13:02:54.945084 srv_after=2026-11-17 13:02:54.954932 cli_start=13:02:54.946 cli_end=13:02:54.955 elapsed=0.008321s
+    OK rowcount=0 info=
+[13:02:54.957] #21 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:02:54.956012 srv_after=2026-11-17 13:02:54.966927 cli_start=13:02:54.957 cli_end=13:02:54.968 elapsed=0.010223s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    (0 rows)
+[13:02:54.971] #22 mon SELECT s_acctbal FROM e09_supplier WHERE s_suppkey = 3
+    srv_before=2026-11-17 13:02:54.969068 srv_after=2026-11-17 13:02:54.971232 cli_start=13:02:54.971 cli_end=13:02:54.972 elapsed=0.001170s
+    cols: s_acctbal
+    4195.40
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=0 (0.001 s)
+[teardown] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=1 (0.013 s)
+-- checks: 2 ok / 0 mismatch

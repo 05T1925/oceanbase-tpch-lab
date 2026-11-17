@@ -1,0 +1,378 @@
+-- run_sql.sh | start=2026-11-17 12:54:54 +0800 | sql=sql/exp09/t6_stmt_failure_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:54:55 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221500538 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T6 事务内某条语句失败对其余语句的影响（指导书 08 §2.1.6）—— 单会话，run_sql.sh -f 运行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 表：e09_part，约束 CHECK (p_size BETWEEN 1 AND 50)。新行主键 40011～40018。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 事务是否存活：GV$OB_TRANSACTION_SCHEDULERS 中本会话的 tx_id 在失败前后不变。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 锁等待超时 1205、死锁 1213、语句超时 4012、事务超时、空闲超时等需要两个会话的失败类型见 logs/exp09/t11_*.md、t6_*.md。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER TABLE e09_part ADD CONSTRAINT ck_e09_part_size CHECK (p_size BETWEEN 1 AND 50)
+--------------
+
+Query OK, 0 rows affected (0.521 sec)
+
+--------------
+SELECT constraint_name, check_clause FROM information_schema.CHECK_CONSTRAINTS WHERE constraint_schema = DATABASE() AND constraint_name = 'ck_e09_part_size'
+--------------
+
++------------------+----------------------------------------+
+| constraint_name  | check_clause                           |
++------------------+----------------------------------------+
+| ck_e09_part_size | ((`p_size` >= 1) and (`p_size` <= 50)) |
++------------------+----------------------------------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT 'A0 事务前' AS step, COUNT(*) AS n FROM e09_part WHERE p_partkey > 40000
+--------------
+
++--------------+------+
+| step         | n    |
++--------------+------+
+| A0 事务前    |    0 |
++--------------+------+
+1 row in set (0.003 sec)
+
+--------------
+-- (A) 指导书要求：一个显式事务里依次插入 p_size = 30 与 60，再 COMMIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40011, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 911.00, 'T6-A size 30')
+--------------
+
+Query OK, 1 row affected (0.005 sec)
+
+--------------
+SELECT 'A1 插入 30 之后' AS step, tx_id, state FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++---------------------+---------+-----------------+
+| step                | tx_id   | state           |
++---------------------+---------+-----------------+
+| A1 插入 30 之后     | 1044352 | EXPLICIT_ACTIVE |
++---------------------+---------+-----------------+
+1 row in set (0.008 sec)
+
+ERROR 3819 (HY000) at line 17: check constraint violated
+--------------
+INSERT INTO e09_part VALUES (40012, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 60, 'SM BOX', 912.00, 'T6-A size 60')
+--------------
+
+--------------
+SELECT 'A2 插入 60 失败之后' AS step, tx_id, state FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++---------------------------+---------+-----------------+
+| step                      | tx_id   | state           |
++---------------------------+---------+-----------------+
+| A2 插入 60 失败之后       | 1044352 | EXPLICIT_ACTIVE |
++---------------------------+---------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT 'A2 事务内可见' AS step, p_partkey, p_size FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++--------------------+-----------+--------+
+| step               | p_partkey | p_size |
++--------------------+-----------+--------+
+| A2 事务内可见      |     40011 |     30 |
++--------------------+-----------+--------+
+1 row in set (0.006 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SELECT 'A3 COMMIT 后' AS step, p_partkey, p_size, p_comment FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++---------------+-----------+--------+--------------+
+| step          | p_partkey | p_size | p_comment    |
++---------------+-----------+--------+--------------+
+| A3 COMMIT 后  |     40011 |     30 | T6-A size 30 |
++---------------+-----------+--------+--------------+
+1 row in set (0.004 sec)
+
+--------------
+-- (B) 变体：主键重复 1062 —— 失败后继续执行下一条
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40013, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 20, 'SM BOX', 913.00, 'T6-B')
+--------------
+
+Query OK, 1 row affected (0.001 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40011, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 20, 'SM BOX', 911.00, 'T6-B duplicate')
+--------------
+
+ERROR 1062 (23000) at line 26: Duplicate entry '40011' for key 'PRIMARY'
+--------------
+INSERT INTO e09_part VALUES (40014, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 20, 'SM BOX', 914.00, 'T6-B after 1062')
+--------------
+
+Query OK, 1 row affected (0.000 sec)
+
+--------------
+SELECT 'B1 失败后继续' AS step, tx_id, state FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++--------------------+---------+-----------------+
+| step               | tx_id   | state           |
++--------------------+---------+-----------------+
+| B1 失败后继续      | 1044353 | EXPLICIT_ACTIVE |
++--------------------+---------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.020 sec)
+
+--------------
+SELECT 'B2 COMMIT 后' AS step, p_partkey, p_size, p_comment FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++---------------+-----------+--------+-----------------+
+| step          | p_partkey | p_size | p_comment       |
++---------------+-----------+--------+-----------------+
+| B2 COMMIT 后  |     40011 |     30 | T6-A size 30    |
+| B2 COMMIT 后  |     40013 |     20 | T6-B            |
+| B2 COMMIT 后  |     40014 |     20 | T6-B after 1062 |
++---------------+-----------+--------+-----------------+
+3 rows in set (0.000 sec)
+
+--------------
+-- (C) 一条多行 INSERT 中只有一行违规：整条语句的所有行都不写入，但事务继续
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40015, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 20, 'SM BOX', 915.00, 'T6-C ok row'),
+                            (40016, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 70, 'SM BOX', 916.00, 'T6-C bad row')
+--------------
+
+ERROR 3819 (HY000) at line 34: check constraint violated
+--------------
+SELECT 'C1 多行语句失败后' AS step, COUNT(*) AS n_40015_40016 FROM e09_part WHERE p_partkey IN (40015, 40016)
+--------------
+
++--------------------------+---------------+
+| step                     | n_40015_40016 |
++--------------------------+---------------+
+| C1 多行语句失败后        |             0 |
++--------------------------+---------------+
+1 row in set (0.003 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- (D) 语句失败后由应用选择 ROLLBACK：之前成功的语句也一并撤销
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40017, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 917.00, 'T6-D')
+--------------
+
+Query OK, 1 row affected (0.001 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40018, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 60, 'SM BOX', 918.00, 'T6-D bad')
+--------------
+
+ERROR 3819 (HY000) at line 42: check constraint violated
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'D1 ROLLBACK 后' AS step, COUNT(*) AS n_40017 FROM e09_part WHERE p_partkey = 40017
+--------------
+
++-----------------+---------+
+| step            | n_40017 |
++-----------------+---------+
+| D1 ROLLBACK 后  |       0 |
++-----------------+---------+
+1 row in set (0.008 sec)
+
+--------------
+-- (E) 指导书的示例语义在 e09_part 上：插入一行 + 对一批行做会越界的 UPDATE，再 COMMIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40019, 'p4 t6 part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 7, 'SM BOX', 919.00, 'T6-E')
+--------------
+
+Query OK, 1 row affected (0.000 sec)
+
+--------------
+SELECT 'E0 将被 UPDATE 的行' AS step, COUNT(*) AS n, SUM(p_size - 8 < 1) AS would_violate FROM e09_part WHERE p_size < 10
+--------------
+
++-------------------------+------+---------------+
+| step                    | n    | would_violate |
++-------------------------+------+---------------+
+| E0 将被 UPDATE 的行     | 7377 |          6567 |
++-------------------------+------+---------------+
+1 row in set (0.020 sec)
+
+ERROR 3819 (HY000) at line 50: check constraint violated
+--------------
+UPDATE e09_part SET p_size = p_size - 8 WHERE p_size < 10
+--------------
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SELECT 'E1 COMMIT 后' AS step, (SELECT COUNT(*) FROM e09_part WHERE p_partkey = 40019) AS inserted_row, (SELECT COUNT(*) FROM e09_part WHERE p_size < 10) AS size_lt_10
+--------------
+
++---------------+--------------+------------+
+| step          | inserted_row | size_lt_10 |
++---------------+--------------+------------+
+| E1 COMMIT 后  |            1 |       7377 |
++---------------+--------------+------------+
+1 row in set (0.023 sec)
+
+--------------
+-- 清理：删除新行与约束，核对与金表一致
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DELETE FROM e09_part WHERE p_partkey > 40000
+--------------
+
+Query OK, 4 rows affected (0.025 sec)
+
+--------------
+ALTER TABLE e09_part DROP CONSTRAINT ck_e09_part_size
+--------------
+
+Query OK, 0 rows affected (0.057 sec)
+
+--------------
+SELECT 'Z 清理后' AS step, (SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE constraint_schema = DATABASE() AND constraint_name = 'ck_e09_part_size') AS ck_left,
+       (SELECT SUM(CRC32(CONCAT_WS('|', p_partkey, p_name, p_mfgr, p_brand, p_type, p_size, p_container, p_retailprice, p_comment))) FROM e09_part) AS copy_crc,
+       (SELECT SUM(CRC32(CONCAT_WS('|', p_partkey, p_name, p_mfgr, p_brand, p_type, p_size, p_container, p_retailprice, p_comment))) FROM part) AS gold_crc
+--------------
+
++-------------+---------+----------------+----------------+
+| step        | ck_left | copy_crc       | gold_crc       |
++-------------+---------+----------------+----------------+
+| Z 清理后    |       0 | 85862315996157 | 85862315996157 |
++-------------+---------+----------------+----------------+
+1 row in set (0.120 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:54:56 +0800 | exit=0 | wall=2s | log=logs/exp09/t6_stmt_failure_err.log

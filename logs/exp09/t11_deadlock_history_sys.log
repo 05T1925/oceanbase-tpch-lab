@@ -1,0 +1,76 @@
+-- run_sql.sh | start=2026-11-17 13:05:02 +0800 | sql=sql/exp09/t11_deadlock_history_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 13:05:03 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T11 死锁历史（sys 租户 CDB_OB_DEADLOCK_EVENT_HISTORY，指导书 §1.2.5.12 点名的视图）—— run_sql.sh -t sys
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 与 test 租户 DBA_OB_DEADLOCK_EVENT_HISTORY 对照：CDB_ 视图多一个 TENANT_ID 列，可看到所有租户的事件。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, event_id, cycle_idx, cycle_size, role, visitor, report_time, priority, SUBSTR(extra_value1, 1, 72) AS current_sql
+  FROM oceanbase.CDB_OB_DEADLOCK_EVENT_HISTORY
+ WHERE report_time >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 HOUR)
+ ORDER BY report_time, cycle_idx
+--------------
+
++-----------+----------------------+-----------+------------+---------+----------------+----------------------------+----------------------+------------------------------------------------------------------------+
+| tenant_id | event_id             | cycle_idx | cycle_size | role    | visitor        | report_time                | priority             | current_sql                                                            |
++-----------+----------------------+-----------+------------+---------+----------------+----------------------------+----------------------+------------------------------------------------------------------------+
+|      1002 |  5835584157725758500 |         1 |          2 | victim  | {txid:1035691} | 2026-11-17 04:14:58.447630 | 18444949184813188461 | UPDATE zz_a SET v = v + 1 WHERE k = 1                                  |
+|      1002 |  5835584157725758500 |         2 |          2 | witness | {txid:1035682} | 2026-11-17 04:14:58.447630 | 18444949184814104835 | UPDATE zz_a SET v = v + 1 WHERE k = 2                                  |
+|      1002 | 11374614677215432441 |         1 |          2 | victim  | {txid:1043591} | 2026-11-17 04:51:23.733218 | 18444949182627960834 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 | 11374614677215432441 |         2 |          2 | witness | {txid:1043588} | 2026-11-17 04:51:23.733218 | 18444949182628471044 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
+|      1002 | 13984234080475591280 |         1 |          2 | victim  | {txid:1043611} | 2026-11-17 04:51:27.716110 | 18444949182623913731 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
+|      1002 | 13984234080475591280 |         2 |          2 | witness | {txid:1043608} | 2026-11-17 04:51:27.716110 | 18444949182624430304 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 | 10153920239346766676 |         1 |          2 | victim  | {txid:1043624} | 2026-11-17 04:51:32.795580 | 18444949182620582536 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 | 10153920239346766676 |         2 |          2 | witness | {txid:1043623} | 2026-11-17 04:51:32.795580 | 18444949182621089846 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
+|      1002 |  7337921424450528876 |         1 |          2 | victim  | {txid:1046454} | 2026-11-17 05:03:25.947455 | 18444949181905713300 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 |  7337921424450528876 |         2 |          2 | witness | {txid:1046451} | 2026-11-17 05:03:25.947455 | 18444949181906227859 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
+|      1002 | 13493195177013020029 |         1 |          2 | victim  | {txid:1046472} | 2026-11-17 05:03:29.106711 | 18444949181902535384 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
+|      1002 | 13493195177013020029 |         2 |          2 | witness | {txid:1046465} | 2026-11-17 05:03:29.106711 | 18444949181903045022 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 | 10459076603336246629 |         1 |          2 | victim  | {txid:1046485} | 2026-11-17 05:03:33.379664 | 18444949181899288870 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1 |
+|      1002 | 10459076603336246629 |         2 |          2 | witness | {txid:1046484} | 2026-11-17 05:03:33.379664 | 18444949181899795127 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 2  |
++-----------+----------------------+-----------+------------+---------+----------------+----------------------------+----------------------+------------------------------------------------------------------------+
+14 rows in set (0.004 sec)
+
+--------------
+SELECT tenant_id, COUNT(*) AS rows_in_history, COUNT(DISTINCT event_id) AS events FROM oceanbase.CDB_OB_DEADLOCK_EVENT_HISTORY GROUP BY tenant_id
+--------------
+
++-----------+-----------------+--------+
+| tenant_id | rows_in_history | events |
++-----------+-----------------+--------+
+|      1002 |              14 |      7 |
++-----------+-----------------+--------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 13:05:03 +0800 | exit=0 | wall=2s | log=logs/exp09/t11_deadlock_history_sys.log

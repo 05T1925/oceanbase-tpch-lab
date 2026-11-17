@@ -1,0 +1,584 @@
+-- run_sql.sh | start=2026-11-17 12:36:28 +0800 | sql=sql/exp09/t1_check_update_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:36:29 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221499198 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.014 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- T1 违反 CHECK 的 UPDATE（指导书 08 §2.1.1）—— 单会话，run_sql.sh -f 运行（含预期报错）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 表：e09_supplier（2000 行，余额 s_acctbal）。约束：s_acctbal >= -1000。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- Step1 查 s_acctbal < 0（198 行）→ Step2 这些行减 100（其中 21 行会低于 -1000）→ Step3 再查。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (1) 自动提交模式；(2) 显式事务：失败语句前有一条合法修改，之后再改一行，分别以 COMMIT / ROLLBACK 结束。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 事务是否"存活"的证据：oceanbase.GV$OB_TRANSACTION_SCHEDULERS 中本会话（SESSION_ID = CONNECTION_ID()）的 TX_ID 前后不变。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e09_supplier ADD CONSTRAINT ck_e09_supplier_acctbal CHECK (s_acctbal >= -1000)
+--------------
+
+Query OK, 0 rows affected (0.663 sec)
+
+--------------
+SELECT constraint_name, check_clause FROM information_schema.CHECK_CONSTRAINTS WHERE constraint_schema = DATABASE() AND constraint_name = 'ck_e09_supplier_acctbal'
+--------------
+
++-------------------------+------------------------+
+| constraint_name         | check_clause           |
++-------------------------+------------------------+
+| ck_e09_supplier_acctbal | (`s_acctbal` >= -1000) |
++-------------------------+------------------------+
+1 row in set (0.020 sec)
+
+--------------
+-- 观察用的三个量：负余额行（198 行）的计数/合计/校验和；1 号、2 号供应商的余额（作为"其他语句"的修改对象）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'A0 基准' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc,
+       SUM(s_acctbal < -900) AS will_violate FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++-----------+----------+------------+--------------+--------------+
+| step      | neg_rows | neg_sum    | neg_crc      | will_violate |
++-----------+----------+------------+--------------+--------------+
+| A0 基准   |      198 | -101701.13 | 429359251554 |           21 |
++-----------+----------+------------+--------------+--------------+
+1 row in set (0.015 sec)
+
+--------------
+SELECT s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++-----------+-----------+
+| s_suppkey | s_acctbal |
++-----------+-----------+
+|         1 |   5755.94 |
+|         2 |   4032.68 |
++-----------+-----------+
+2 rows in set (0.004 sec)
+
+--------------
+SELECT s_suppkey, s_acctbal, s_acctbal - 100 AS after_minus_100 FROM e09_supplier WHERE s_acctbal < -900 ORDER BY s_acctbal
+--------------
+
++-----------+-----------+-----------------+
+| s_suppkey | s_acctbal | after_minus_100 |
++-----------+-----------+-----------------+
+|      1764 |   -990.13 |        -1090.13 |
+|      1870 |   -989.05 |        -1089.05 |
+|      1654 |   -988.37 |        -1088.37 |
+|      1907 |   -987.45 |        -1087.45 |
+|      1458 |   -980.21 |        -1080.21 |
+|      1845 |   -971.99 |        -1071.99 |
+|        22 |   -966.20 |        -1066.20 |
+|        65 |   -963.79 |        -1063.79 |
+|       157 |   -963.19 |        -1063.19 |
+|      1664 |   -954.24 |        -1054.24 |
+|       873 |   -951.70 |        -1051.70 |
+|       563 |   -942.73 |        -1042.73 |
+|       124 |   -941.38 |        -1041.38 |
+|      1980 |   -940.61 |        -1040.61 |
+|      1859 |   -937.11 |        -1037.11 |
+|      1093 |   -935.13 |        -1035.13 |
+|      1270 |   -931.30 |        -1031.30 |
+|       169 |   -927.50 |        -1027.50 |
+|      1582 |   -926.61 |        -1026.61 |
+|       343 |   -905.27 |        -1005.27 |
+|       453 |   -905.25 |        -1005.25 |
++-----------+-----------+-----------------+
+21 rows in set (0.004 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (1) 自动提交模式：三条普通语句
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'A1 Step1（自动提交）' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++----------------------------+----------+------------+--------------+
+| step                       | neg_rows | neg_sum    | neg_crc      |
++----------------------------+----------+------------+--------------+
+| A1 Step1（自动提交）       |      198 | -101701.13 | 429359251554 |
++----------------------------+----------+------------+--------------+
+1 row in set (0.010 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0
+--------------
+
+ERROR 3819 (HY000) at line 23: check constraint violated
+--------------
+SELECT 'A3 Step3（自动提交）' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++----------------------------+----------+------------+--------------+
+| step                       | neg_rows | neg_sum    | neg_crc      |
++----------------------------+----------+------------+--------------+
+| A3 Step3（自动提交）       |      198 | -101701.13 | 429359251554 |
++----------------------------+----------+------------+--------------+
+1 row in set (0.004 sec)
+
+--------------
+-- 对照：只改不越界的 177 行（在事务中，随后回滚）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0 AND s_acctbal >= -900
+--------------
+
+Query OK, 177 rows affected (0.021 sec)
+Rows matched: 177  Changed: 177  Warnings: 0
+
+--------------
+SELECT 'A4 对照（未提交）' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++--------------------------+----------+------------+
+| step                     | neg_rows | neg_sum    |
++--------------------------+----------+------------+
+| A4 对照（未提交）        |      198 | -119401.13 |
++--------------------------+----------+------------+
+1 row in set (0.005 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (2a) 显式事务，以 COMMIT 结束
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   B1 合法修改：1 号 +1  → B2 越界 UPDATE（3819）→ B3 查：B1 的修改是否还在、负余额行是否被改
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   → B4 事务是否存活：同一 TX_ID；再改 2 号 +2 → COMMIT → B6 提交后的数据库状态
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'B0 事务开始' AS step, @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| step            | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+| B0 事务开始     |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.005 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 1
+--------------
+
+Query OK, 1 row affected (0.036 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'B1 合法修改之后' AS step, tx_id, state, isolation_level FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++-----------------------+---------+-----------------+-----------------+
+| step                  | tx_id   | state           | isolation_level |
++-----------------------+---------+-----------------+-----------------+
+| B1 合法修改之后       | 1040011 | EXPLICIT_ACTIVE | READ COMMITTED  |
++-----------------------+---------+-----------------+-----------------+
+1 row in set (0.044 sec)
+
+--------------
+SELECT 'B1 Step1（事务中）' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++-------------------------+----------+------------+--------------+
+| step                    | neg_rows | neg_sum    | neg_crc      |
++-------------------------+----------+------------+--------------+
+| B1 Step1（事务中）      |      198 | -101701.13 | 429359251554 |
++-------------------------+----------+------------+--------------+
+1 row in set (0.001 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0
+--------------
+
+ERROR 3819 (HY000) at line 41: check constraint violated
+--------------
+SELECT 'B3 Step3（失败语句之后）' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++----------------------------------+----------+------------+--------------+
+| step                             | neg_rows | neg_sum    | neg_crc      |
++----------------------------------+----------+------------+--------------+
+| B3 Step3（失败语句之后）         |      198 | -101701.13 | 429359251554 |
++----------------------------------+----------+------------+--------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT 'B3 1/2 号' AS step, s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++------------+-----------+-----------+
+| step       | s_suppkey | s_acctbal |
++------------+-----------+-----------+
+| B3 1/2 号  |         1 |   5756.94 |
+| B3 1/2 号  |         2 |   4032.68 |
++------------+-----------+-----------+
+2 rows in set (0.005 sec)
+
+--------------
+SELECT 'B4 事务仍在？' AS step, tx_id, state, isolation_level FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++--------------------+---------+-----------------+-----------------+
+| step               | tx_id   | state           | isolation_level |
++--------------------+---------+-----------------+-----------------+
+| B4 事务仍在？      | 1040011 | EXPLICIT_ACTIVE | READ COMMITTED  |
++--------------------+---------+-----------------+-----------------+
+1 row in set (0.005 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 2
+--------------
+
+Query OK, 1 row affected (0.001 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'B5 继续修改之后' AS step, s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++-----------------------+-----------+-----------+
+| step                  | s_suppkey | s_acctbal |
++-----------------------+-----------+-----------+
+| B5 继续修改之后       |         1 |   5756.94 |
+| B5 继续修改之后       |         2 |   4034.68 |
++-----------------------+-----------+-----------+
+2 rows in set (0.000 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.012 sec)
+
+--------------
+SELECT 'B6 COMMIT 之后（已无事务）' AS step, COUNT(*) AS sched_rows FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++------------------------------------+------------+
+| step                               | sched_rows |
++------------------------------------+------------+
+| B6 COMMIT 之后（已无事务）         |          0 |
++------------------------------------+------------+
+1 row in set (0.021 sec)
+
+--------------
+SELECT 'B6 1/2 号' AS step, s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++------------+-----------+-----------+
+| step       | s_suppkey | s_acctbal |
++------------+-----------+-----------+
+| B6 1/2 号  |         1 |   5756.94 |
+| B6 1/2 号  |         2 |   4034.68 |
++------------+-----------+-----------+
+2 rows in set (0.001 sec)
+
+--------------
+SELECT 'B6 负余额行' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++-----------------+----------+------------+--------------+
+| step            | neg_rows | neg_sum    | neg_crc      |
++-----------------+----------+------------+--------------+
+| B6 负余额行     |      198 | -101701.13 | 429359251554 |
++-----------------+----------+------------+--------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (2b) 显式事务，以 ROLLBACK 结束（起点为 2a 提交后的状态：1 号 5756.94、2 号 4034.68）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 10 WHERE s_suppkey = 1
+--------------
+
+Query OK, 1 row affected (0.001 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+ERROR 3819 (HY000) at line 57: check constraint violated
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0
+--------------
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 20 WHERE s_suppkey = 2
+--------------
+
+Query OK, 1 row affected (0.007 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'C3 ROLLBACK 之前' AS step, s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++--------------------+-----------+-----------+
+| step               | s_suppkey | s_acctbal |
++--------------------+-----------+-----------+
+| C3 ROLLBACK 之前   |         1 |   5766.94 |
+| C3 ROLLBACK 之前   |         2 |   4054.68 |
++--------------------+-----------+-----------+
+2 rows in set (0.000 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT 'C4 ROLLBACK 之后' AS step, s_suppkey, s_acctbal FROM e09_supplier WHERE s_suppkey IN (1, 2) ORDER BY s_suppkey
+--------------
+
++--------------------+-----------+-----------+
+| step               | s_suppkey | s_acctbal |
++--------------------+-----------+-----------+
+| C4 ROLLBACK 之后   |         1 |   5756.94 |
+| C4 ROLLBACK 之后   |         2 |   4034.68 |
++--------------------+-----------+-----------+
+2 rows in set (0.001 sec)
+
+--------------
+SELECT 'C4 负余额行' AS step, COUNT(*) AS neg_rows, SUM(s_acctbal) AS neg_sum, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_acctbal))) AS neg_crc FROM e09_supplier WHERE s_acctbal < 0
+--------------
+
++-----------------+----------+------------+--------------+
+| step            | neg_rows | neg_sum    | neg_crc      |
++-----------------+----------+------------+--------------+
+| C4 负余额行     |      198 | -101701.13 | 429359251554 |
++-----------------+----------+------------+--------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (2c) 指导书写法：start transaction; … end;   —— END 不是 MySQL/OB 的事务语句
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ---------------------------------------------------------------------------
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 100 WHERE s_suppkey = 1
+--------------
+
+Query OK, 1 row affected (0.001 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+END
+--------------
+
+ERROR 1064 (42000) at line 69: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'END' at line 1
+--------------
+SELECT 'D1 END 之后：事务还在吗' AS step, COUNT(*) AS sched_rows FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++---------------------------------+------------+
+| step                            | sched_rows |
++---------------------------------+------------+
+| D1 END 之后：事务还在吗         |          1 |
++---------------------------------+------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT 'D1 1 号（本会话可见）' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++-------------------------------+-----------+
+| step                          | s_acctbal |
++-------------------------------+-----------+
+| D1 1 号（本会话可见）         |   5856.94 |
++-------------------------------+-----------+
+1 row in set (0.002 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'D2 ROLLBACK 之后' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++--------------------+-----------+
+| step               | s_acctbal |
++--------------------+-----------+
+| D2 ROLLBACK 之后   |   5756.94 |
++--------------------+-----------+
+1 row in set (0.001 sec)
+
+--------------
+-- 复原 1、2 号（按金表），整表与金表一致
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal WHERE e.s_suppkey IN (1, 2)
+--------------
+
+Query OK, 2 rows affected (0.032 sec)
+Rows matched: 2  Changed: 2  Warnings: 0
+
+--------------
+SELECT 'Z 复原后与金表比较' AS step, (SELECT SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_address, s_nationkey, s_phone, s_acctbal, s_comment))) FROM e09_supplier) AS copy_crc,
+       (SELECT SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_address, s_nationkey, s_phone, s_acctbal, s_comment))) FROM supplier) AS gold_crc
+--------------
+
++----------------------------+---------------+---------------+
+| step                       | copy_crc      | gold_crc      |
++----------------------------+---------------+---------------+
+| Z 复原后与金表比较         | 4264789146345 | 4264789146345 |
++----------------------------+---------------+---------------+
+1 row in set (0.012 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:36:31 +0800 | exit=0 | wall=3s | log=logs/exp09/t1_check_update_err.log

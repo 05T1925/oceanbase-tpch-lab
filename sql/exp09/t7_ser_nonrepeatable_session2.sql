@@ -1,0 +1,17 @@
+-- t7_ser_nonrepeatable · T7 可串行化（SERIALIZABLE）× 不可重复读 —— s2（窗口2）：事务 T2（修改并提交）
+-- 由 scripts/txn_harness.py 生成，勿手改。人工复现：按 logs/exp09/t7_ser_nonrepeatable.md 末尾表格的步骤号，
+-- 在对应窗口逐条粘贴执行（不要整份粘贴）；阻塞的语句会停住，按表格切到另一窗口继续。
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation;
+-- [步骤 2] 窗口2 身份
+SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now;
+-- [步骤 5] 整个会话生效
+SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE;
+-- [步骤 7] 预期：= SERIALIZABLE；隔离级别取证（窗口2）
+SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id;
+-- [步骤 9] Step1 创建并发事务 T1、T2
+START TRANSACTION;
+-- [步骤 11] 预期：影响 1 行；Step3 T2 修改
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 1000 WHERE s_suppkey = 1;
+-- [步骤 12] Step3 T2 提交
+COMMIT;

@@ -1,0 +1,231 @@
+-- run_sql.sh | start=2026-11-17 12:55:45 +0800 | sql=sql/exp09/t10_lock_syntax_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:55:46 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221500596 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T10 用户可用的锁语法探针 —— 单会话，run_sql.sh -f 运行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书 §1.2.5.2："OceanBase 不支持表锁，只支持行锁，且只存在互斥行锁"。逐条试 MySQL / Oracle 风格的锁语句，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 能执行的再查本会话在 GV$OB_LOCKS 中的锁（会话 → tx_id 经 GV$OB_TRANSACTION_SCHEDULERS 对应）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 是否真正阻塞其他会话见 logs/exp09/t10_lock_tables.md。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① MySQL 表锁
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+LOCK TABLES e09_supplier WRITE
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SELECT 'L1 LOCK TABLES 之后' AS step, COUNT(*) AS my_locks FROM oceanbase.GV$OB_LOCKS l JOIN oceanbase.GV$OB_TRANSACTION_SCHEDULERS s ON s.tx_id = l.trans_id WHERE s.session_id = CONNECTION_ID()
+--------------
+
++-----------------------+----------+
+| step                  | my_locks |
++-----------------------+----------+
+| L1 LOCK TABLES 之后   |        0 |
++-----------------------+----------+
+1 row in set (0.029 sec)
+
+--------------
+UNLOCK TABLES
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+LOCK TABLES e09_supplier READ
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UNLOCK TABLES
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ② Oracle 风格表锁
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+LOCK TABLE e09_supplier IN EXCLUSIVE MODE
+--------------
+
+ERROR 1064 (42000) at line 16: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'IN EXCLUSIVE MODE' at line 1
+--------------
+-- ③ 共享锁读：FOR SHARE（MySQL 8.0）、LOCK IN SHARE MODE（MySQL 5.7）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1064 (42000) at line 19: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'SHARE' at line 1
+--------------
+SELECT 'S1 FOR SHARE' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1 FOR SHARE
+--------------
+
+--------------
+SELECT 'S2 LOCK IN SHARE MODE' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1 LOCK IN SHARE MODE
+--------------
+
++-----------------------+-----------+
+| step                  | s_acctbal |
++-----------------------+-----------+
+| S2 LOCK IN SHARE MODE |   5755.94 |
++-----------------------+-----------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT 'S3 本会话持有的锁' AS step, l.type, l.id2, l.lmode FROM oceanbase.GV$OB_LOCKS l JOIN oceanbase.GV$OB_TRANSACTION_SCHEDULERS s ON s.tx_id = l.trans_id WHERE s.session_id = CONNECTION_ID()
+--------------
+
++--------------------------+------+-------------------+-------+
+| step                     | type | id2               | lmode |
++--------------------------+------+-------------------+-------+
+| S3 本会话持有的锁        | TR   | 1044529-{"INT":1} | X     |
+| S3 本会话持有的锁        | TX   | NULL              | X     |
+| S3 本会话持有的锁        | TM   | NULL              | RX    |
++--------------------------+------+-------------------+-------+
+3 rows in set (0.045 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ④ FOR UPDATE 的变体：NOWAIT / WAIT n / SKIP LOCKED
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'U1 FOR UPDATE' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1 FOR UPDATE
+--------------
+
++---------------+-----------+
+| step          | s_acctbal |
++---------------+-----------+
+| U1 FOR UPDATE |   5755.94 |
++---------------+-----------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT 'U2 FOR UPDATE NOWAIT' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 2 FOR UPDATE NOWAIT
+--------------
+
++----------------------+-----------+
+| step                 | s_acctbal |
++----------------------+-----------+
+| U2 FOR UPDATE NOWAIT |   4032.68 |
++----------------------+-----------+
+1 row in set (0.007 sec)
+
+--------------
+SELECT 'U3 FOR UPDATE WAIT 1' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 3 FOR UPDATE WAIT 1
+--------------
+
++----------------------+-----------+
+| step                 | s_acctbal |
++----------------------+-----------+
+| U3 FOR UPDATE WAIT 1 |   4192.40 |
++----------------------+-----------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT 'U4 FOR UPDATE SKIP LOCKED' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 4 FOR UPDATE SKIP LOCKED
+--------------
+
+ERROR 1064 (42000) at line 28: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'SKIP LOCKED' at line 1
+--------------
+SELECT 'U5 本会话持有的锁' AS step, l.type, l.id2, l.lmode FROM oceanbase.GV$OB_LOCKS l JOIN oceanbase.GV$OB_TRANSACTION_SCHEDULERS s ON s.tx_id = l.trans_id WHERE s.session_id = CONNECTION_ID() ORDER BY l.type, l.id2
+--------------
+
++--------------------------+------+-------------------+-------+
+| step                     | type | id2               | lmode |
++--------------------------+------+-------------------+-------+
+| U5 本会话持有的锁        | TM   | NULL              | RX    |
+| U5 本会话持有的锁        | TR   | 1044530-{"INT":1} | X     |
+| U5 本会话持有的锁        | TR   | 1044530-{"INT":2} | X     |
+| U5 本会话持有的锁        | TR   | 1044530-{"INT":3} | X     |
+| U5 本会话持有的锁        | TX   | NULL              | X     |
++--------------------------+------+-------------------+-------+
+5 rows in set (0.044 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:55:46 +0800 | exit=0 | wall=1s | log=logs/exp09/t10_lock_syntax_err.log

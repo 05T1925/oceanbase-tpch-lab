@@ -1,0 +1,74 @@
+-- txn_harness 1.1 | scenario=t3_ddl_commit | start=2026-11-17 13:01:48.555790 | end=2026-11-17 13:01:50.938667 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501000, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:49.126262, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501001, cli=13:01:49.127
+-- session s2: conn_id=3221501002, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:49.267933, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501003, cli=13:01:49.270
+[setup] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.031 s)
+[setup] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.146 s)
+[setup] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.147 s)
+[setup] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.032 s)
+[13:01:49.272] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:49.272349 srv_after=2026-11-17 13:01:49.275666 cli_start=13:01:49.272 cli_end=13:01:49.273 elapsed=0.001862s
+    cols: conn_id | ac | iso | srv_now
+    3221501000 | 1 | READ-COMMITTED | 2026-11-17 13:01:49.273503
+    (1 rows)
+[13:01:49.276] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:49.276742 srv_after=2026-11-17 13:01:49.278898 cli_start=13:01:49.276 cli_end=13:01:49.277 elapsed=0.001218s
+    cols: conn_id | ac | iso | srv_now
+    3221501002 | 1 | READ-COMMITTED | 2026-11-17 13:01:49.277824
+    (1 rows)
+[13:01:49.280] #3 s2 SELECT n_nationkey, n_name, n_comment FROM e09_nation WHERE n_nationkey <= 1 ORDER BY n_nationkey
+    srv_before=2026-11-17 13:01:49.281075 srv_after=2026-11-17 13:01:49.288662 cli_start=13:01:49.280 cli_end=13:01:49.286 elapsed=0.006050s
+    cols: n_nationkey | n_name | n_comment
+    0 | ALGERIA | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio
+    1 | ARGENTINA | ly bold instructions haggle quickly across the blithely close dep
+    (2 rows)
+[13:01:49.289] #4 s1 START TRANSACTION
+    srv_before=2026-11-17 13:01:49.289753 srv_after=2026-11-17 13:01:49.291913 cli_start=13:01:49.289 cli_end=13:01:49.290 elapsed=0.001116s
+    OK rowcount=0 info=
+[13:01:49.293] #5 s1 ALTER TABLE e09_nation DROP COLUMN n_comment
+    srv_before=2026-11-17 13:01:49.294104 srv_after=2026-11-17 13:01:50.474261 cli_start=13:01:49.293 cli_end=13:01:50.472 elapsed=1.178794s
+    OK rowcount=0 info=
+[13:01:50.475] #6 s2 SELECT COUNT(*) AS has_n_comment FROM information_schema.COLUMNS WHERE table_schema = DATABASE() AND table_name = 'e09_nation' AND column_name = 'n_comment'
+    srv_before=2026-11-17 13:01:50.475345 srv_after=2026-11-17 13:01:50.497952 cli_start=13:01:50.475 cli_end=13:01:50.498 elapsed=0.022605s
+    cols: has_n_comment
+    0
+    (1 rows)
+[13:01:50.501] #7 s2 SELECT n_nationkey, n_name, n_comment FROM e09_nation WHERE n_nationkey <= 1 ORDER BY n_nationkey
+    srv_before=2026-11-17 13:01:50.499060 srv_after=2026-11-17 13:01:50.503401 cli_start=13:01:50.501 cli_end=13:01:50.504 elapsed=0.003066s
+    ERROR 1054: Unknown column 'n_comment' in 'field list'
+[13:01:50.507] #8 s1 ALTER TABLE e09_nation ADD COLUMN n_comment VARCHAR(152)
+    srv_before=2026-11-17 13:01:50.505555 srv_after=2026-11-17 13:01:50.590723 cli_start=13:01:50.507 cli_end=13:01:50.591 elapsed=0.083163s
+    OK rowcount=0 info=
+[13:01:50.594] #9 s1 COMMIT
+    srv_before=2026-11-17 13:01:50.591812 srv_after=2026-11-17 13:01:50.595172 cli_start=13:01:50.594 cli_end=13:01:50.595 elapsed=0.001285s
+    OK rowcount=0 info=
+[13:01:50.598] #10 s2 SELECT COUNT(*) AS has_n_comment FROM information_schema.COLUMNS WHERE table_schema = DATABASE() AND table_name = 'e09_nation' AND column_name = 'n_comment'
+    srv_before=2026-11-17 13:01:50.596261 srv_after=2026-11-17 13:01:50.599584 cli_start=13:01:50.598 cli_end=13:01:50.600 elapsed=0.001300s
+    cols: has_n_comment
+    1
+    (1 rows)
+[13:01:50.603] #11 s2 SELECT n_nationkey, n_name, n_comment FROM e09_nation WHERE n_nationkey <= 1 ORDER BY n_nationkey
+    srv_before=2026-11-17 13:01:50.600684 srv_after=2026-11-17 13:01:50.611494 cli_start=13:01:50.603 cli_end=13:01:50.612 elapsed=0.009723s
+    cols: n_nationkey | n_name | n_comment
+    0 | ALGERIA | NULL
+    1 | ARGENTINA | NULL
+    (2 rows)
+[13:01:50.616] #12 s2 SELECT COUNT(*) AS rows_total, COUNT(n_comment) AS non_null_comment FROM e09_nation
+    srv_before=2026-11-17 13:01:50.613670 srv_after=2026-11-17 13:01:50.621436 cli_start=13:01:50.616 cli_end=13:01:50.622 elapsed=0.005981s
+    cols: rows_total | non_null_comment
+    25 | 0
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.026 s)
+[teardown] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.071 s)
+[teardown] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.147 s)
+[teardown] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.052 s)
+-- checks: 3 ok / 0 mismatch

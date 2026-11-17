@@ -1,0 +1,25 @@
+-- t7_rc_dirty · T7 读已提交（READ COMMITTED）× 脏读 —— s1（窗口1）：事务 T1（写者）
+-- 由 scripts/txn_harness.py 生成，勿手改。人工复现：按 logs/exp09/t7_rc_dirty.md 末尾表格的步骤号，
+-- 在对应窗口逐条粘贴执行（不要整份粘贴）；阻塞的语句会停住，按表格切到另一窗口继续。
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation;
+-- [步骤 0] 准备数据（自动提交）
+DELETE FROM e09_supplier WHERE s_suppkey > 2000;
+UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment;
+-- [步骤 1] 窗口1 身份：CONNECTION_ID / autocommit / 隔离级别
+SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now;
+-- [步骤 4] 整个会话生效
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+-- [步骤 6] 预期：= READ-COMMITTED；隔离级别取证（窗口1）
+SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id;
+-- [步骤 9] 
+START TRANSACTION;
+-- [步骤 11] 预期：影响 1 行；Step3 T1 修改（未提交）
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 1000 WHERE s_suppkey = 1;
+-- [步骤 12] 预期：= 6755.94；T1 看得到自己的修改
+SELECT s_acctbal FROM e09_supplier WHERE s_suppkey = 1;
+-- [步骤 16] Step5 T1 回滚
+ROLLBACK;
+-- [收尾] 清理
+DELETE FROM e09_supplier WHERE s_suppkey > 2000;
+UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment;

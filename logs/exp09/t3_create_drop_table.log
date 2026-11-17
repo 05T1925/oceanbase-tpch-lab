@@ -1,0 +1,68 @@
+-- txn_harness 1.1 | scenario=t3_create_drop_table | start=2026-11-17 13:01:53.500637 | end=2026-11-17 13:01:55.147833 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501010, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:54.137621, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501011, cli=13:01:54.140
+-- session s2: conn_id=3221501012, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:54.333775, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501013, cli=13:01:54.337
+[setup] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.034 s)
+[setup] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.102 s)
+[setup] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.151 s)
+[setup] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.025 s)
+[13:01:54.339] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:54.337045 srv_after=2026-11-17 13:01:54.343182 cli_start=13:01:54.339 cli_end=13:01:54.344 elapsed=0.004725s
+    cols: conn_id | ac | iso | srv_now
+    3221501010 | 1 | READ-COMMITTED | 2026-11-17 13:01:54.340603
+    (1 rows)
+[13:01:54.349] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:54.346551 srv_after=2026-11-17 13:01:54.350991 cli_start=13:01:54.349 cli_end=13:01:54.351 elapsed=0.001992s
+    cols: conn_id | ac | iso | srv_now
+    3221501012 | 1 | READ-COMMITTED | 2026-11-17 13:01:54.348772
+    (1 rows)
+[13:01:54.355] #3 s1 START TRANSACTION
+    srv_before=2026-11-17 13:01:54.353188 srv_after=2026-11-17 13:01:54.356557 cli_start=13:01:54.355 cli_end=13:01:54.357 elapsed=0.001695s
+    OK rowcount=0 info=
+[13:01:54.360] #4 s1 CREATE TABLE e09_t3_tmp (id INT PRIMARY KEY, note VARCHAR(20))
+    srv_before=2026-11-17 13:01:54.358813 srv_after=2026-11-17 13:01:54.606346 cli_start=13:01:54.360 cli_end=13:01:54.607 elapsed=0.246682s
+    OK rowcount=0 info=
+[13:01:54.610] #5 s1 INSERT INTO e09_t3_tmp VALUES (1, 'row in txn')
+    srv_before=2026-11-17 13:01:54.608538 srv_after=2026-11-17 13:01:54.635958 cli_start=13:01:54.610 cli_end=13:01:54.637 elapsed=0.026194s
+    OK rowcount=1 info=
+[13:01:54.640] #6 s1 ROLLBACK
+    srv_before=2026-11-17 13:01:54.638153 srv_after=2026-11-17 13:01:54.642886 cli_start=13:01:54.640 cli_end=13:01:54.643 elapsed=0.002927s
+    OK rowcount=0 info=
+[13:01:54.649] #7 s2 SELECT COUNT(*) AS tbl FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e09_t3_tmp'
+    srv_before=2026-11-17 13:01:54.646160 srv_after=2026-11-17 13:01:54.668201 cli_start=13:01:54.649 cli_end=13:01:54.668 elapsed=0.019026s
+    cols: tbl
+    1
+    (1 rows)
+[13:01:54.672] #8 s2 SELECT * FROM e09_t3_tmp
+    srv_before=2026-11-17 13:01:54.670441 srv_after=2026-11-17 13:01:54.679374 cli_start=13:01:54.672 cli_end=13:01:54.679 elapsed=0.007665s
+    cols: id | note
+    1 | row in txn
+    (1 rows)
+[13:01:54.683] #9 s1 START TRANSACTION
+    srv_before=2026-11-17 13:01:54.681581 srv_after=2026-11-17 13:01:54.684933 cli_start=13:01:54.683 cli_end=13:01:54.685 elapsed=0.001767s
+    OK rowcount=0 info=
+[13:01:54.688] #10 s1 DROP TABLE e09_t3_tmp
+    srv_before=2026-11-17 13:01:54.686094 srv_after=2026-11-17 13:01:54.788851 cli_start=13:01:54.688 cli_end=13:01:54.789 elapsed=0.101073s
+    OK rowcount=0 info=
+[13:01:54.793] #11 s1 ROLLBACK
+    srv_before=2026-11-17 13:01:54.791162 srv_after=2026-11-17 13:01:54.793415 cli_start=13:01:54.793 cli_end=13:01:54.794 elapsed=0.001577s
+    OK rowcount=0 info=
+[13:01:54.797] #12 s2 SELECT COUNT(*) AS tbl FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e09_t3_tmp'
+    srv_before=2026-11-17 13:01:54.795678 srv_after=2026-11-17 13:01:54.801179 cli_start=13:01:54.797 cli_end=13:01:54.801 elapsed=0.004176s
+    cols: tbl
+    0
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.032 s)
+[teardown] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.098 s)
+[teardown] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.162 s)
+[teardown] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.025 s)
+-- checks: 3 ok / 0 mismatch

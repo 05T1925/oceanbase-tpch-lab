@@ -1,0 +1,74 @@
+-- txn_harness 1.1 | scenario=t3_ddl_implicit_commit | start=2026-11-17 13:01:55.167965 | end=2026-11-17 13:01:56.681922 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501015, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:55.845158, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501016, cli=13:01:55.850
+-- session s2: conn_id=3221501017, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:56.056711, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501018, cli=13:01:56.059
+[setup] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.026 s)
+[setup] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.134 s)
+[setup] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.157 s)
+[setup] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.061 s)
+[13:01:56.061] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:56.058874 srv_after=2026-11-17 13:01:56.062194 cli_start=13:01:56.061 cli_end=13:01:56.063 elapsed=0.001823s
+    cols: conn_id | ac | iso | srv_now
+    3221501015 | 1 | READ-COMMITTED | 2026-11-17 13:01:56.061106
+    (1 rows)
+[13:01:56.066] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:56.064474 srv_after=2026-11-17 13:01:56.067809 cli_start=13:01:56.066 cli_end=13:01:56.068 elapsed=0.001500s
+    cols: conn_id | ac | iso | srv_now
+    3221501017 | 1 | READ-COMMITTED | 2026-11-17 13:01:56.065579
+    (1 rows)
+[13:01:56.070] #3 s1 START TRANSACTION
+    srv_before=2026-11-17 13:01:56.068889 srv_after=2026-11-17 13:01:56.072221 cli_start=13:01:56.070 cli_end=13:01:56.072 elapsed=0.001616s
+    OK rowcount=0 info=
+[13:01:56.075] #4 s1 UPDATE e09_nation SET n_comment = 'T3 uncommitted update' WHERE n_nationkey = 0
+    srv_before=2026-11-17 13:01:56.073342 srv_after=2026-11-17 13:01:56.096314 cli_start=13:01:56.075 cli_end=13:01:56.097 elapsed=0.021315s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:01:56.100] #5 s2 SELECT n_comment FROM e09_nation WHERE n_nationkey = 0
+    srv_before=2026-11-17 13:01:56.098486 srv_after=2026-11-17 13:01:56.127862 cli_start=13:01:56.100 cli_end=13:01:56.128 elapsed=0.027948s
+    cols: n_comment
+    posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio
+    (1 rows)
+[13:01:56.132] #6 s2 SELECT session_id, tx_id, state FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = 3221501015
+    srv_before=2026-11-17 13:01:56.131131 srv_after=2026-11-17 13:01:56.136522 cli_start=13:01:56.132 cli_end=13:01:56.136 elapsed=0.004155s
+    cols: session_id | tx_id | state
+    3221501015 | 1045929 | EXPLICIT_ACTIVE
+    (1 rows)
+[13:01:56.139] #7 s1 ALTER TABLE e09_nation ADD COLUMN n_flag INT
+    srv_before=2026-11-17 13:01:56.137623 srv_after=2026-11-17 13:01:56.251206 cli_start=13:01:56.139 cli_end=13:01:56.250 elapsed=0.111248s
+    OK rowcount=0 info=
+[13:01:56.255] #8 s2 SELECT n_comment FROM e09_nation WHERE n_nationkey = 0
+    srv_before=2026-11-17 13:01:56.253345 srv_after=2026-11-17 13:01:56.268762 cli_start=13:01:56.255 cli_end=13:01:56.269 elapsed=0.014434s
+    cols: n_comment
+    T3 uncommitted update
+    (1 rows)
+[13:01:56.272] #9 s2 SELECT COUNT(*) AS tx_rows FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = 3221501015
+    srv_before=2026-11-17 13:01:56.270965 srv_after=2026-11-17 13:01:56.276445 cli_start=13:01:56.272 cli_end=13:01:56.277 elapsed=0.004604s
+    cols: tx_rows
+    0
+    (1 rows)
+[13:01:56.280] #10 s1 ROLLBACK
+    srv_before=2026-11-17 13:01:56.278615 srv_after=2026-11-17 13:01:56.281946 cli_start=13:01:56.280 cli_end=13:01:56.282 elapsed=0.001704s
+    OK rowcount=0 info=
+[13:01:56.287] #11 s2 SELECT n_comment FROM e09_nation WHERE n_nationkey = 0
+    srv_before=2026-11-17 13:01:56.285320 srv_after=2026-11-17 13:01:56.288661 cli_start=13:01:56.287 cli_end=13:01:56.289 elapsed=0.001587s
+    cols: n_comment
+    T3 uncommitted update
+    (1 rows)
+[13:01:56.292] #12 s2 SELECT COUNT(*) AS has_n_flag FROM information_schema.COLUMNS WHERE table_schema = DATABASE() AND table_name = 'e09_nation' AND column_name = 'n_flag'
+    srv_before=2026-11-17 13:01:56.290838 srv_after=2026-11-17 13:01:56.294151 cli_start=13:01:56.292 cli_end=13:01:56.294 elapsed=0.002174s
+    cols: has_n_flag
+    1
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.025 s)
+[teardown] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.092 s)
+[teardown] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.136 s)
+[teardown] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.112 s)
+-- checks: 6 ok / 0 mismatch

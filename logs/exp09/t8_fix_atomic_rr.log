@@ -1,0 +1,82 @@
+-- txn_harness 1.1 | scenario=t8_fix_atomic_rr | start=2026-11-17 13:02:28.178049 | end=2026-11-17 13:02:31.950701 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501194, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:28.569190, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501195, cli=13:02:28.573
+-- session s2: conn_id=3221501196, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:28.750400, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501197, cli=13:02:28.754
+[setup] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.001 s)
+[setup] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=0 (0.091 s)
+[13:02:28.755] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:28.753696 srv_after=2026-11-17 13:02:28.755866 cli_start=13:02:28.755 cli_end=13:02:28.756 elapsed=0.001224s
+    cols: conn_id | ac | iso | srv_now
+    3221501194 | 1 | READ-COMMITTED | 2026-11-17 13:02:28.754774
+    (1 rows)
+[13:02:28.759] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:28.756948 srv_after=2026-11-17 13:02:28.760252 cli_start=13:02:28.759 cli_end=13:02:28.760 elapsed=0.001376s
+    cols: conn_id | ac | iso | srv_now
+    3221501196 | 1 | READ-COMMITTED | 2026-11-17 13:02:28.759181
+    (1 rows)
+[13:02:28.763] #3 s1 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+    srv_before=2026-11-17 13:02:28.761324 srv_after=2026-11-17 13:02:28.763452 cli_start=13:02:28.763 cli_end=13:02:28.764 elapsed=0.001281s
+    OK rowcount=0 info=
+[13:02:28.767] #4 s2 SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+    srv_before=2026-11-17 13:02:28.765624 srv_after=2026-11-17 13:02:28.767883 cli_start=13:02:28.767 cli_end=13:02:28.768 elapsed=0.001155s
+    OK rowcount=0 info=
+[13:02:28.771] #5 s1 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:02:28.768966 srv_after=2026-11-17 13:02:28.771234 cli_start=13:02:28.771 cli_end=13:02:28.772 elapsed=0.001141s
+    cols: iso | conn_id
+    REPEATABLE-READ | 3221501194
+    (1 rows)
+[13:02:28.774] #6 s2 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:02:28.772288 srv_after=2026-11-17 13:02:28.775531 cli_start=13:02:28.774 cli_end=13:02:28.775 elapsed=0.001284s
+    cols: iso | conn_id
+    REPEATABLE-READ | 3221501196
+    (1 rows)
+[13:02:28.778] #7 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:02:28.776625 srv_after=2026-11-17 13:02:28.778821 cli_start=13:02:28.778 cli_end=13:02:28.779 elapsed=0.001212s
+    OK rowcount=0 info=
+[13:02:28.782] #8 s2 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:02:28.779898 srv_after=2026-11-17 13:02:28.783162 cli_start=13:02:28.782 cli_end=13:02:28.783 elapsed=0.001189s
+    OK rowcount=0 info=
+[13:02:28.786] #9 s1 START TRANSACTION
+    srv_before=2026-11-17 13:02:28.785346 srv_after=2026-11-17 13:02:28.787540 cli_start=13:02:28.786 cli_end=13:02:28.788 elapsed=0.001767s
+    OK rowcount=0 info=
+[13:02:28.791] #10 s2 START TRANSACTION
+    srv_before=2026-11-17 13:02:28.789761 srv_after=2026-11-17 13:02:28.791959 cli_start=13:02:28.791 cli_end=13:02:28.792 elapsed=0.001286s
+    OK rowcount=0 info=
+[13:02:28.795] #11 s2 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:28.793050 srv_after=2026-11-17 13:02:28.796412 cli_start=13:02:28.795 cli_end=13:02:28.796 elapsed=0.001395s
+    cols: c_acctbal
+    9889.89
+    (1 rows)
+[13:02:28.799] #12 s1 UPDATE e09_customer SET c_acctbal = c_acctbal - 100 WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:28.797503 srv_after=2026-11-17 13:02:28.799690 cli_start=13:02:28.799 cli_end=13:02:28.800 elapsed=0.001188s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:02:28.801] #13 s2 UPDATE e09_customer SET c_acctbal = c_acctbal - 100 WHERE c_custkey = 100    -- 已发出（预期阻塞）
+[13:02:31.812] #13… still blocked after 3 s (srv 2026-11-17 13:02:31.814583)
+[13:02:31.818] #14 s1 COMMIT
+    srv_before=2026-11-17 13:02:31.816866 srv_after=2026-11-17 13:02:31.832090 cli_start=13:02:31.818 cli_end=13:02:31.832 elapsed=0.013923s
+    OK rowcount=0 info=
+[13:02:31.823] #13 s2 RET UPDATE e09_customer SET c_acctbal = c_acctbal - 100 WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:28.800787 srv_after=2026-11-17 13:02:31.823375 cli_start=13:02:28.803 cli_end=13:02:31.823 elapsed=3.020150s
+    ERROR 6235: can't serialize access for this transaction
+[13:02:31.834] #15 join s2
+[13:02:31.838] #16 s2 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:31.836460 srv_after=2026-11-17 13:02:31.839749 cli_start=13:02:31.838 cli_end=13:02:31.839 elapsed=0.001564s
+    cols: c_acctbal
+    9889.89
+    (1 rows)
+[13:02:31.842] #17 s2 COMMIT
+    srv_before=2026-11-17 13:02:31.840834 srv_after=2026-11-17 13:02:31.852783 cli_start=13:02:31.842 cli_end=13:02:31.853 elapsed=0.010533s
+    OK rowcount=0 info=
+[13:02:31.856] #18 s1 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:31.854941 srv_after=2026-11-17 13:02:31.859305 cli_start=13:02:31.856 cli_end=13:02:31.858 elapsed=0.002362s
+    cols: c_acctbal
+    9789.89
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.002 s)
+[teardown] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=1 (0.064 s)
+-- checks: 4 ok / 0 mismatch

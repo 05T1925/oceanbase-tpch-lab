@@ -1,0 +1,110 @@
+-- txn_harness 1.1 | scenario=t11_case2_rc_insert_dup | start=2026-11-17 13:03:55.927079 | end=2026-11-17 13:03:59.564672 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501374, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:56.122948, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501375, cli=13:03:56.126
+-- session s2: conn_id=3221501376, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:56.281774, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501377, cli=13:03:56.284
+-- session mon: conn_id=3221501378, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:56.405152, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501379, cli=13:03:56.407
+[setup] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=0 (0.001 s)
+[setup] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=0 (0.003 s)
+[13:03:56.409] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:56.407341 srv_after=2026-11-17 13:03:56.409536 cli_start=13:03:56.409 cli_end=13:03:56.410 elapsed=0.001096s
+    cols: conn_id | ac | iso | srv_now
+    3221501374 | 1 | READ-COMMITTED | 2026-11-17 13:03:56.408423
+    (1 rows)
+[13:03:56.412] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:56.410606 srv_after=2026-11-17 13:03:56.412764 cli_start=13:03:56.412 cli_end=13:03:56.413 elapsed=0.001023s
+    cols: conn_id | ac | iso | srv_now
+    3221501376 | 1 | READ-COMMITTED | 2026-11-17 13:03:56.411674
+    (1 rows)
+[13:03:56.415] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:56.413844 srv_after=2026-11-17 13:03:56.415992 cli_start=13:03:56.415 cli_end=13:03:56.416 elapsed=0.001182s
+    cols: conn_id | ac | iso | srv_now
+    3221501378 | 1 | READ-COMMITTED | 2026-11-17 13:03:56.414916
+    (1 rows)
+[13:03:56.418] #4 s1 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+    srv_before=2026-11-17 13:03:56.417073 srv_after=2026-11-17 13:03:56.419187 cli_start=13:03:56.418 cli_end=13:03:56.419 elapsed=0.000981s
+    OK rowcount=0 info=
+[13:03:56.422] #5 s2 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+    srv_before=2026-11-17 13:03:56.420296 srv_after=2026-11-17 13:03:56.422451 cli_start=13:03:56.422 cli_end=13:03:56.423 elapsed=0.001525s
+    OK rowcount=0 info=
+[13:03:56.425] #6 s1 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:03:56.423531 srv_after=2026-11-17 13:03:56.426722 cli_start=13:03:56.425 cli_end=13:03:56.427 elapsed=0.001141s
+    cols: iso | conn_id
+    READ-COMMITTED | 3221501374
+    (1 rows)
+[13:03:56.429] #7 s2 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:03:56.427818 srv_after=2026-11-17 13:03:56.429963 cli_start=13:03:56.429 cli_end=13:03:56.430 elapsed=0.001006s
+    cols: iso | conn_id
+    READ-COMMITTED | 3221501376
+    (1 rows)
+[13:03:56.432] #8 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:03:56.431048 srv_after=2026-11-17 13:03:56.433224 cli_start=13:03:56.432 cli_end=13:03:56.433 elapsed=0.001184s
+    OK rowcount=0 info=
+[13:03:56.436] #9 s2 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:03:56.434312 srv_after=2026-11-17 13:03:56.436497 cli_start=13:03:56.436 cli_end=13:03:56.437 elapsed=0.001108s
+    OK rowcount=0 info=
+[13:03:56.439] #10 s1 START TRANSACTION
+    srv_before=2026-11-17 13:03:56.437566 srv_after=2026-11-17 13:03:56.439754 cli_start=13:03:56.439 cli_end=13:03:56.440 elapsed=0.001010s
+    OK rowcount=0 info=
+[13:03:56.442] #11 s2 START TRANSACTION
+    srv_before=2026-11-17 13:03:56.439754 srv_after=2026-11-17 13:03:56.441941 cli_start=13:03:56.442 cli_end=13:03:56.443 elapsed=0.000929s
+    OK rowcount=0 info=
+[13:03:56.445] #12 s1 SELECT * FROM e09_supplier WHERE s_suppkey = 2100 FOR UPDATE
+    srv_before=2026-11-17 13:03:56.443044 srv_after=2026-11-17 13:03:56.445205 cli_start=13:03:56.445 cli_end=13:03:56.446 elapsed=0.001074s
+    cols: s_suppkey | s_name | s_address | s_nationkey | s_phone | s_acctbal | s_comment
+    (0 rows)
+[13:03:56.448] #13 s2 SELECT * FROM e09_supplier WHERE s_suppkey = 2100 FOR UPDATE
+    srv_before=2026-11-17 13:03:56.446281 srv_after=2026-11-17 13:03:56.448436 cli_start=13:03:56.448 cli_end=13:03:56.449 elapsed=0.001019s
+    cols: s_suppkey | s_name | s_address | s_nationkey | s_phone | s_acctbal | s_comment
+    (0 rows)
+[13:03:56.451] #14 s1 INSERT INTO e09_supplier VALUES (2100, 'Supplier#000002100', 'p4 case2', 3, '13-000-000-2100', 0.00, 'T1')
+    srv_before=2026-11-17 13:03:56.449513 srv_after=2026-11-17 13:03:56.452778 cli_start=13:03:56.451 cli_end=13:03:56.453 elapsed=0.001637s
+    OK rowcount=1 info=
+[13:03:56.454] #15 s2 INSERT INTO e09_supplier VALUES (2100, 'Supplier#000002100', 'p4 case2', 3, '13-000-000-2100', 0.00, 'T2')    -- 已发出（预期阻塞）
+[13:03:59.469] #15… still blocked after 3 s (srv 2026-11-17 13:03:59.470830)
+[13:03:59.475] #16 s1 COMMIT
+    srv_before=2026-11-17 13:03:59.471886 srv_after=2026-11-17 13:03:59.486020 cli_start=13:03:59.475 cli_end=13:03:59.485 elapsed=0.010810s
+    OK rowcount=0 info=
+[13:03:59.487] #17 join s2
+[13:03:59.488] #15 s2 RET INSERT INTO e09_supplier VALUES (2100, 'Supplier#000002100', 'p4 case2', 3, '13-000-000-2100', 0.00, 'T2')
+    srv_before=2026-11-17 13:03:56.453879 srv_after=2026-11-17 13:03:59.488211 cli_start=13:03:56.455 cli_end=13:03:59.488 elapsed=3.032597s
+    ERROR 1062: Duplicate entry '2100' for key 'PRIMARY'
+[13:03:59.490] #18 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:03:59.489314 srv_after=2026-11-17 13:03:59.499174 cli_start=13:03:59.490 cli_end=13:03:59.499 elapsed=0.008578s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    (0 rows)
+[13:03:59.502] #19 mon SELECT session_id, tx_id, state, isolation_level, snapshot_version, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221501374, 3221501376) ORDER BY session_id
+    srv_before=2026-11-17 13:03:59.500254 srv_after=2026-11-17 13:03:59.505653 cli_start=13:03:59.502 cli_end=13:03:59.506 elapsed=0.003618s
+    cols: session_id | tx_id | state | isolation_level | snapshot_version | active_time
+    3221501376 | 1046766 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:03:56.441941
+    (1 rows)
+[13:03:59.508] #20 s1 START TRANSACTION
+    srv_before=2026-11-17 13:03:59.507804 srv_after=2026-11-17 13:03:59.509973 cli_start=13:03:59.508 cli_end=13:03:59.510 elapsed=0.001229s
+    OK rowcount=0 info=
+[13:03:59.512] #21 s1 SET ob_trx_lock_timeout = 2000000
+    srv_before=2026-11-17 13:03:59.511041 srv_after=2026-11-17 13:03:59.513301 cli_start=13:03:59.512 cli_end=13:03:59.513 elapsed=0.001145s
+    OK rowcount=0 info=
+[13:03:59.516] #22 s1 SELECT s_suppkey FROM e09_supplier WHERE s_suppkey = 2100 FOR UPDATE
+    srv_before=2026-11-17 13:03:59.514378 srv_after=2026-11-17 13:03:59.516525 cli_start=13:03:59.516 cli_end=13:03:59.517 elapsed=0.001118s
+    cols: s_suppkey
+    2100
+    (1 rows)
+[13:03:59.519] #23 s1 ROLLBACK
+    srv_before=2026-11-17 13:03:59.517626 srv_after=2026-11-17 13:03:59.519784 cli_start=13:03:59.519 cli_end=13:03:59.520 elapsed=0.001276s
+    OK rowcount=0 info=
+[13:03:59.522] #24 s2 ROLLBACK
+    srv_before=2026-11-17 13:03:59.520857 srv_after=2026-11-17 13:03:59.524089 cli_start=13:03:59.522 cli_end=13:03:59.524 elapsed=0.001713s
+    OK rowcount=0 info=
+[13:03:59.527] #25 mon SELECT s_suppkey, s_comment FROM e09_supplier WHERE s_suppkey = 2100
+    srv_before=2026-11-17 13:03:59.525198 srv_after=2026-11-17 13:03:59.528549 cli_start=13:03:59.527 cli_end=13:03:59.528 elapsed=0.001249s
+    cols: s_suppkey | s_comment
+    2100 | T1
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=1 (0.009 s)
+[teardown] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=0 (0.005 s)
+-- checks: 5 ok / 0 mismatch

@@ -1,0 +1,182 @@
+-- run_sql.sh | start=2026-11-17 12:59:07 +0800 | sql=sql/exp09/t12_lock_params.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:59:08 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221500817 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T12 锁管理参数（指导书 08 §1.2.5.8、§2.3.2）—— test 租户，只读
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 系统变量（会话 / 全局）：ob_trx_lock_timeout、ob_trx_timeout、ob_trx_idle_timeout、ob_query_timeout
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 配置项（参数）：enable_early_lock_release、trx_try_wait_lock_timeout（V3.1 起弃用）、死锁检测相关
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT @@session.ob_trx_lock_timeout AS s_lock, @@global.ob_trx_lock_timeout AS g_lock,
+       @@session.ob_query_timeout AS s_query, @@global.ob_query_timeout AS g_query,
+       @@session.ob_trx_timeout AS s_trx, @@global.ob_trx_timeout AS g_trx,
+       @@session.ob_trx_idle_timeout AS s_idle, @@global.ob_trx_idle_timeout AS g_idle
+--------------
+
++--------+--------+----------+----------+-------------+-------------+-------------+-------------+
+| s_lock | g_lock | s_query  | g_query  | s_trx       | g_trx       | s_idle      | g_idle      |
++--------+--------+----------+----------+-------------+-------------+-------------+-------------+
+|     -1 |     -1 | 10000000 | 10000000 | 86400000000 | 86400000000 | 86400000000 | 86400000000 |
++--------+--------+----------+----------+-------------+-------------+-------------+-------------+
+1 row in set (0.000 sec)
+
+--------------
+SHOW VARIABLES LIKE 'ob_trx%'
+--------------
+
++---------------------+-------------+
+| Variable_name       | Value       |
++---------------------+-------------+
+| ob_trx_idle_timeout | 86400000000 |
+| ob_trx_lock_timeout | -1          |
+| ob_trx_timeout      | 86400000000 |
++---------------------+-------------+
+3 rows in set (0.001 sec)
+
+--------------
+SHOW VARIABLES LIKE 'ob_query_timeout'
+--------------
+
++------------------+----------+
+| Variable_name    | Value    |
++------------------+----------+
+| ob_query_timeout | 10000000 |
++------------------+----------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT variable_name, variable_value FROM information_schema.SESSION_VARIABLES WHERE variable_name IN ('ob_trx_lock_timeout', 'ob_trx_timeout', 'ob_trx_idle_timeout', 'ob_query_timeout', 'innodb_lock_wait_timeout', 'lock_wait_timeout')
+--------------
+
++---------------------+----------------+
+| variable_name       | variable_value |
++---------------------+----------------+
+| lock_wait_timeout   | 31536000       |
+| ob_query_timeout    | 10000000       |
+| ob_trx_timeout      | 86400000000    |
+| ob_trx_idle_timeout | 86400000000    |
+| ob_trx_lock_timeout | -1             |
++---------------------+----------------+
+5 rows in set (0.032 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'enable_early_lock_release'
+--------------
+
++-------+----------+-----------+----------+---------------------------+-----------+-------+---------------------------+----------+--------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name                      | data_type | value | info                      | section  | scope  | source  | edit_level        |
++-------+----------+-----------+----------+---------------------------+-----------+-------+---------------------------+----------+--------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | enable_early_lock_release | NULL      | True  | enable early lock release | OBSERVER | TENANT | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+---------------------------+-----------+-------+---------------------------+----------+--------+---------+-------------------+
+1 row in set (0.062 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'trx_try_wait_lock_timeout'
+--------------
+
+Empty set (0.007 sec)
+
+--------------
+SHOW PARAMETERS LIKE '%deadlock%'
+--------------
+
+Empty set (0.005 sec)
+
+--------------
+SELECT name, value, scope, edit_level, info FROM oceanbase.GV$OB_PARAMETERS
+ WHERE name IN ('enable_early_lock_release', 'trx_try_wait_lock_timeout', '_lcl_op_interval', 'trx_2pc_retry_interval')
+    OR name LIKE '%deadlock%' OR name LIKE '%lock_wait%' ORDER BY name
+--------------
+
++---------------------------+-------+---------+-------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| name                      | value | scope   | edit_level        | info                                                                                                                                                                                     |
++---------------------------+-------+---------+-------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| enable_early_lock_release | True  | TENANT  | DYNAMIC_EFFECTIVE | enable early lock release                                                                                                                                                                |
+| trx_2pc_retry_interval    | 100ms | CLUSTER | DYNAMIC_EFFECTIVE | the time interval between the retries in case of failure during a transaction\'s two-phase commit phase. Range: [1ms,5000ms]                                                             |
+| _lcl_op_interval          | 30ms  | CLUSTER | DYNAMIC_EFFECTIVE | Scan interval for every detector node, smaller interval support larger deadlock scale, but cost more system resource. 0ms means disable deadlock, default value is 30ms. Range:[0ms, 1s] |
++---------------------------+-------+---------+-------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+3 rows in set (0.008 sec)
+
+--------------
+-- 事务调度视图中的 CAN_EARLY_LOCK_RELEASE 列（与 enable_early_lock_release 对应）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal WHERE s_suppkey = 1
+--------------
+
+Query OK, 0 rows affected (0.029 sec)
+Rows matched: 1  Changed: 0  Warnings: 0
+
+--------------
+SELECT tx_id, state, can_early_lock_release FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++---------+-----------------+------------------------+
+| tx_id   | state           | can_early_lock_release |
++---------+-----------------+------------------------+
+| 1045212 | EXPLICIT_ACTIVE | TRUE                   |
++---------+-----------------+------------------------+
+1 row in set (0.007 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:59:08 +0800 | exit=0 | wall=1s | log=logs/exp09/t12_lock_params.log

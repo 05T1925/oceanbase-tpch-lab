@@ -1,0 +1,91 @@
+-- txn_harness 1.1 | scenario=t10_ddl_vs_dml | start=2026-11-17 13:03:01.473696 | end=2026-11-17 13:03:02.613426 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501265, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:01.906002, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501266, cli=13:03:01.907
+-- session s2: conn_id=3221501267, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:02.054654, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501268, cli=13:03:02.057
+-- session mon: conn_id=3221501269, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:02.182868, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501270, cli=13:03:02.185
+[setup] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.024 s)
+[setup] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.078 s)
+[setup] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.113 s)
+[setup] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.033 s)
+[13:03:02.186] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:02.185057 srv_after=2026-11-17 13:03:02.187211 cli_start=13:03:02.186 cli_end=13:03:02.187 elapsed=0.001135s
+    cols: conn_id | ac | iso | srv_now
+    3221501265 | 1 | READ-COMMITTED | 2026-11-17 13:03:02.186132
+    (1 rows)
+[13:03:02.190] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:02.188292 srv_after=2026-11-17 13:03:02.191532 cli_start=13:03:02.190 cli_end=13:03:02.191 elapsed=0.001411s
+    cols: conn_id | ac | iso | srv_now
+    3221501267 | 1 | READ-COMMITTED | 2026-11-17 13:03:02.190452
+    (1 rows)
+[13:03:02.193] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:02.192604 srv_after=2026-11-17 13:03:02.194778 cli_start=13:03:02.193 cli_end=13:03:02.194 elapsed=0.001131s
+    cols: conn_id | ac | iso | srv_now
+    3221501269 | 1 | READ-COMMITTED | 2026-11-17 13:03:02.193707
+    (1 rows)
+[13:03:02.197] #4 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:03:02.196948 srv_after=2026-11-17 13:03:02.199128 cli_start=13:03:02.197 cli_end=13:03:02.198 elapsed=0.001130s
+    OK rowcount=0 info=
+[13:03:02.200] #5 s2 SET ob_query_timeout = 30000000
+    srv_before=2026-11-17 13:03:02.199128 srv_after=2026-11-17 13:03:02.201286 cli_start=13:03:02.200 cli_end=13:03:02.201 elapsed=0.001110s
+    OK rowcount=0 info=
+[13:03:02.203] #6 s1 START TRANSACTION
+    srv_before=2026-11-17 13:03:02.202371 srv_after=2026-11-17 13:03:02.204558 cli_start=13:03:02.203 cli_end=13:03:02.204 elapsed=0.001180s
+    OK rowcount=0 info=
+[13:03:02.207] #7 s1 UPDATE e09_nation SET n_comment = 'T10 dml' WHERE n_nationkey = 1
+    srv_before=2026-11-17 13:03:02.205637 srv_after=2026-11-17 13:03:02.211053 cli_start=13:03:02.207 cli_end=13:03:02.211 elapsed=0.004567s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:03:02.213] #8 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:03:02.212139 srv_after=2026-11-17 13:03:02.220821 cli_start=13:03:02.213 cli_end=13:03:02.221 elapsed=0.007487s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046355 | TM | 200118 | NULL | RX | NONE | 8916 | 0 | 0
+    1046355 | TR | 200118 | 1046355-{"INT":1} | X | NONE | 5842 | 0 | 0
+    1046355 | TX | 1046355 | NULL | X | NONE | 7006 | 0 | 0
+    (3 rows)
+[13:03:02.224] #9 s2 ALTER TABLE e09_nation ADD COLUMN n_t10 INT
+    srv_before=2026-11-17 13:03:02.222973 srv_after=2026-11-17 13:03:02.289144 cli_start=13:03:02.224 cli_end=13:03:02.288 elapsed=0.064594s
+    OK rowcount=0 info=
+[13:03:02.295] #10 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:03:02.291298 srv_after=2026-11-17 13:03:02.307536 cli_start=13:03:02.295 cli_end=13:03:02.307 elapsed=0.011633s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046355 | TM | 200118 | NULL | RX | NONE | 95242 | 0 | 0
+    1046355 | TR | 200118 | 1046355-{"INT":1} | X | NONE | 88201 | 0 | 0
+    1046355 | TX | 1046355 | NULL | X | NONE | 89417 | 0 | 0
+    (3 rows)
+[13:03:02.309] #11 mon SELECT session_id, tx_id, state, isolation_level, snapshot_version, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221501265, 3221501267) ORDER BY session_id
+    srv_before=2026-11-17 13:03:02.308620 srv_after=2026-11-17 13:03:02.313007 cli_start=13:03:02.309 cli_end=13:03:02.313 elapsed=0.003687s
+    cols: session_id | tx_id | state | isolation_level | snapshot_version | active_time
+    3221501265 | 1046355 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:03:02.203449
+    (1 rows)
+[13:03:02.315] #12 s1 UPDATE e09_nation SET n_comment = 'T10 dml 2' WHERE n_nationkey = 2
+    srv_before=2026-11-17 13:03:02.314078 srv_after=2026-11-17 13:03:02.318408 cli_start=13:03:02.315 cli_end=13:03:02.319 elapsed=0.003160s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:03:02.321] #13 s1 COMMIT
+    srv_before=2026-11-17 13:03:02.320603 srv_after=2026-11-17 13:03:02.334646 cli_start=13:03:02.321 cli_end=13:03:02.335 elapsed=0.013859s
+    OK rowcount=0 info=
+[13:03:02.336] #14 join s2
+[13:03:02.339] #15 mon SELECT n_nationkey, n_comment FROM e09_nation WHERE n_nationkey IN (1, 2) ORDER BY n_nationkey
+    srv_before=2026-11-17 13:03:02.337891 srv_after=2026-11-17 13:03:02.344353 cli_start=13:03:02.339 cli_end=13:03:02.344 elapsed=0.004681s
+    cols: n_nationkey | n_comment
+    1 | T10 dml
+    2 | T10 dml 2
+    (2 rows)
+[13:03:02.346] #16 mon SELECT COUNT(*) AS has_n_t10 FROM information_schema.COLUMNS WHERE table_schema = DATABASE() AND table_name = 'e09_nation' AND column_name = 'n_t10'
+    srv_before=2026-11-17 13:03:02.345431 srv_after=2026-11-17 13:03:02.348649 cli_start=13:03:02.346 cli_end=13:03:02.349 elapsed=0.002104s
+    cols: has_n_t10
+    1
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.026 s)
+[teardown] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.061 s)
+[teardown] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.135 s)
+[teardown] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.017 s)
+-- checks: 1 ok / 0 mismatch

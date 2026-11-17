@@ -1,0 +1,72 @@
+-- txn_harness 1.1 | scenario=t11_lockwait_autocommit | start=2026-11-17 13:03:37.130757 | end=2026-11-17 13:03:47.768016 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501347, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:37.386261, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501348, cli=13:03:37.389
+-- session s2: conn_id=3221501349, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:37.547146, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501350, cli=13:03:37.550
+-- session mon: conn_id=3221501351, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:37.759331, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501352, cli=13:03:37.762
+[setup] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=0 (0.001 s)
+[setup] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=0 (0.003 s)
+[13:03:37.764] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:37.762786 srv_after=2026-11-17 13:03:37.764966 cli_start=13:03:37.764 cli_end=13:03:37.765 elapsed=0.001340s
+    cols: conn_id | ac | iso | srv_now
+    3221501347 | 1 | READ-COMMITTED | 2026-11-17 13:03:37.763868
+    (1 rows)
+[13:03:37.768] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:37.767143 srv_after=2026-11-17 13:03:37.769350 cli_start=13:03:37.768 cli_end=13:03:37.769 elapsed=0.001211s
+    cols: conn_id | ac | iso | srv_now
+    3221501349 | 1 | READ-COMMITTED | 2026-11-17 13:03:37.768268
+    (1 rows)
+[13:03:37.772] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:37.770432 srv_after=2026-11-17 13:03:37.773712 cli_start=13:03:37.772 cli_end=13:03:37.773 elapsed=0.001343s
+    cols: conn_id | ac | iso | srv_now
+    3221501351 | 1 | READ-COMMITTED | 2026-11-17 13:03:37.772598
+    (1 rows)
+[13:03:37.776] #4 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:03:37.774816 srv_after=2026-11-17 13:03:37.776970 cli_start=13:03:37.776 cli_end=13:03:37.777 elapsed=0.001328s
+    OK rowcount=0 info=
+[13:03:37.779] #5 s2 SET ob_query_timeout = 8000000
+    srv_before=2026-11-17 13:03:37.778058 srv_after=2026-11-17 13:03:37.781313 cli_start=13:03:37.779 cli_end=13:03:37.781 elapsed=0.001424s
+    OK rowcount=0 info=
+[13:03:37.783] #6 s2 SET ob_trx_lock_timeout = 2000000
+    srv_before=2026-11-17 13:03:37.782395 srv_after=2026-11-17 13:03:37.784536 cli_start=13:03:37.783 cli_end=13:03:37.784 elapsed=0.001209s
+    OK rowcount=0 info=
+[13:03:37.787] #7 s2 SELECT @@autocommit AS ac, @@ob_query_timeout AS qt, @@ob_trx_lock_timeout AS lock_t
+    srv_before=2026-11-17 13:03:37.785627 srv_after=2026-11-17 13:03:37.788872 cli_start=13:03:37.787 cli_end=13:03:37.788 elapsed=0.001484s
+    cols: ac | qt | lock_t
+    1 | 8000000 | 2000000
+    (1 rows)
+[13:03:37.791] #8 s1 START TRANSACTION
+    srv_before=2026-11-17 13:03:37.789955 srv_after=2026-11-17 13:03:37.793204 cli_start=13:03:37.791 cli_end=13:03:37.792 elapsed=0.001180s
+    OK rowcount=0 info=
+[13:03:37.795] #9 s1 UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 1
+    srv_before=2026-11-17 13:03:37.794286 srv_after=2026-11-17 13:03:37.796490 cli_start=13:03:37.795 cli_end=13:03:37.796 elapsed=0.001403s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:03:37.799] #10 s2 UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 1
+    srv_before=2026-11-17 13:03:37.798672 srv_after=2026-11-17 13:03:45.703865 cli_start=13:03:37.799 cli_end=13:03:45.703 elapsed=7.904176s
+    ERROR 1205: Lock wait timeout exceeded; try restarting transaction
+[13:03:45.706] #11 s2 START TRANSACTION
+    srv_before=2026-11-17 13:03:45.706025 srv_after=2026-11-17 13:03:45.708172 cli_start=13:03:45.706 cli_end=13:03:45.707 elapsed=0.001072s
+    OK rowcount=0 info=
+[13:03:45.709] #12 s2 UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 1
+    srv_before=2026-11-17 13:03:45.709240 srv_after=2026-11-17 13:03:47.726056 cli_start=13:03:45.709 cli_end=13:03:47.724 elapsed=2.015483s
+    ERROR 1205: Lock wait timeout exceeded; try restarting transaction
+[13:03:47.727] #13 s2 ROLLBACK
+    srv_before=2026-11-17 13:03:47.727137 srv_after=2026-11-17 13:03:47.730394 cli_start=13:03:47.727 cli_end=13:03:47.729 elapsed=0.001695s
+    OK rowcount=0 info=
+[13:03:47.731] #14 mon SELECT sid, ret_code, ROUND(elapsed_time/1000000, 6) AS elapsed_s, retry_cnt, SUBSTR(query_sql, 1, 70) AS q FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = 3221501349 AND query_sql LIKE 'UPDATE%' ORDER BY request_time
+    srv_before=2026-11-17 13:03:47.731471 srv_after=2026-11-17 13:03:47.735823 cli_start=13:03:47.731 cli_end=13:03:47.735 elapsed=0.004212s
+    cols: sid | ret_code | elapsed_s | retry_cnt | q
+    3221501349 | -6003 | 7.903466 | 12 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 1
+    3221501349 | -6003 | 2.014224 | 3 | UPDATE e09_supplier SET s_acctbal = s_acctbal + 2 WHERE s_suppkey = 1
+    (2 rows)
+[13:03:47.737] #15 s1 ROLLBACK
+    srv_before=2026-11-17 13:03:47.737997 srv_after=2026-11-17 13:03:47.740166 cli_start=13:03:47.737 cli_end=13:03:47.739 elapsed=0.001218s
+    OK rowcount=0 info=
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_supplier WHERE s_suppkey > 2000
+        -> OK, rowcount=0 (0.002 s)
+[teardown] UPDATE e09_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey SET e.s_acctbal = g.s_acctbal, e.s_comment = g.s_comment WHERE e.s_acctbal <> g.s_acctbal OR e.s_comment <> g.s_comment
+        -> OK, rowcount=0 (0.003 s)
+-- checks: 1 ok / 0 mismatch

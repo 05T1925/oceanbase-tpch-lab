@@ -1,0 +1,55 @@
+-- txn_harness 1.1 | scenario=t7_global_isolation | start=2026-11-17 13:04:02.391470 | end=2026-11-17 13:04:03.294733 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501406, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:04:02.664621, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501407, cli=13:04:02.667
+-- session s2: conn_id=3221501408, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:04:02.821028, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501409, cli=13:04:02.824
+-- session s2@步骤7: conn_id=3221501410, autocommit=1, iso=REPEATABLE-READ, srv_now=2026-11-17 13:04:03.041536, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501411, cli=13:04:03.044
+-- session s2@步骤12: conn_id=3221501412, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:04:03.269764, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501413, cli=13:04:03.271
+[13:04:02.825] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:04:02.824277 srv_after=2026-11-17 13:04:02.827521 cli_start=13:04:02.825 cli_end=13:04:02.827 elapsed=0.001426s
+    cols: conn_id | ac | iso | srv_now
+    3221501406 | 1 | READ-COMMITTED | 2026-11-17 13:04:02.825383
+    (1 rows)
+[13:04:02.830] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:04:02.828615 srv_after=2026-11-17 13:04:02.830785 cli_start=13:04:02.830 cli_end=13:04:02.831 elapsed=0.001060s
+    cols: conn_id | ac | iso | srv_now
+    3221501408 | 1 | READ-COMMITTED | 2026-11-17 13:04:02.829697
+    (1 rows)
+[13:04:02.833] #3 s1 SELECT @@global.transaction_isolation AS glob, @@session.transaction_isolation AS sess
+    srv_before=2026-11-17 13:04:02.831841 srv_after=2026-11-17 13:04:02.835160 cli_start=13:04:02.833 cli_end=13:04:02.835 elapsed=0.001327s
+    cols: glob | sess
+    READ-COMMITTED | READ-COMMITTED
+    (1 rows)
+[13:04:02.837] #4 s1 SET GLOBAL transaction_isolation = 'REPEATABLE-READ'
+    srv_before=2026-11-17 13:04:02.836260 srv_after=2026-11-17 13:04:02.880856 cli_start=13:04:02.837 cli_end=13:04:02.875 elapsed=0.037946s
+    OK rowcount=0 info=
+[13:04:02.883] #5 s1 SELECT @@global.transaction_isolation AS glob, @@session.transaction_isolation AS sess
+    srv_before=2026-11-17 13:04:02.881941 srv_after=2026-11-17 13:04:02.885170 cli_start=13:04:02.883 cli_end=13:04:02.885 elapsed=0.001494s
+    cols: glob | sess
+    REPEATABLE-READ | READ-COMMITTED
+    (1 rows)
+[13:04:02.886] #6 disconnect s2 (srv 2026-11-17 13:04:02.894937)
+[13:04:02.900] #7 connect s2 -> {'conn_id': 3221501410, 'autocommit': 1, 'iso': 'REPEATABLE-READ', 'srv_now': datetime.datetime(2026, 11, 17, 13, 4, 3, 41536), 'user': 'root@%', 'db': 'tpch_2024212936', 'version': '5.7.25-OceanBase_CE-v4.2.1.7', 'side_conn_id': 3221501411, 'cli': 1794891843.0447319}
+[13:04:03.046] #8 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:04:03.044780 srv_after=2026-11-17 13:04:03.046958 cli_start=13:04:03.046 cli_end=13:04:03.047 elapsed=0.001595s
+    cols: conn_id | ac | iso | srv_now
+    3221501410 | 1 | REPEATABLE-READ | 2026-11-17 13:04:03.045877
+    (1 rows)
+[13:04:03.050] #9 s1 SET GLOBAL transaction_isolation = 'READ-COMMITTED'
+    srv_before=2026-11-17 13:04:03.049118 srv_after=2026-11-17 13:04:03.088317 cli_start=13:04:03.050 cli_end=13:04:03.083 elapsed=0.032835s
+    OK rowcount=0 info=
+[13:04:03.091] #10 s1 SELECT @@global.transaction_isolation AS glob
+    srv_before=2026-11-17 13:04:03.090524 srv_after=2026-11-17 13:04:03.092760 cli_start=13:04:03.091 cli_end=13:04:03.093 elapsed=0.001370s
+    cols: glob
+    READ-COMMITTED
+    (1 rows)
+[13:04:03.094] #11 disconnect s2 (srv 2026-11-17 13:04:03.096094)
+[13:04:03.100] #12 connect s2 -> {'conn_id': 3221501412, 'autocommit': 1, 'iso': 'READ-COMMITTED', 'srv_now': datetime.datetime(2026, 11, 17, 13, 4, 3, 269764), 'user': 'root@%', 'db': 'tpch_2024212936', 'version': '5.7.25-OceanBase_CE-v4.2.1.7', 'side_conn_id': 3221501413, 'cli': 1794891843.271893}
+[13:04:03.273] #13 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:04:03.271938 srv_after=2026-11-17 13:04:03.274128 cli_start=13:04:03.273 cli_end=13:04:03.274 elapsed=0.001167s
+    cols: conn_id | ac | iso | srv_now
+    3221501412 | 1 | READ-COMMITTED | 2026-11-17 13:04:03.273030
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] SET GLOBAL transaction_isolation = 'READ-COMMITTED'
+        -> OK, rowcount=0 (0.004 s)
+-- checks: 5 ok / 0 mismatch

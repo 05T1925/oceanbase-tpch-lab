@@ -1,0 +1,587 @@
+-- run_sql.sh | start=2026-11-17 12:54:39 +0800 | sql=sql/exp09/t5_savepoint_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:54:40 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221500524 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- T5 保存点（指导书 08 §2.1.5）—— 单会话，run_sql.sh -f 运行（含预期报错）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 表：e09_part。新行用 p_partkey 40001～40006 作为标记（金表最大 40000），查询条件 p_partkey > 40000。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书以 P_SIZE = 300 作标记，但它在 §2.1.6 自己规定 p_size ∈ [1, 50]，300 本身是非法数据；这里改用新主键作标记，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- p_size 取合法值 30。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'A0 事务前' AS step, COUNT(*) AS n FROM e09_part WHERE p_partkey > 40000
+--------------
+
++--------------+------+
+| step         | n    |
++--------------+------+
+| A0 事务前    |    0 |
++--------------+------+
+1 row in set (0.093 sec)
+
+--------------
+-- (A) 指导书的事务结构：查询 → 插入 → SAVEPOINT sp → 删除 → ROLLBACK TO sp → COMMIT → 查询
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'A1 Step1' AS step, COUNT(*) AS n FROM e09_part WHERE p_partkey > 40000
+--------------
+
++----------+------+
+| step     | n    |
++----------+------+
+| A1 Step1 |    0 |
++----------+------+
+1 row in set (0.001 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40001, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 901.00, 'T5-A inserted')
+--------------
+
+Query OK, 1 row affected (0.010 sec)
+
+--------------
+SAVEPOINT sp
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+DELETE FROM e09_part WHERE p_partkey = 40001
+--------------
+
+Query OK, 1 row affected (0.006 sec)
+
+--------------
+SELECT 'A4 删除后' AS step, COUNT(*) AS n FROM e09_part WHERE p_partkey > 40000
+--------------
+
++--------------+------+
+| step         | n    |
++--------------+------+
+| A4 删除后    |    0 |
++--------------+------+
+1 row in set (0.000 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'A5 回滚到 sp 后' AS step, p_partkey, p_size, p_comment FROM e09_part WHERE p_partkey > 40000
+--------------
+
++---------------------+-----------+--------+---------------+
+| step                | p_partkey | p_size | p_comment     |
++---------------------+-----------+--------+---------------+
+| A5 回滚到 sp 后     |     40001 |     30 | T5-A inserted |
++---------------------+-----------+--------+---------------+
+1 row in set (0.012 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.010 sec)
+
+--------------
+SELECT 'A7 提交后' AS step, p_partkey, p_size, p_comment FROM e09_part WHERE p_partkey > 40000
+--------------
+
++--------------+-----------+--------+---------------+
+| step         | p_partkey | p_size | p_comment     |
++--------------+-----------+--------+---------------+
+| A7 提交后    |     40001 |     30 | T5-A inserted |
++--------------+-----------+--------+---------------+
+1 row in set (0.000 sec)
+
+--------------
+-- (B) 三个位置的保存点：插入前 sp0 / 插入后 sp1 / 删除后 sp2，依次回滚到不同点
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SAVEPOINT sp0
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40002, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 902.00, 'T5-B inserted')
+--------------
+
+Query OK, 1 row affected (0.002 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40003, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 903.00, 'T5-B inserted')
+--------------
+
+Query OK, 1 row affected (0.012 sec)
+
+--------------
+SAVEPOINT sp1
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DELETE FROM e09_part WHERE p_partkey = 40001
+--------------
+
+Query OK, 1 row affected (0.000 sec)
+
+--------------
+SAVEPOINT sp2
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_part SET p_retailprice = p_retailprice + 1000 WHERE p_partkey = 40002
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'B1 全部执行后' AS step, p_partkey, p_retailprice FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++--------------------+-----------+---------------+
+| step               | p_partkey | p_retailprice |
++--------------------+-----------+---------------+
+| B1 全部执行后      |     40002 |       1902.00 |
+| B1 全部执行后      |     40003 |        903.00 |
++--------------------+-----------+---------------+
+2 rows in set (0.004 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp2
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'B2 回滚到 sp2（撤销 UPDATE）' AS step, p_partkey, p_retailprice FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++-------------------------------------+-----------+---------------+
+| step                                | p_partkey | p_retailprice |
++-------------------------------------+-----------+---------------+
+| B2 回滚到 sp2（撤销 UPDATE）        |     40002 |        902.00 |
+| B2 回滚到 sp2（撤销 UPDATE）        |     40003 |        903.00 |
++-------------------------------------+-----------+---------------+
+2 rows in set (0.000 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp1
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'B3 回滚到 sp1（撤销 DELETE）' AS step, p_partkey, p_retailprice FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++-------------------------------------+-----------+---------------+
+| step                                | p_partkey | p_retailprice |
++-------------------------------------+-----------+---------------+
+| B3 回滚到 sp1（撤销 DELETE）        |     40001 |        901.00 |
+| B3 回滚到 sp1（撤销 DELETE）        |     40002 |        902.00 |
+| B3 回滚到 sp1（撤销 DELETE）        |     40003 |        903.00 |
++-------------------------------------+-----------+---------------+
+3 rows in set (0.000 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp2
+--------------
+
+ERROR 1305 (42000) at line 37: savepoint does not exist
+--------------
+SELECT 'B4 sp2 已随回滚到 sp1 被删除（上一句应报 1305）' AS step
+--------------
+
++----------------------------------------------------------------+
+| step                                                           |
++----------------------------------------------------------------+
+| B4 sp2 已随回滚到 sp1 被删除（上一句应报 1305）                |
++----------------------------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp0
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'B5 回滚到 sp0（撤销两条 INSERT）' AS step, p_partkey, p_retailprice FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++-------------------------------------------+-----------+---------------+
+| step                                      | p_partkey | p_retailprice |
++-------------------------------------------+-----------+---------------+
+| B5 回滚到 sp0（撤销两条 INSERT）          |     40001 |        901.00 |
++-------------------------------------------+-----------+---------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40004, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 904.00, 'T5-B after sp0')
+--------------
+
+Query OK, 1 row affected (0.002 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SELECT 'B7 提交后' AS step, p_partkey, p_retailprice, p_comment FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++--------------+-----------+---------------+----------------+
+| step         | p_partkey | p_retailprice | p_comment      |
++--------------+-----------+---------------+----------------+
+| B7 提交后    |     40001 |        901.00 | T5-A inserted  |
+| B7 提交后    |     40004 |        904.00 | T5-B after sp0 |
++--------------+-----------+---------------+----------------+
+2 rows in set (0.003 sec)
+
+--------------
+-- (C) RELEASE SAVEPOINT：只删除保存点本身，不撤销任何修改
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40005, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 905.00, 'T5-C')
+--------------
+
+Query OK, 1 row affected (0.005 sec)
+
+--------------
+SAVEPOINT sp_r
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e09_part VALUES (40006, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 906.00, 'T5-C')
+--------------
+
+Query OK, 1 row affected (0.003 sec)
+
+--------------
+RELEASE SAVEPOINT sp_r
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp_r
+--------------
+
+ERROR 1305 (42000) at line 51: savepoint does not exist
+--------------
+SELECT 'C1 RELEASE 后再回滚到 sp_r（上一句应报 1305）' AS step, p_partkey FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++-----------------------------------------------------------+-----------+
+| step                                                      | p_partkey |
++-----------------------------------------------------------+-----------+
+| C1 RELEASE 后再回滚到 sp_r（上一句应报 1305）             |     40001 |
+| C1 RELEASE 后再回滚到 sp_r（上一句应报 1305）             |     40004 |
+| C1 RELEASE 后再回滚到 sp_r（上一句应报 1305）             |     40005 |
+| C1 RELEASE 后再回滚到 sp_r（上一句应报 1305）             |     40006 |
++-----------------------------------------------------------+-----------+
+4 rows in set (0.004 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+SELECT 'C2 提交后：40005、40006 都在' AS step, p_partkey FROM e09_part WHERE p_partkey > 40000 ORDER BY p_partkey
+--------------
+
++-------------------------------------+-----------+
+| step                                | p_partkey |
++-------------------------------------+-----------+
+| C2 提交后：40005、40006 都在        |     40001 |
+| C2 提交后：40005、40006 都在        |     40004 |
+| C2 提交后：40005、40006 都在        |     40005 |
+| C2 提交后：40005、40006 都在        |     40006 |
++-------------------------------------+-----------+
+4 rows in set (0.000 sec)
+
+--------------
+-- (D) 指导书写法：SAVE TRANSACTION savepoint_name / ROLLBACK savepoint_name（SQL Server 语法）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SAVE TRANSACTION sp_x
+--------------
+
+ERROR 1064 (42000) at line 58: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'SAVE TRANSACTION sp_x' at line 1
+--------------
+INSERT INTO e09_part VALUES (40007, 'p4 savepoint part', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 30, 'SM BOX', 907.00, 'T5-D')
+--------------
+
+Query OK, 1 row affected (0.007 sec)
+
+--------------
+ROLLBACK sp_x
+--------------
+
+ERROR 1064 (42000) at line 60: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'sp_x' at line 1
+--------------
+SELECT 'D1 两句都报 1064 后，事务仍在、40007 仍可见' AS step, p_partkey FROM e09_part WHERE p_partkey = 40007
+--------------
+
++-----------------------------------------------------------+-----------+
+| step                                                      | p_partkey |
++-----------------------------------------------------------+-----------+
+| D1 两句都报 1064 后，事务仍在、40007 仍可见               |     40007 |
++-----------------------------------------------------------+-----------+
+1 row in set (0.005 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'D2 ROLLBACK 后' AS step, COUNT(*) AS n FROM e09_part WHERE p_partkey = 40007
+--------------
+
++-----------------+------+
+| step            | n    |
++-----------------+------+
+| D2 ROLLBACK 后  |    0 |
++-----------------+------+
+1 row in set (0.005 sec)
+
+--------------
+-- (E) 回滚到保存点会释放保存点之后加的行锁（指导书 §1.2.5.5）：本会话自查 GV$OB_LOCKS
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_part SET p_retailprice = p_retailprice + 1 WHERE p_partkey = 1
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SAVEPOINT sp_lock
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e09_part SET p_retailprice = p_retailprice + 1 WHERE p_partkey = 2
+--------------
+
+Query OK, 1 row affected (0.007 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'E1 两行都被锁' AS step, l.type, l.id2, l.lmode FROM oceanbase.GV$OB_LOCKS l
+  JOIN oceanbase.GV$OB_TRANSACTION_SCHEDULERS s ON s.tx_id = l.trans_id
+ WHERE s.session_id = CONNECTION_ID() AND l.type = 'TR' ORDER BY l.id2
+--------------
+
++--------------------+------+-------------------+-------+
+| step               | type | id2               | lmode |
++--------------------+------+-------------------+-------+
+| E1 两行都被锁      | TR   | 1044279-{"INT":1} | X     |
+| E1 两行都被锁      | TR   | 1044279-{"INT":2} | X     |
++--------------------+------+-------------------+-------+
+2 rows in set (0.041 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp_lock
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'E2 回滚到 sp_lock 后' AS step, l.type, l.id2, l.lmode FROM oceanbase.GV$OB_LOCKS l
+  JOIN oceanbase.GV$OB_TRANSACTION_SCHEDULERS s ON s.tx_id = l.trans_id
+ WHERE s.session_id = CONNECTION_ID() AND l.type = 'TR' ORDER BY l.id2
+--------------
+
++--------------------------+------+-------------------+-------+
+| step                     | type | id2               | lmode |
++--------------------------+------+-------------------+-------+
+| E2 回滚到 sp_lock 后     | TR   | 1044279-{"INT":1} | X     |
++--------------------------+------+-------------------+-------+
+1 row in set (0.009 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (F) COMMIT / ROLLBACK 删除所有保存点（指导书 §1.2.1 (5)）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SAVEPOINT sp_f
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ROLLBACK TO SAVEPOINT sp_f
+--------------
+
+ERROR 1305 (42000) at line 84: savepoint does not exist
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 清理并核对 e09_part 与金表一致
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DELETE FROM e09_part WHERE p_partkey > 40000
+--------------
+
+Query OK, 4 rows affected (0.028 sec)
+
+--------------
+SELECT 'Z 清理后与金表比较' AS step,
+       (SELECT SUM(CRC32(CONCAT_WS('|', p_partkey, p_name, p_mfgr, p_brand, p_type, p_size, p_container, p_retailprice, p_comment))) FROM e09_part) AS copy_crc,
+       (SELECT SUM(CRC32(CONCAT_WS('|', p_partkey, p_name, p_mfgr, p_brand, p_type, p_size, p_container, p_retailprice, p_comment))) FROM part) AS gold_crc
+--------------
+
++----------------------------+----------------+----------------+
+| step                       | copy_crc       | gold_crc       |
++----------------------------+----------------+----------------+
+| Z 清理后与金表比较         | 85862315996157 | 85862315996157 |
++----------------------------+----------------+----------------+
+1 row in set (0.379 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:54:41 +0800 | exit=0 | wall=2s | log=logs/exp09/t5_savepoint_err.log

@@ -1,0 +1,76 @@
+-- txn_harness 1.1 | scenario=t8_fix_for_update | start=2026-11-17 13:02:20.731524 | end=2026-11-17 13:02:24.349007 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501171, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:21.011528, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501172, cli=13:02:21.016
+-- session s2: conn_id=3221501173, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:02:21.149580, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501174, cli=13:02:21.153
+[setup] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.003 s)
+[setup] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=0 (0.044 s)
+[13:02:21.154] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:21.151757 srv_after=2026-11-17 13:02:21.153950 cli_start=13:02:21.154 cli_end=13:02:21.155 elapsed=0.001352s
+    cols: conn_id | ac | iso | srv_now
+    3221501171 | 1 | READ-COMMITTED | 2026-11-17 13:02:21.152873
+    (1 rows)
+[13:02:21.158] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:02:21.156104 srv_after=2026-11-17 13:02:21.158276 cli_start=13:02:21.158 cli_end=13:02:21.159 elapsed=0.001144s
+    cols: conn_id | ac | iso | srv_now
+    3221501173 | 1 | READ-COMMITTED | 2026-11-17 13:02:21.157198
+    (1 rows)
+[13:02:21.161] #3 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:02:21.159353 srv_after=2026-11-17 13:02:21.161506 cli_start=13:02:21.161 cli_end=13:02:21.162 elapsed=0.001202s
+    OK rowcount=0 info=
+[13:02:21.165] #4 s2 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:02:21.162619 srv_after=2026-11-17 13:02:21.164780 cli_start=13:02:21.165 cli_end=13:02:21.166 elapsed=0.000970s
+    OK rowcount=0 info=
+[13:02:21.168] #5 s1 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:02:21.165852 srv_after=2026-11-17 13:02:21.168076 cli_start=13:02:21.168 cli_end=13:02:21.169 elapsed=0.001086s
+    cols: iso | conn_id
+    READ-COMMITTED | 3221501171
+    (1 rows)
+[13:02:21.171] #6 s2 SELECT @@transaction_isolation AS iso, CONNECTION_ID() AS conn_id
+    srv_before=2026-11-17 13:02:21.169156 srv_after=2026-11-17 13:02:21.171353 cli_start=13:02:21.171 cli_end=13:02:21.172 elapsed=0.001191s
+    cols: iso | conn_id
+    READ-COMMITTED | 3221501173
+    (1 rows)
+[13:02:21.174] #7 s1 START TRANSACTION
+    srv_before=2026-11-17 13:02:21.172428 srv_after=2026-11-17 13:02:21.174579 cli_start=13:02:21.174 cli_end=13:02:21.175 elapsed=0.001033s
+    OK rowcount=0 info=
+[13:02:21.178] #8 s2 START TRANSACTION
+    srv_before=2026-11-17 13:02:21.175659 srv_after=2026-11-17 13:02:21.177844 cli_start=13:02:21.178 cli_end=13:02:21.179 elapsed=0.000941s
+    OK rowcount=0 info=
+[13:02:21.181] #9 s1 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100 FOR UPDATE
+    srv_before=2026-11-17 13:02:21.178921 srv_after=2026-11-17 13:02:21.183223 cli_start=13:02:21.181 cli_end=13:02:21.183 elapsed=0.002195s
+    cols: c_acctbal
+    9889.89
+    (1 rows)
+[13:02:21.185] #10 s2 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100 FOR UPDATE    -- 已发出（预期阻塞）
+[13:02:24.192] #10… still blocked after 3 s (srv 2026-11-17 13:02:24.191562)
+[13:02:24.195] #11 s1 UPDATE e09_customer SET c_acctbal = 9889.89 - 100 WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:24.192638 srv_after=2026-11-17 13:02:24.195878 cli_start=13:02:24.195 cli_end=13:02:24.196 elapsed=0.001431s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:02:24.199] #12 s1 COMMIT
+    srv_before=2026-11-17 13:02:24.196954 srv_after=2026-11-17 13:02:24.251156 cli_start=13:02:24.199 cli_end=13:02:24.251 elapsed=0.052634s
+    OK rowcount=0 info=
+[13:02:24.209] #10 s2 RET SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100 FOR UPDATE
+    srv_before=2026-11-17 13:02:21.184302 srv_after=2026-11-17 13:02:24.207806 cli_start=13:02:21.187 cli_end=13:02:24.209 elapsed=3.022270s
+    cols: c_acctbal
+    9789.89
+    (1 rows)
+[13:02:24.253] #13 join s2
+[13:02:24.256] #14 s2 UPDATE e09_customer SET c_acctbal = 9789.89 - 100 WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:24.253319 srv_after=2026-11-17 13:02:24.257683 cli_start=13:02:24.256 cli_end=13:02:24.258 elapsed=0.002576s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:02:24.261] #15 s2 COMMIT
+    srv_before=2026-11-17 13:02:24.258780 srv_after=2026-11-17 13:02:24.268625 cli_start=13:02:24.261 cli_end=13:02:24.270 elapsed=0.008924s
+    OK rowcount=0 info=
+[13:02:24.273] #16 s1 SELECT c_acctbal FROM e09_customer WHERE c_custkey = 100
+    srv_before=2026-11-17 13:02:24.270792 srv_after=2026-11-17 13:02:24.272961 cli_start=13:02:24.273 cli_end=13:02:24.274 elapsed=0.001049s
+    cols: c_acctbal
+    9689.89
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.003 s)
+[teardown] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=1 (0.054 s)
+-- checks: 6 ok / 0 mismatch

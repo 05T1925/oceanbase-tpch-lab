@@ -1,0 +1,397 @@
+-- run_sql.sh | start=2026-11-17 12:56:38 +0800 | sql=sql/exp09/t7_isolation_syntax_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 12:56:39 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation
+--------------
+
++-----------------+--------------+-------------------------+
+| CONNECTION_ID() | @@autocommit | @@transaction_isolation |
++-----------------+--------------+-------------------------+
+|      3221500641 |            1 | READ-COMMITTED          |
++-----------------+--------------+-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T7 隔离级别的设置 / 查看语法（指导书 08 §1.2.3）—— 单会话，run_sql.sh -f 运行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 只改本会话的变量，不改 GLOBAL（GLOBAL 的可改性见 logs/exp09/t7_global_isolation.md）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 每次查看同时给出服务端为当前事务登记的级别（GV$OB_TRANSACTION_SCHEDULERS.isolation_level）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'V0 默认' AS step, @@transaction_isolation AS iso, @@session.transaction_isolation AS sess_iso, @@global.transaction_isolation AS glob_iso, @@tx_isolation AS tx_isolation_alias
+--------------
+
++-----------+----------------+----------------+----------------+--------------------+
+| step      | iso            | sess_iso       | glob_iso       | tx_isolation_alias |
++-----------+----------------+----------------+----------------+--------------------+
+| V0 默认   | READ-COMMITTED | READ-COMMITTED | READ-COMMITTED | READ-COMMITTED     |
++-----------+----------------+----------------+----------------+--------------------+
+1 row in set (0.000 sec)
+
+--------------
+SHOW VARIABLES LIKE 'transaction_isolation'
+--------------
+
++-----------------------+----------------+
+| Variable_name         | Value          |
++-----------------------+----------------+
+| transaction_isolation | READ-COMMITTED |
++-----------------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SHOW VARIABLES LIKE 'tx_isolation'
+--------------
+
++---------------+----------------+
+| Variable_name | Value          |
++---------------+----------------+
+| tx_isolation  | READ-COMMITTED |
++---------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 四种级别的 SET SESSION：RU 被映射为 RC，SERIALIZABLE 不被映射
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED
+--------------
+
+ERROR 1235 (0A000) at line 13: isolation level is not supported
+--------------
+SELECT 'V1 RU' AS step, @@transaction_isolation AS iso
+--------------
+
++-------+----------------+
+| step  | iso            |
++-------+----------------+
+| V1 RU | READ-COMMITTED |
++-------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'V2 RC' AS step, @@transaction_isolation AS iso
+--------------
+
++-------+----------------+
+| step  | iso            |
++-------+----------------+
+| V2 RC | READ-COMMITTED |
++-------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'V3 RR' AS step, @@transaction_isolation AS iso
+--------------
+
++-------+-----------------+
+| step  | iso             |
++-------+-----------------+
+| V3 RR | REPEATABLE-READ |
++-------+-----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL SERIALIZABLE
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'V4 SER' AS step, @@transaction_isolation AS iso
+--------------
+
++--------+--------------+
+| step   | iso          |
++--------+--------------+
+| V4 SER | SERIALIZABLE |
++--------+--------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 关键对照：当前为 SERIALIZABLE 时再设 RU —— 若"映射为 RC"则应变为 READ-COMMITTED；若"拒绝"则保持 SERIALIZABLE
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL READ UNCOMMITTED
+--------------
+
+ERROR 1235 (0A000) at line 22: isolation level is not supported
+--------------
+SELECT 'V4b 从 SER 设 RU' AS step, @@transaction_isolation AS iso
+--------------
+
++--------------------+--------------+
+| step               | iso          |
++--------------------+--------------+
+| V4b 从 SER 设 RU   | SERIALIZABLE |
++--------------------+--------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 用变量赋值的写法设置 RU
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET SESSION transaction_isolation = 'READ-UNCOMMITTED'
+--------------
+
+ERROR 1235 (0A000) at line 25: Isolation level READ-UNCOMMITTED not supported
+--------------
+SELECT 'V5 变量写法 RU' AS step, @@transaction_isolation AS iso
+--------------
+
++--------------------+--------------+
+| step               | iso          |
++--------------------+--------------+
+| V5 变量写法 RU     | SERIALIZABLE |
++--------------------+--------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 服务端登记：在 RU（已映射）下开一个事务，看 scheduler 视图
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++-----------+
+| s_acctbal |
++-----------+
+|   5755.94 |
++-----------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT 'V6 RU 下的事务' AS step, isolation_level FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++--------------------+-----------------+
+| step               | isolation_level |
++--------------------+-----------------+
+| V6 RU 下的事务     | SERIALIZABLE    |
++--------------------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ② 指导书 §1.2.3 方法(1)：START TRANSACTION ISOLATION LEVEL …（MySQL 没有这种写法）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION ISOLATION LEVEL REPEATABLE READ
+--------------
+
+ERROR 1064 (42000) at line 34: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ISOLATION LEVEL REPEATABLE READ' at line 1
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书的拼写 READ COMMITED / READ UNCOMMITED（少一个 T）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET TRANSACTION ISOLATION LEVEL READ COMMITED
+--------------
+
+ERROR 1064 (42000) at line 37: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'COMMITED' at line 1
+ERROR 1064 (42000) at line 38: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'UNCOMMITED' at line 1
+--------------
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITED
+--------------
+
+--------------
+-- ③ 指导书 §1.2.1 列出的 START TRANSACTION READ ONLY：只读事务中写入
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION READ ONLY
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'R1 只读事务中读' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++-----------------------+-----------+
+| step                  | s_acctbal |
++-----------------------+-----------+
+| R1 只读事务中读       |   5755.94 |
++-----------------------+-----------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e09_supplier SET s_acctbal = s_acctbal + 1 WHERE s_suppkey = 1
+--------------
+
+ERROR 1792 (25006) at line 44: Cannot execute statement in a READ ONLY transaction.
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'R2 只读事务回滚后' AS step, s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++--------------------------+-----------+
+| step                     | s_acctbal |
++--------------------------+-----------+
+| R2 只读事务回滚后        |   5755.94 |
++--------------------------+-----------+
+1 row in set (0.000 sec)
+
+--------------
+-- ④ "查看隔离级别"：事务内 SHOW VARIABLES 显示的是会话变量，SET TRANSACTION 设的"下一事务级别"看不出来
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT s_acctbal FROM e09_supplier WHERE s_suppkey = 1
+--------------
+
++-----------+
+| s_acctbal |
++-----------+
+|   5755.94 |
++-----------+
+1 row in set (0.000 sec)
+
+--------------
+SHOW VARIABLES LIKE 'transaction_isolation'
+--------------
+
++-----------------------+----------------+
+| Variable_name         | Value          |
++-----------------------+----------------+
+| transaction_isolation | READ-COMMITTED |
++-----------------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT 'S1 变量 vs 服务端登记' AS step, @@transaction_isolation AS var_iso, isolation_level AS server_iso FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id = CONNECTION_ID()
+--------------
+
++------------------------------+----------------+-----------------+
+| step                         | var_iso        | server_iso      |
++------------------------------+----------------+-----------------+
+| S1 变量 vs 服务端登记        | READ-COMMITTED | REPEATABLE READ |
++------------------------------+----------------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+COMMIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'S2 结束后' AS step, @@transaction_isolation AS iso
+--------------
+
++--------------+----------------+
+| step         | iso            |
++--------------+----------------+
+| S2 结束后    | READ-COMMITTED |
++--------------+----------------+
+1 row in set (0.000 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 12:56:39 +0800 | exit=0 | wall=1s | log=logs/exp09/t7_isolation_syntax_err.log

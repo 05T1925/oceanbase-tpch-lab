@@ -1,0 +1,82 @@
+-- txn_harness 1.1 | scenario=t4_insert_delete | start=2026-11-17 13:01:56.704480 | end=2026-11-17 13:01:57.530663 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501020, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:57.081015, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501021, cli=13:01:57.086
+-- session s2: conn_id=3221501022, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:01:57.276574, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501023, cli=13:01:57.280
+[setup] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.003 s)
+[setup] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=0 (0.070 s)
+[13:01:57.282] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:57.279831 srv_after=2026-11-17 13:01:57.283127 cli_start=13:01:57.282 cli_end=13:01:57.283 elapsed=0.001540s
+    cols: conn_id | ac | iso | srv_now
+    3221501020 | 1 | READ-COMMITTED | 2026-11-17 13:01:57.282041
+    (1 rows)
+[13:01:57.287] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:01:57.285396 srv_after=2026-11-17 13:01:57.288723 cli_start=13:01:57.287 cli_end=13:01:57.289 elapsed=0.001777s
+    cols: conn_id | ac | iso | srv_now
+    3221501022 | 1 | READ-COMMITTED | 2026-11-17 13:01:57.286556
+    (1 rows)
+[13:01:57.292] #3 s1 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.289833 srv_after=2026-11-17 13:01:57.331371 cli_start=13:01:57.292 cli_end=13:01:57.331 elapsed=0.039907s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[13:01:57.338] #4 s1 INSERT INTO e09_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (30001, 'Customer#000030001', 'p4 t4 addr', 0, '10-000-000-0001', -995.00, 'BUILDING', 'p4 t4 insert/delete')
+    srv_before=2026-11-17 13:01:57.335775 srv_after=2026-11-17 13:01:57.348872 cli_start=13:01:57.338 cli_end=13:01:57.348 elapsed=0.010744s
+    OK rowcount=1 info=
+[13:01:57.352] #5 s2 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.349974 srv_after=2026-11-17 13:01:57.356507 cli_start=13:01:57.352 cli_end=13:01:57.356 elapsed=0.004040s
+    cols: n | total
+    24 | -23861.19
+    (1 rows)
+[13:01:57.359] #6 s1 DELETE FROM e09_customer WHERE c_custkey = 30001
+    srv_before=2026-11-17 13:01:57.357610 srv_after=2026-11-17 13:01:57.368568 cli_start=13:01:57.359 cli_end=13:01:57.369 elapsed=0.010236s
+    OK rowcount=1 info=
+[13:01:57.372] #7 s1 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.370723 srv_after=2026-11-17 13:01:57.376181 cli_start=13:01:57.372 cli_end=13:01:57.376 elapsed=0.004102s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[13:01:57.379] #8 s1 START TRANSACTION
+    srv_before=2026-11-17 13:01:57.378335 srv_after=2026-11-17 13:01:57.381551 cli_start=13:01:57.379 cli_end=13:01:57.381 elapsed=0.001902s
+    OK rowcount=0 info=
+[13:01:57.385] #9 s1 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.383720 srv_after=2026-11-17 13:01:57.390259 cli_start=13:01:57.385 cli_end=13:01:57.390 elapsed=0.005104s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[13:01:57.394] #10 s1 INSERT INTO e09_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (30001, 'Customer#000030001', 'p4 t4 addr', 0, '10-000-000-0001', -995.00, 'BUILDING', 'p4 t4 insert/delete')
+    srv_before=2026-11-17 13:01:57.392434 srv_after=2026-11-17 13:01:57.395748 cli_start=13:01:57.394 cli_end=13:01:57.396 elapsed=0.001809s
+    OK rowcount=1 info=
+[13:01:57.399] #11 s1 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.396822 srv_after=2026-11-17 13:01:57.404581 cli_start=13:01:57.399 cli_end=13:01:57.404 elapsed=0.005530s
+    cols: n | total
+    24 | -23861.19
+    (1 rows)
+[13:01:57.407] #12 s2 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.405675 srv_after=2026-11-17 13:01:57.432177 cli_start=13:01:57.407 cli_end=13:01:57.433 elapsed=0.025374s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[13:01:57.436] #13 s1 DELETE FROM e09_customer WHERE c_custkey = 30001
+    srv_before=2026-11-17 13:01:57.434376 srv_after=2026-11-17 13:01:57.436595 cli_start=13:01:57.436 cli_end=13:01:57.437 elapsed=0.001534s
+    OK rowcount=1 info=
+[13:01:57.440] #14 s1 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.438803 srv_after=2026-11-17 13:01:57.444253 cli_start=13:01:57.440 cli_end=13:01:57.444 elapsed=0.003879s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[13:01:57.447] #15 s1 COMMIT
+    srv_before=2026-11-17 13:01:57.445342 srv_after=2026-11-17 13:01:57.457405 cli_start=13:01:57.447 cli_end=13:01:57.457 elapsed=0.010157s
+    OK rowcount=0 info=
+[13:01:57.460] #16 s2 SELECT COUNT(*) AS n, SUM(c_acctbal) AS total FROM e09_customer WHERE c_acctbal < -990
+    srv_before=2026-11-17 13:01:57.458497 srv_after=2026-11-17 13:01:57.463931 cli_start=13:01:57.460 cli_end=13:01:57.464 elapsed=0.003788s
+    cols: n | total
+    23 | -22866.19
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[teardown] DELETE FROM e09_customer WHERE c_custkey > 30000
+        -> OK, rowcount=0 (0.002 s)
+[teardown] UPDATE e09_customer e JOIN customer g ON g.c_custkey = e.c_custkey SET e.c_acctbal = g.c_acctbal, e.c_comment = g.c_comment WHERE e.c_acctbal <> g.c_acctbal OR e.c_comment <> g.c_comment
+        -> OK, rowcount=0 (0.043 s)
+-- checks: 12 ok / 0 mismatch

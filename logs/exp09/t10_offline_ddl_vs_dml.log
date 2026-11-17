@@ -1,0 +1,93 @@
+-- txn_harness 1.1 | scenario=t10_offline_ddl_vs_dml | start=2026-11-17 13:03:47.782088 | end=2026-11-17 13:03:55.911757 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221501367, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:48.203740, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501368, cli=13:03:48.204
+-- session s2: conn_id=3221501369, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:48.329211, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501370, cli=13:03:48.330
+-- session mon: conn_id=3221501371, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 13:03:48.480102, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221501372, cli=13:03:48.481
+[setup] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.030 s)
+[setup] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.079 s)
+[setup] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.094 s)
+[setup] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.024 s)
+[13:03:48.482] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:48.482256 srv_after=2026-11-17 13:03:48.485481 cli_start=13:03:48.482 cli_end=13:03:48.484 elapsed=0.001411s
+    cols: conn_id | ac | iso | srv_now
+    3221501367 | 1 | READ-COMMITTED | 2026-11-17 13:03:48.483328
+    (1 rows)
+[13:03:48.486] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:48.486598 srv_after=2026-11-17 13:03:48.488754 cli_start=13:03:48.486 cli_end=13:03:48.487 elapsed=0.001107s
+    cols: conn_id | ac | iso | srv_now
+    3221501369 | 1 | READ-COMMITTED | 2026-11-17 13:03:48.487679
+    (1 rows)
+[13:03:48.490] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 13:03:48.489834 srv_after=2026-11-17 13:03:48.493113 cli_start=13:03:48.490 cli_end=13:03:48.491 elapsed=0.001746s
+    cols: conn_id | ac | iso | srv_now
+    3221501371 | 1 | READ-COMMITTED | 2026-11-17 13:03:48.490930
+    (1 rows)
+[13:03:48.494] #4 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 13:03:48.494172 srv_after=2026-11-17 13:03:48.496347 cli_start=13:03:48.494 cli_end=13:03:48.495 elapsed=0.001110s
+    OK rowcount=0 info=
+[13:03:48.498] #5 s2 SET ob_query_timeout = 30000000
+    srv_before=2026-11-17 13:03:48.497402 srv_after=2026-11-17 13:03:48.499567 cli_start=13:03:48.498 cli_end=13:03:48.499 elapsed=0.001148s
+    OK rowcount=0 info=
+[13:03:48.501] #6 s1 START TRANSACTION
+    srv_before=2026-11-17 13:03:48.501747 srv_after=2026-11-17 13:03:48.502817 cli_start=13:03:48.501 cli_end=13:03:48.502 elapsed=0.000871s
+    OK rowcount=0 info=
+[13:03:48.505] #7 s1 UPDATE e09_nation SET n_name = 'ARGENTINA-T10' WHERE n_nationkey = 1
+    srv_before=2026-11-17 13:03:48.504990 srv_after=2026-11-17 13:03:48.527726 cli_start=13:03:48.505 cli_end=13:03:48.526 elapsed=0.021479s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:03:48.529] #8 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:03:48.528826 srv_after=2026-11-17 13:03:48.539718 cli_start=13:03:48.529 cli_end=13:03:48.538 elapsed=0.008584s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046582 | TM | 200120 | NULL | RX | NONE | 11563 | 0 | 0
+    1046582 | TR | 200120 | 1046582-{"INT":1} | X | NONE | 7966 | 0 | 0
+    1046582 | TX | 1046582 | NULL | X | NONE | 9362 | 0 | 0
+    (3 rows)
+[13:03:48.539] #9 s2 ALTER TABLE e09_nation DROP COLUMN n_comment    -- 已发出（预期阻塞）
+[13:03:54.542] #9… still blocked after 6 s (srv 2026-11-17 13:03:54.542144)
+[13:03:54.546] #10 mon SELECT trans_id, type, id1, id2, lmode, request, ctime, ROUND(ctime/1000000) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 13:03:54.544511 srv_after=2026-11-17 13:03:54.555622 cli_start=13:03:54.546 cli_end=13:03:54.555 elapsed=0.009609s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime | ctime_s | block
+    1046582 | TM | 200120 | NULL | RX | NONE | 6027067 | 6 | 0
+    1046582 | TR | 200120 | 1046582-{"INT":1} | X | NONE | 6023303 | 6 | 0
+    1046582 | TX | 1046582 | NULL | X | NONE | 6024801 | 6 | 0
+    (3 rows)
+[13:03:54.560] #11 mon SELECT session_id, tx_id, state, isolation_level, snapshot_version, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221501367, 3221501369) ORDER BY session_id
+    srv_before=2026-11-17 13:03:54.557823 srv_after=2026-11-17 13:03:54.565524 cli_start=13:03:54.560 cli_end=13:03:54.565 elapsed=0.005785s
+    cols: session_id | tx_id | state | isolation_level | snapshot_version | active_time
+    3221501367 | 1046582 | EXPLICIT_ACTIVE | READ COMMITTED | NULL | 2026-11-17 13:03:48.501747
+    (1 rows)
+[13:03:54.569] #12 s1 UPDATE e09_nation SET n_name = 'BRAZIL-T10' WHERE n_nationkey = 2
+    srv_before=2026-11-17 13:03:54.567750 srv_after=2026-11-17 13:03:54.571051 cli_start=13:03:54.569 cli_end=13:03:54.571 elapsed=0.001764s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[13:03:54.575] #13 s1 COMMIT
+    srv_before=2026-11-17 13:03:54.572120 srv_after=2026-11-17 13:03:54.591270 cli_start=13:03:54.575 cli_end=13:03:54.591 elapsed=0.015787s
+    OK rowcount=0 info=
+[13:03:54.593] #14 join s2
+[13:03:55.636] #9 s2 RET ALTER TABLE e09_nation DROP COLUMN n_comment
+    srv_before=2026-11-17 13:03:48.540795 srv_after=2026-11-17 13:03:55.636695 cli_start=13:03:48.541 cli_end=13:03:55.636 elapsed=7.095892s
+    OK rowcount=0 info=
+[13:03:55.639] #15 mon SELECT n_nationkey, n_name FROM e09_nation WHERE n_nationkey IN (1, 2) ORDER BY n_nationkey
+    srv_before=2026-11-17 13:03:55.637778 srv_after=2026-11-17 13:03:55.659615 cli_start=13:03:55.639 cli_end=13:03:55.660 elapsed=0.020786s
+    cols: n_nationkey | n_name
+    1 | ARGENTINA-T10
+    2 | BRAZIL-T10
+    (2 rows)
+[13:03:55.663] #16 mon SELECT COUNT(*) AS has_n_comment FROM information_schema.COLUMNS WHERE table_schema = DATABASE() AND table_name = 'e09_nation' AND column_name = 'n_comment'
+    srv_before=2026-11-17 13:03:55.660737 srv_after=2026-11-17 13:03:55.663996 cli_start=13:03:55.663 cli_end=13:03:55.664 elapsed=0.001583s
+    cols: has_n_comment
+    0
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e09_t3_tmp
+        -> OK, rowcount=0 (0.023 s)
+[teardown] DROP TABLE IF EXISTS e09_nation
+        -> OK, rowcount=0 (0.064 s)
+[teardown] CREATE TABLE e09_nation LIKE nation
+        -> OK, rowcount=0 (0.122 s)
+[teardown] INSERT INTO e09_nation SELECT * FROM nation
+        -> OK, rowcount=25 (0.017 s)
+-- checks: 1 ok / 0 mismatch
