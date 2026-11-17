@@ -1,0 +1,237 @@
+-- run_sql.sh | start=2026-11-17 15:31:19 +0800 | sql=sql/exp07/t4c_part_unique_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:31:20 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 7 章 T4.4 / T4.5 · 分区表上的唯一索引与全局分区索引（run_sql.sh -f）。对象 e07_orders_y。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 问题：按年分区迫使主键变成 (o_orderkey, o_orderdate)（t2b ①），于是"订单号全局唯一"不再由主键保证——
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       同一个订单号换个日期就能插进另一个分区。要恢复这条业务约束，只能用不含分区键的 UNIQUE 索引。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 现状：订单号 1（2019-01-02，p2019）再以 2021-12-31 插入一次 → 主键 (o_orderkey, o_orderdate) 不冲突，插入成功
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e07_orders_y SELECT o_orderkey, o_custkey, o_orderstatus, o_totalprice, '2021-12-31', o_orderpriority, o_clerk, o_shippriority, 'p6 same orderkey'
+  FROM e07_orders_y WHERE o_orderkey = 1
+--------------
+
+Query OK, 1 row affected (0.084 sec)
+
+--------------
+SELECT o_orderkey, o_orderdate, o_comment FROM e07_orders_y WHERE o_orderkey = 1 ORDER BY o_orderdate
+--------------
+
++------------+-------------+---------------------+
+| o_orderkey | o_orderdate | o_comment           |
++------------+-------------+---------------------+
+|          1 | 2019-01-02  | furiously special f |
+|          1 | 2021-12-31  | p6 same orderkey    |
++------------+-------------+---------------------+
+2 rows in set (0.009 sec)
+
+--------------
+DELETE FROM e07_orders_y WHERE o_orderkey = 1 AND o_orderdate = '2021-12-31'
+--------------
+
+Query OK, 1 row affected (0.025 sec)
+
+--------------
+-- ② 不含分区键的 UNIQUE 索引：写 LOCAL 或不写 → 预期 1503（局部索引只能保证分区内唯一）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE UNIQUE INDEX uk_y_orderkey ON e07_orders_y (o_orderkey) LOCAL
+--------------
+
+ERROR 1503 (HY000) at line 14: A UNIQUE INDEX must include all columns in the table's partitioning function
+--------------
+CREATE UNIQUE INDEX uk_y_orderkey ON e07_orders_y (o_orderkey)
+--------------
+
+ERROR 1503 (HY000) at line 15: A UNIQUE INDEX must include all columns in the table's partitioning function
+--------------
+-- 写 GLOBAL → 成功（记录耗时）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE UNIQUE INDEX uk_y_orderkey ON e07_orders_y (o_orderkey) GLOBAL
+--------------
+
+Query OK, 0 rows affected (2.617 sec)
+
+--------------
+-- 再插一次 → 预期 1062（GLOBAL 唯一索引跨分区查重）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e07_orders_y SELECT o_orderkey, o_custkey, o_orderstatus, o_totalprice, '2021-12-31', o_orderpriority, o_clerk, o_shippriority, 'p6 same orderkey'
+  FROM e07_orders_y WHERE o_orderkey = 1
+--------------
+
+ERROR 1062 (23000) at line 19: Duplicate entry '1' for key 'uk_y_orderkey'
+--------------
+-- ③ 含分区键的 UNIQUE 索引可以是 LOCAL：t3c 的业务规则 R2 (o_custkey, o_orderdate, o_clerk) 含 o_orderdate
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE UNIQUE INDEX uk_y_cust_date_clerk ON e07_orders_y (o_custkey, o_orderdate, o_clerk) LOCAL
+--------------
+
+Query OK, 0 rows affected (6.526 sec)
+
+--------------
+SHOW CREATE TABLE e07_orders_y
+--------------
+
++--------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
++--------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_orders_y | CREATE TABLE `e07_orders_y` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderstatus` char(1) NOT NULL,
+  `o_totalprice` decimal(15,2) NOT NULL,
+  `o_orderdate` date NOT NULL,
+  `o_orderpriority` char(15) NOT NULL,
+  `o_clerk` char(15) NOT NULL,
+  `o_shippriority` int(11) NOT NULL,
+  `o_comment` varchar(79) NOT NULL,
+  PRIMARY KEY (`o_orderkey`, `o_orderdate`),
+  UNIQUE KEY `uk_y_orderkey` (`o_orderkey`) BLOCK_SIZE 16384 GLOBAL,
+  UNIQUE KEY `uk_y_cust_date_clerk` (`o_custkey`, `o_orderdate`, `o_clerk`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_y_status` (`o_orderstatus`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_y_totalprice_local` (`o_totalprice`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_y_custkey_global` (`o_custkey`) BLOCK_SIZE 16384 GLOBAL,
+  KEY `idx_y_custkey_local` (`o_custkey`) BLOCK_SIZE 16384 LOCAL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0
+ partition by range(YEAR(o_orderdate))
+(partition `p2015` values less than (2016),
+partition `p2016` values less than (2017),
+partition `p2017` values less than (2018),
+partition `p2018` values less than (2019),
+partition `p2019` values less than (2020),
+partition `p2020` values less than (2021),
+partition `p2021` values less than (2022)) |
++--------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.042 sec)
+
+--------------
+-- ④ 全局分区索引（指导书 §2.4"全局分区索引"）：o_custkey 上的 GLOBAL 索引按 HASH(o_custkey) 再分 4 个分区（记录耗时）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_y_custkey_gp ON e07_orders_y (o_custkey) GLOBAL PARTITION BY HASH (o_custkey) PARTITIONS 4
+--------------
+
+Query OK, 0 rows affected (3.604 sec)
+
+--------------
+-- 全局分区索引的分区键必须是索引列的前缀：用非索引列做分区键 → 预期报错
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1503 (HY000) at line 29: A GLOBAL INDEX must include all columns in the table's partitioning function
+--------------
+CREATE INDEX idx_y_custkey_bad ON e07_orders_y (o_custkey) GLOBAL PARTITION BY HASH (o_orderkey) PARTITIONS 4
+--------------
+
+--------------
+SELECT index_name, partitioning_type, partition_count, locality, alignment
+  FROM oceanbase.DBA_PART_INDEXES WHERE owner = DATABASE() AND table_name = 'e07_orders_y' ORDER BY index_name
+--------------
+
++------------------------+-------------------+-----------------+----------+--------------+
+| index_name             | partitioning_type | partition_count | locality | alignment    |
++------------------------+-------------------+-----------------+----------+--------------+
+| idx_y_custkey_gp       | HASH              |               4 | GLOBAL   | PREFIXED     |
+| idx_y_custkey_local    | RANGE             |               7 | LOCAL    | NON_PREFIXED |
+| idx_y_status           | RANGE             |               7 | LOCAL    | NON_PREFIXED |
+| idx_y_totalprice_local | RANGE             |               7 | LOCAL    | NON_PREFIXED |
+| uk_y_cust_date_clerk   | RANGE             |               7 | LOCAL    | NON_PREFIXED |
++------------------------+-------------------+-----------------+----------+--------------+
+5 rows in set (0.049 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_gp) */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                               |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ======================================================================================                                                                   |
+| |ID|OPERATOR                    |NAME                          |EST.ROWS|EST.TIME(us)|                                                                   |
+| --------------------------------------------------------------------------------------                                                                   |
+| |0 |DISTRIBUTED TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_gp)|22      |619         |                                                                   |
+| ======================================================================================                                                                   |
+| Outputs & filters:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate], |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=256         |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p2)                  |
+|       is_index_back=true, is_global_index=true,                                                                                                          |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                        |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                          |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.008 sec)
+
+--------------
+SELECT COUNT(*) AS cust10 FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++--------+
+| cust10 |
++--------+
+|     22 |
++--------+
+1 row in set (0.010 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:31:33 +0800 | exit=0 | wall=14s | log=logs/exp07/t4c_part_unique_err.log

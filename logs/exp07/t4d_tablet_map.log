@@ -1,0 +1,214 @@
+-- run_sql.sh | start=2026-11-17 15:32:14 +0800 | sql=sql/exp07/t4d_tablet_map.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:32:15 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 7 章 T1.3 + T4.6 · 表空间的替代实验：数据到底放在哪里。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- OB 不用表空间来组织存储；每个"非分区表 / 表的每个分区 / LOCAL 索引的每个分区 / GLOBAL 索引（的每个分区）"各是一个 tablet，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- tablet 归属某个日志流（LS，复制与事务的单位）；所有 tablet 的 SSTable 宏块都落在同一个数据文件（block_file，目录见 data_dir 参数，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- t1_tablespace_err.log ⑧：/root/ob/store；数据文件与 clog 属第 6 章 P8 的内容，这里不展开）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 对象：非分区副本 e07_orders（此时只剩主键，t3e/t3f 后）与按年分区表 e07_orders_y（7 个分区 + 3 个 LOCAL 索引 + 1 个 LOCAL 唯一索引
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--       + 1 个 GLOBAL 索引 + 1 个 GLOBAL 唯一索引 + 1 个 GLOBAL HASH 4 分区索引，t4a / t4c）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 日志流：test 租户有哪些 LS
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT ls_id, status, primary_zone, unit_group_id, ls_group_id FROM oceanbase.DBA_OB_LS ORDER BY ls_id
+--------------
+
++-------+--------+--------------+---------------+-------------+
+| ls_id | status | primary_zone | unit_group_id | ls_group_id |
++-------+--------+--------------+---------------+-------------+
+|     1 | NORMAL | zone1        |             0 |           0 |
+|  1001 | NORMAL | zone1        |          1001 |        1001 |
++-------+--------+--------------+---------------+-------------+
+2 rows in set (0.077 sec)
+
+--------------
+-- ② 每个对象占几个 tablet、在哪个 LS（数据表的行 index_name 为 NULL；索引行的 table_name 是内部索引表名 __idx_<数据表ID>_<索引名>）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT IFNULL(l.index_name, CONCAT(l.table_name, '（数据）')) AS object_name, l.table_type,
+       COUNT(*) AS tablets, GROUP_CONCAT(DISTINCT l.ls_id) AS ls_ids, MIN(l.tablet_id) AS min_tablet, MAX(l.tablet_id) AS max_tablet,
+       GROUP_CONCAT(IFNULL(l.partition_name, '-') ORDER BY l.tablet_id) AS partitions
+  FROM oceanbase.DBA_OB_TABLE_LOCATIONS l
+ WHERE l.database_name = DATABASE()
+   AND (l.table_name IN ('e07_orders', 'e07_orders_y')
+        OR l.data_table_id IN (SELECT DISTINCT table_id FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+                               WHERE database_name = DATABASE() AND table_name IN ('e07_orders', 'e07_orders_y')))
+ GROUP BY l.data_table_id, l.table_id, l.table_name, l.index_name, l.table_type
+ ORDER BY MIN(l.tablet_id)
+--------------
+
++--------------------------+------------+---------+--------+---------------------+---------------------+-------------------------------------------+
+| object_name              | table_type | tablets | ls_ids | min_tablet          | max_tablet          | partitions                                |
++--------------------------+------------+---------+--------+---------------------+---------------------+-------------------------------------------+
+| e07_orders_y（数据）     | USER TABLE |       7 | 1001   |              200176 |              200182 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| e07_orders（数据）       | USER TABLE |       1 | 1001   |              200298 |              200298 | NULL                                      |
+| idx_y_status             | INDEX      |       7 | 1001   | 1152921504606847005 | 1152921504606847011 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| idx_y_totalprice_local   | INDEX      |       7 | 1001   | 1152921504606847012 | 1152921504606847018 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| idx_y_custkey_global     | INDEX      |       1 | 1001   | 1152921504606847019 | 1152921504606847019 | NULL                                      |
+| idx_y_custkey_local      | INDEX      |       7 | 1001   | 1152921504606847020 | 1152921504606847026 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| uk_y_orderkey            | INDEX      |       1 | 1001   | 1152921504606847027 | 1152921504606847027 | NULL                                      |
+| uk_y_cust_date_clerk     | INDEX      |       7 | 1001   | 1152921504606847028 | 1152921504606847034 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| idx_y_custkey_gp         | INDEX      |       4 | 1001   | 1152921504606847035 | 1152921504606847038 | p0,p1,p2,p3                               |
++--------------------------+------------+---------+--------+---------------------+---------------------+-------------------------------------------+
+9 rows in set (0.505 sec)
+
+--------------
+-- ③ 明细：按年分区表的数据分区、一个 LOCAL 索引、一个 GLOBAL 索引、全局分区索引 → tablet_id → ls_id
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l.table_name, l.index_name, l.partition_name, l.tablet_id, l.ls_id, l.role, l.table_type
+  FROM oceanbase.DBA_OB_TABLE_LOCATIONS l
+ WHERE l.database_name = DATABASE()
+   AND (l.table_name = 'e07_orders_y' OR l.index_name IN ('idx_y_custkey_local', 'idx_y_custkey_global', 'idx_y_custkey_gp'))
+ ORDER BY l.index_name IS NOT NULL, l.index_name, l.tablet_id
+--------------
+
++-----------------------------------+----------------------+----------------+---------------------+-------+--------+------------+
+| table_name                        | index_name           | partition_name | tablet_id           | ls_id | role   | table_type |
++-----------------------------------+----------------------+----------------+---------------------+-------+--------+------------+
+| e07_orders_y                      | NULL                 | p2015          |              200176 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2016          |              200177 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2017          |              200178 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2018          |              200179 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2019          |              200180 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2020          |              200181 |  1001 | LEADER | USER TABLE |
+| e07_orders_y                      | NULL                 | p2021          |              200182 |  1001 | LEADER | USER TABLE |
+| __idx_500303_idx_y_custkey_global | idx_y_custkey_global | NULL           | 1152921504606847019 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_gp     | idx_y_custkey_gp     | p0             | 1152921504606847035 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_gp     | idx_y_custkey_gp     | p1             | 1152921504606847036 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_gp     | idx_y_custkey_gp     | p2             | 1152921504606847037 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_gp     | idx_y_custkey_gp     | p3             | 1152921504606847038 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2015          | 1152921504606847020 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2016          | 1152921504606847021 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2017          | 1152921504606847022 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2018          | 1152921504606847023 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2019          | 1152921504606847024 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2020          | 1152921504606847025 |  1001 | LEADER | INDEX      |
+| __idx_500303_idx_y_custkey_local  | idx_y_custkey_local  | p2021          | 1152921504606847026 |  1001 | LEADER | INDEX      |
++-----------------------------------+----------------------+----------------+---------------------+-------+--------+------------+
+19 rows in set (0.074 sec)
+
+--------------
+-- ④ tablet 里的数据在哪：每个 tablet 的 SSTable / MemTable（GV$OB_SSTABLES；新写入的数据先在 MemTable，转储后成为 MINI/MINOR SSTable，
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    合并后成为 MAJOR SSTable；SSTable 由宏块组成，宏块都在 block_file 里）。只看按年分区表 7 个数据分区的 tablet
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT s.table_type, COUNT(*) AS objects, COUNT(DISTINCT s.tablet_id) AS tablets, SUM(s.size) AS total_size
+  FROM oceanbase.GV$OB_SSTABLES s
+ WHERE s.tablet_id IN (SELECT tablet_id FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+                        WHERE database_name = DATABASE() AND table_name = 'e07_orders_y' AND index_name IS NULL)
+ GROUP BY s.table_type ORDER BY s.table_type
+--------------
+
++------------+---------+---------+------------+
+| table_type | objects | tablets | total_size |
++------------+---------+---------+------------+
+| MAJOR      |       9 |       7 |    1322025 |
+| MEMTABLE   |       1 |       1 |    4194304 |
+| MINI       |       7 |       7 |    9807632 |
++------------+---------+---------+------------+
+3 rows in set (0.119 sec)
+
+--------------
+SELECT r.tablet_id, l.partition_name, r.ls_id, r.data_size, r.required_size, r.compaction_scn
+  FROM oceanbase.DBA_OB_TABLET_REPLICAS r
+  JOIN oceanbase.DBA_OB_TABLE_LOCATIONS l ON l.tablet_id = r.tablet_id AND l.database_name = DATABASE() AND l.table_name = 'e07_orders_y' AND l.index_name IS NULL
+ ORDER BY r.tablet_id
+--------------
+
++-----------+----------------+-------+-----------+---------------+---------------------+
+| tablet_id | partition_name | ls_id | data_size | required_size | compaction_scn      |
++-----------+----------------+-------+-----------+---------------+---------------------+
+|    200176 | p2015          |  1001 |         0 |             0 |                   1 |
+|    200177 | p2016          |  1001 |         0 |             0 |                   1 |
+|    200178 | p2017          |  1001 |         0 |             0 |                   1 |
+|    200179 | p2018          |  1001 |         0 |             0 |                   1 |
+|    200180 | p2019          |  1001 |    661327 |       2097152 | 1794899248911255282 |
+|    200181 | p2020          |  1001 |    660698 |       2097152 | 1794899248911255282 |
+|    200182 | p2021          |  1001 |         0 |             0 |                   1 |
++-----------+----------------+-------+-----------+---------------+---------------------+
+7 rows in set (0.075 sec)
+
+--------------
+-- ⑤ 对照：锁视图 TM 锁的 ID1 也是 tablet_id（第 9 章 / 本章 t2_lock_* 场景），可以用这张表把 tablet 反查回"哪张表的哪个分区"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT database_name, table_name, partition_name, index_name FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+ WHERE tablet_id = (SELECT MIN(tablet_id) FROM oceanbase.DBA_OB_TABLE_LOCATIONS WHERE database_name = DATABASE() AND table_name = 'e07_orders_y' AND partition_name = 'p2019' AND index_name IS NULL)
+--------------
+
++-----------------+--------------+----------------+------------+
+| database_name   | table_name   | partition_name | index_name |
++-----------------+--------------+----------------+------------+
+| tpch_2024212936 | e07_orders_y | p2019          | NULL       |
++-----------------+--------------+----------------+------------+
+1 row in set (0.172 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:32:16 +0800 | exit=0 | wall=3s | log=logs/exp07/t4d_tablet_map.log

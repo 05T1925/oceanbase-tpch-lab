@@ -1,0 +1,577 @@
+-- run_sql.sh | start=2026-11-17 15:25:32 +0800 | sql=sql/exp07/t3d_func_index.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:25:33 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 7 章 T3.3 · 表达式索引（指导书 §2.2 "索引建立在一个函数或表达式上…只有在查询时使用与创建时相同的表达式才会起作用"）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 基线 D6"函数索引不支持"已作废（E22 ⑤），这里在 e07_orders（30 万行）上留证：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   无函数索引 → 全表扫描；建 ((YEAR(o_orderdate))) → 索引范围扫描；只匹配同一表达式；生成列 + 普通索引的等价写法。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 部分索引（CREATE INDEX … WHERE …）的报错见 t3e_index_mgmt_err.sql。计时见 sql/exp07/timing/t734_year_func_index.sql。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 没有函数索引时
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++-------------------------------------------------------------------------------------------+
+| Query Plan                                                                                |
++-------------------------------------------------------------------------------------------+
+| =======================================================                                   |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                   |
+| -------------------------------------------------------                                   |
+| |0 |SCALAR GROUP BY  |          |1       |12431       |                                   |
+| |1 |└─TABLE FULL SCAN|e07_orders|1499    |12404       |                                   |
+| =======================================================                                   |
+| Outputs & filters:                                                                        |
+| -------------------------------------                                                     |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256                  |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                             |
+|   1 - output([T_FUN_COUNT(*)]), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256 |
+|       access([e07_orders.o_orderdate]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],         |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                     |
++-------------------------------------------------------------------------------------------+
+14 rows in set (0.005 sec)
+
+--------------
+-- ② 建函数索引（记录耗时）并收集统计信息
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_e07_year_fn ON e07_orders ((YEAR(o_orderdate)))
+--------------
+
+Query OK, 0 rows affected (2.195 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e07_orders')
+--------------
+
+Query OK, 0 rows affected (1.272 sec)
+
+--------------
+SHOW CREATE TABLE e07_orders
+--------------
+
++------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table      | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
++------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_orders | CREATE TABLE `e07_orders` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderstatus` char(1) NOT NULL,
+  `o_totalprice` decimal(15,2) NOT NULL,
+  `o_orderdate` date NOT NULL,
+  `o_orderpriority` char(15) NOT NULL,
+  `o_clerk` char(15) NOT NULL,
+  `o_shippriority` int(11) NOT NULL,
+  `o_comment` varchar(79) NOT NULL,
+  PRIMARY KEY (`o_orderkey`),
+  UNIQUE KEY `uk_e07_cust_date_clerk` (`o_custkey`, `o_orderdate`, `o_clerk`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_e07_totalprice` (`o_totalprice`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_e07_status_price` (`o_orderstatus`, `o_totalprice`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_e07_year_fn` (year(`o_orderdate`)) BLOCK_SIZE 16384 LOCAL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.010 sec)
+
+--------------
+SHOW INDEX FROM e07_orders WHERE key_name = 'idx_e07_year_fn'
+--------------
+
++------------+------------+-----------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| Table      | Non_unique | Key_name        | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression          |
++------------+------------+-----------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| e07_orders |          1 | idx_e07_year_fn |            1 | SYS_NC25$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`) |
++------------+------------+-----------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT index_name, seq_in_index, column_name, expression FROM information_schema.STATISTICS
+ WHERE table_schema = DATABASE() AND table_name = 'e07_orders' AND index_name = 'idx_e07_year_fn'
+--------------
+
++-----------------+--------------+-------------+---------------------+
+| index_name      | seq_in_index | column_name | expression          |
++-----------------+--------------+-------------+---------------------+
+| idx_e07_year_fn |            1 | SYS_NC25$   | year(`o_orderdate`) |
++-----------------+--------------+-------------+---------------------+
+1 row in set (0.123 sec)
+
+--------------
+-- ③ 有函数索引后：同一表达式的等值 / IN / 范围条件
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |13261       |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|45373   |12439       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256       |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) IN (2020, 2021)
+--------------
+
++---------------------------------------------------------------------------------------+
+| Query Plan                                                                            |
++---------------------------------------------------------------------------------------+
+| =======================================================                               |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                               |
+| -------------------------------------------------------                               |
+| |0 |SCALAR GROUP BY  |          |1       |12031       |                               |
+| |1 |└─TABLE FULL SCAN|e07_orders|72440   |10718       |                               |
+| =======================================================                               |
+| Outputs & filters:                                                                    |
+| -------------------------------------                                                 |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                               |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                          |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) IN (2020, 2021)]), rowset=256 |
+|       access([e07_orders.o_orderdate]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],     |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                 |
++---------------------------------------------------------------------------------------+
+14 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) >= 2021
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |4906        |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|27047   |4415        |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) >= 2021]), rowset=256      |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.004 sec)
+
+--------------
+-- 需要回表的 SELECT *（命中 15.1%）：优化器是否仍选索引
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                        |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                        |
+| -----------------------------------------------------                                                                                                                        |
+| |0 |TABLE FULL SCAN|e07_orders|45373   |12607       |                                                                                                                        |
+| =====================================================                                                                                                                        |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256                                 |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderdate], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                            |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.005 sec)
+
+--------------
+-- 选择度高时（2021 年且大额订单）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders WHERE YEAR(o_orderdate) = 2021 AND o_totalprice > 400000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                                                                                   |
+| |ID|OPERATOR        |NAME                          |EST.ROWS|EST.TIME(us)|                                                                                                   |
+| --------------------------------------------------------------------------                                                                                                   |
+| |0 |TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|2       |964         |                                                                                                   |
+| ==========================================================================                                                                                                   |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([year(e07_orders.o_orderdate) = 2021]), rowset=16                                  |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderdate], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[false],                                                                                             |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(400000,MAX ; MAX,MAX),                                                                            |
+|       range_cond([e07_orders.o_totalprice > cast(400000, DECIMAL(6, 0))])                                                                                                    |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.004 sec)
+
+--------------
+-- ④ 只匹配同一表达式：MONTH(...)、YEAR(...) + 0、直接对日期列的范围条件都用不上它
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE MONTH(o_orderdate) = 3
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |12431       |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|1499    |12404       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([month(e07_orders.o_orderdate) = 3]), rowset=256         |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.009 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) + 0 = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |10652       |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|1499    |10625       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) + 0 = 2019]), rowset=256   |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.007 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_orderdate BETWEEN '2019-01-01' AND '2019-12-31'
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                         |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                            |
+| -------------------------------------------------------                                                                                                            |
+| |0 |SCALAR GROUP BY  |          |1       |13910       |                                                                                                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|89413   |12290       |                                                                                                            |
+| =======================================================                                                                                                            |
+| Outputs & filters:                                                                                                                                                 |
+| -------------------------------------                                                                                                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                                       |
+|   1 - output(nil), filter([cast(e07_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)], [cast(e07_orders.o_orderdate, DATETIME(-1, |
+|        -1)) <= INTERNAL_FUNCTION('2019-12-31', 112, 17)]), rowset=256                                                                                              |
+|       access([e07_orders.o_orderdate]), partitions(p0)                                                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                            |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                              |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.004 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019) AS y2019, (SELECT COUNT(*) FROM e07_orders WHERE MONTH(o_orderdate) = 3) AS m3
+--------------
+
++-------+-------+
+| y2019 | m3    |
++-------+-------+
+| 45373 | 27039 |
++-------+-------+
+1 row in set (0.249 sec)
+
+--------------
+-- ⑤ 生成列写法：虚拟列 o_year + 普通索引（记录耗时）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER TABLE e07_orders ADD COLUMN o_year INT AS (YEAR(o_orderdate)) VIRTUAL
+--------------
+
+Query OK, 0 rows affected (0.166 sec)
+
+--------------
+CREATE INDEX idx_e07_oyear ON e07_orders (o_year)
+--------------
+
+Query OK, 0 rows affected (2.543 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_year = 2019
+--------------
+
++---------------------------------------------------------------------------------------------+
+| Query Plan                                                                                  |
++---------------------------------------------------------------------------------------------+
+| =======================================================================                     |
+| |ID|OPERATOR          |NAME                     |EST.ROWS|EST.TIME(us)|                     |
+| -----------------------------------------------------------------------                     |
+| |0 |SCALAR GROUP BY   |                         |1       |3095        |                     |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_oyear)|45373   |2272        |                     |
+| =======================================================================                     |
+| Outputs & filters:                                                                          |
+| -------------------------------------                                                       |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                     |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                |
+|   1 - output(nil), filter(nil), rowset=256                                                  |
+|       access(nil), partitions(p0)                                                           |
+|       is_index_back=false, is_global_index=false,                                           |
+|       range_key([e07_orders.o_year], [e07_orders.o_orderkey]), range(2019,MIN ; 2019,MAX),  |
+|       range_cond([e07_orders.o_year = 2019])                                                |
++---------------------------------------------------------------------------------------------+
+15 rows in set (0.011 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_oyear) */ COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ======================================================================                             |
+| |ID|OPERATOR         |NAME                     |EST.ROWS|EST.TIME(us)|                             |
+| ----------------------------------------------------------------------                             |
+| |0 |SCALAR GROUP BY  |                         |1       |749800      |                             |
+| |1 |└─TABLE FULL SCAN|e07_orders(idx_e07_oyear)|1500    |749772      |                             |
+| ======================================================================                             |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256                       |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderdate]), partitions(p0)                    |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[false],                   |
+|       range_key([e07_orders.o_year], [e07_orders.o_orderkey]), range(MIN,MIN ; MAX,MAX)always true |
++----------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS n_o_year_2019 FROM e07_orders WHERE o_year = 2019
+--------------
+
++---------------+
+| n_o_year_2019 |
++---------------+
+|         45373 |
++---------------+
+1 row in set (0.007 sec)
+
+--------------
+-- 生成列与其索引用完删除（函数索引 idx_e07_year_fn 留给计时组 t734，t3e 中删除）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DROP INDEX idx_e07_oyear ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.403 sec)
+
+--------------
+ALTER TABLE e07_orders DROP COLUMN o_year
+--------------
+
+Query OK, 0 rows affected (15.575 sec)
+
+--------------
+-- ⑥ 改写成对日期列本身的范围条件 + 普通索引：字符串字面量与 DATE 字面量各看一次（t2h 中字符串字面量使列被 CAST 成 DATETIME）
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+CREATE INDEX idx_e07_orderdate ON e07_orders (o_orderdate)
+--------------
+
+Query OK, 0 rows affected (1.772 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_orderdate BETWEEN '2019-01-01' AND '2019-12-31'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===========================================================================                                                                               |
+| |ID|OPERATOR          |NAME                         |EST.ROWS|EST.TIME(us)|                                                                               |
+| ---------------------------------------------------------------------------                                                                               |
+| |0 |SCALAR GROUP BY   |                             |1       |2045        |                                                                               |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_orderdate)|45373   |1222        |                                                                               |
+| ===========================================================================                                                                               |
+| Outputs & filters:                                                                                                                                        |
+| -------------------------------------                                                                                                                     |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                                   |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                              |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                                |
+|       access(nil), partitions(p0)                                                                                                                         |
+|       is_index_back=false, is_global_index=false,                                                                                                         |
+|       range_key([e07_orders.o_orderdate], [e07_orders.o_orderkey]), range(2019-01-01,MIN ; 2019-12-31,MAX),                                               |
+|       range_cond([cast(e07_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)], [cast(e07_orders.o_orderdate, DATETIME(-1, |
+|        -1)) <= INTERNAL_FUNCTION('2019-12-31', 112, 17)])                                                                                                 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.008 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_orderdate BETWEEN DATE '2019-01-01' AND DATE '2019-12-31'
+--------------
+
++--------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                   |
++--------------------------------------------------------------------------------------------------------------+
+| ===========================================================================                                  |
+| |ID|OPERATOR          |NAME                         |EST.ROWS|EST.TIME(us)|                                  |
+| ---------------------------------------------------------------------------                                  |
+| |0 |SCALAR GROUP BY   |                             |1       |2045        |                                  |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_orderdate)|45373   |1222        |                                  |
+| ===========================================================================                                  |
+| Outputs & filters:                                                                                           |
+| -------------------------------------                                                                        |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                      |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                 |
+|   1 - output(nil), filter(nil), rowset=256                                                                   |
+|       access(nil), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false,                                                            |
+|       range_key([e07_orders.o_orderdate], [e07_orders.o_orderkey]), range(2019-01-01,MIN ; 2019-12-31,MAX),  |
+|       range_cond([e07_orders.o_orderdate >= '2019-01-01'], [e07_orders.o_orderdate <= '2019-12-31'])         |
++--------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.008 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_orderdate >= '2019-01-01' AND o_orderdate < '2020-01-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===========================================================================                                                                               |
+| |ID|OPERATOR          |NAME                         |EST.ROWS|EST.TIME(us)|                                                                               |
+| ---------------------------------------------------------------------------                                                                               |
+| |0 |SCALAR GROUP BY   |                             |1       |2045        |                                                                               |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_orderdate)|45373   |1222        |                                                                               |
+| ===========================================================================                                                                               |
+| Outputs & filters:                                                                                                                                        |
+| -------------------------------------                                                                                                                     |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                                   |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                              |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                                |
+|       access(nil), partitions(p0)                                                                                                                         |
+|       is_index_back=false, is_global_index=false,                                                                                                         |
+|       range_key([e07_orders.o_orderdate], [e07_orders.o_orderkey]), range(2019-01-01,MIN ; 2020-01-01,MIN),                                               |
+|       range_cond([cast(e07_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)], [cast(e07_orders.o_orderdate, DATETIME(-1, |
+|        -1)) < INTERNAL_FUNCTION('2020-01-01', 113, 17)])                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.005 sec)
+
+--------------
+DROP INDEX idx_e07_orderdate ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.372 sec)
+
+--------------
+SHOW INDEX FROM e07_orders
+--------------
+
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| Table      | Non_unique | Key_name               | Seq_in_index | Column_name   | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression          |
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| e07_orders |          0 | PRIMARY                |            1 | o_orderkey    | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_totalprice     |            1 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_status_price   |            1 | o_orderstatus | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_status_price   |            2 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            1 | o_custkey     | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            2 | o_orderdate   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            3 | o_clerk       | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_year_fn        |            1 | SYS_NC25$     | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`) |
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+8 rows in set (0.031 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:25:58 +0800 | exit=0 | wall=26s | log=logs/exp07/t3d_func_index.log

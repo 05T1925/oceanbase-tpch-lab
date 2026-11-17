@@ -1,0 +1,292 @@
+-- run_sql.sh | start=2026-11-17 15:04:15 +0800 | sql=sql/exp07/t1_tablespace_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:04:16 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.012 sec)
+
+--------------
+-- 第 7 章 T1 · 表空间（指导书 06-2 §1.1～1.2）——test 租户。
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+-- 预期多数语句失败（基线 E22 ①），用 run_sql.sh -f 运行，以日志中的 ERROR 行为准（ERROR 行可能出现在语句回显的紧上方）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 用到的对象都以 e07_ 开头；本文件结束时不留任何对象。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 最简写法（OB 文档"CREATE TABLESPACE（MySQL 模式）"的语法）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLESPACE e07_ts1
+--------------
+
+ERROR 1235 (0A000) at line 7: statement type not supported
+--------------
+-- ② MySQL InnoDB 写法：ADD DATAFILE … FILE_BLOCK_SIZE（OB 文档称这些关键字"仅语法兼容、功能不生效"）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+ERROR 1064 (42000) at line 10: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ADD DATAFILE 'e07_ts1.ibd' FILE_BLOCK_SIZE = 16384' at line 1
+--------------
+CREATE TABLESPACE e07_ts1 ADD DATAFILE 'e07_ts1.ibd' FILE_BLOCK_SIZE = 16384
+--------------
+
+--------------
+CREATE TABLESPACE e07_ts1 ADD DATAFILE 'e07_ts1.ibd'
+--------------
+
+ERROR 1064 (42000) at line 11: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ADD DATAFILE 'e07_ts1.ibd'' at line 1
+--------------
+-- ③ 指导书 §1.2 描述的 openGauss 写法（RELATIVE LOCATION + MAXSIZE；pg_location 目录、配额）
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+ERROR 1064 (42000) at line 14: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'RELATIVE LOCATION 'tablespace/tablespace_1' MAXSIZE '10G'' at line 1
+--------------
+CREATE TABLESPACE e07_ts1 RELATIVE LOCATION 'tablespace/tablespace_1' MAXSIZE '10G'
+--------------
+
+--------------
+-- ④ 建表时指定表空间：表是否被建出来？
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 4354 (HY000) at line 17: tablespace does not exist
+--------------
+CREATE TABLE e07_ts_t (k INT PRIMARY KEY, v VARCHAR(10)) TABLESPACE e07_ts1
+--------------
+
+--------------
+SELECT COUNT(*) AS e07_ts_t_created FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e07_ts_t'
+--------------
+
++------------------+
+| e07_ts_t_created |
++------------------+
+|                0 |
++------------------+
+1 row in set (0.163 sec)
+
+--------------
+-- ⑤ 已有表改到某个表空间（先建一张两行的探针表，最后删除）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_ts_probe (k INT PRIMARY KEY, v VARCHAR(10))
+--------------
+
+Query OK, 0 rows affected (0.589 sec)
+
+--------------
+INSERT INTO e07_ts_probe VALUES (1, 'a'), (2, 'b')
+--------------
+
+Query OK, 2 rows affected (0.042 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+ALTER TABLE e07_ts_probe TABLESPACE e07_ts1
+--------------
+
+ERROR 4354 (HY000) at line 23: tablespace does not exist
+--------------
+ALTER TABLE e07_ts_probe TABLESPACE innodb_system
+--------------
+
+ERROR 4354 (HY000) at line 24: tablespace does not exist
+--------------
+SHOW CREATE TABLE e07_ts_probe
+--------------
+
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                                                                          |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_ts_probe | CREATE TABLE `e07_ts_probe` (
+  `k` int(11) NOT NULL,
+  `v` varchar(10) DEFAULT NULL,
+  PRIMARY KEY (`k`)
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.011 sec)
+
+--------------
+DROP TABLE e07_ts_probe
+--------------
+
+Query OK, 0 rows affected (0.273 sec)
+
+--------------
+-- ⑥ 删除表空间
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 1235 (0A000) at line 29: statement type not supported
+--------------
+DROP TABLESPACE e07_ts1
+--------------
+
+ERROR 1064 (42000) at line 30: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'IF EXISTS e07_ts1' at line 1
+--------------
+DROP TABLESPACE IF EXISTS e07_ts1
+--------------
+
+--------------
+-- ⑦ 与表空间有关的系统视图：哪些存在
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT * FROM oceanbase.DBA_OB_TABLESPACES
+--------------
+
+ERROR 1146 (42S02) at line 33: Table 'oceanbase.dba_ob_tablespaces' doesn't exist
+--------------
+SELECT table_schema, table_name FROM information_schema.TABLES
+ WHERE table_schema IN ('oceanbase', 'information_schema', 'mysql') AND UPPER(table_name) LIKE '%TABLESPACE%'
+ ORDER BY table_schema, table_name
+--------------
+
++--------------+---------------------------------+
+| table_schema | table_name                      |
++--------------+---------------------------------+
+| oceanbase    | V$ENCRYPTED_TABLESPACES         |
+| oceanbase    | __all_tenant_tablespace         |
+| oceanbase    | __all_tenant_tablespace_history |
+| oceanbase    | __all_virtual_tenant_tablespace |
++--------------+---------------------------------+
+4 rows in set (0.077 sec)
+
+--------------
+SELECT COUNT(*) AS files_rows FROM information_schema.FILES
+--------------
+
++------------+
+| files_rows |
++------------+
+|          0 |
++------------+
+1 row in set (0.030 sec)
+
+--------------
+SELECT DISTINCT tablespace_name FROM information_schema.PARTITIONS WHERE table_schema = DATABASE()
+--------------
+
++-----------------+
+| tablespace_name |
++-----------------+
+| NULL            |
++-----------------+
+1 row in set (0.068 sec)
+
+--------------
+-- ⑧ 旁证：OB 的物理存储属性写在表上（BLOCK_SIZE 宏块内微块大小、TABLET_SIZE、COMPRESSION、PCTFREE……），
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    数据目录与数据文件大小是集群级参数；透明加密由租户参数 tde_method 控制（本环境 none）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SHOW CREATE TABLE orders
+--------------
+
++--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table  | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
++--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| orders | CREATE TABLE `orders` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderstatus` char(1) NOT NULL,
+  `o_totalprice` decimal(15,2) NOT NULL,
+  `o_orderdate` date NOT NULL,
+  `o_orderpriority` char(15) NOT NULL,
+  `o_clerk` char(15) NOT NULL,
+  `o_shippriority` int(11) NOT NULL,
+  `o_comment` varchar(79) NOT NULL,
+  PRIMARY KEY (`o_orderkey`),
+  CONSTRAINT `fk_orders_customer` FOREIGN KEY (`o_custkey`) REFERENCES `tpch_2024212936`.`customer`(`c_custkey`) ON UPDATE RESTRICT ON DELETE RESTRICT 
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++--------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.017 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'tde_method'
+--------------
+
++-------+----------+-----------+----------+------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+--------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name       | data_type | value | info                                                                                                                                                                                                 | section  | scope  | source  | edit_level        |
++-------+----------+-----------+----------+------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+--------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | tde_method | NULL      | none  | none : transparent encryption is none, none means cannot use tde, internal : transparent encryption is in the form of internal tables, bkmi : transparent encryption is in the form of external bkmi | OBSERVER | TENANT | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+------------+-----------+-------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+--------+---------+-------------------+
+1 row in set (0.023 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'data_dir'
+--------------
+
++-------+----------+-----------+----------+----------+-----------+----------------+---------------------------------+---------+---------+---------+------------+
+| zone  | svr_type | svr_ip    | svr_port | name     | data_type | value          | info                            | section | scope   | source  | edit_level |
++-------+----------+-----------+----------+----------+-----------+----------------+---------------------------------+---------+---------+---------+------------+
+| zone1 | observer | 127.0.0.1 |     2882 | data_dir | NULL      | /root/ob/store | the directory for the data file | SSTABLE | CLUSTER | DEFAULT | READONLY   |
++-------+----------+-----------+----------+----------+-----------+----------------+---------------------------------+---------+---------+---------+------------+
+1 row in set (0.045 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'datafile_size'
+--------------
+
++-------+----------+-----------+----------+---------------+-----------+-------+-----------------------------------------+---------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name          | data_type | value | info                                    | section | scope   | source  | edit_level        |
++-------+----------+-----------+----------+---------------+-----------+-------+-----------------------------------------+---------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | datafile_size | NULL      | 10G   | size of the data file. Range: [0, +∞)   | SSTABLE | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+---------------+-----------+-------+-----------------------------------------+---------+---------+---------+-------------------+
+1 row in set (0.011 sec)
+
+--------------
+-- ⑨ 收尾核对：本文件没有留下 e07_ 对象
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS e07_objects_left FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name LIKE 'e07%'
+--------------
+
++------------------+
+| e07_objects_left |
++------------------+
+|                0 |
++------------------+
+1 row in set (0.028 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:04:18 +0800 | exit=0 | wall=3s | log=logs/exp07/t1_tablespace_err.log

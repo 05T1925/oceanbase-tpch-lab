@@ -1,0 +1,264 @@
+-- run_sql.sh | start=2026-11-17 15:32:53 +0800 | sql=sql/exp07/t4e_part_index_drop_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:32:54 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 7 章 T4.7 · 分区表索引的删除（指导书 §2.6.2）+ 加做：带 GLOBAL 索引时删除整个年份分区（滚动窗口）后全局索引是否仍正确。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- run_sql.sh -f。对象 e07_orders_y（本文件结束后它只剩主键，T6 收尾时删除）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 加做：滚动窗口——删除最旧的 2015 年分区。客户 10 有 5 张 2015 年订单（t4b ①），删除后应剩 17 张；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    分别经 GLOBAL 索引、GLOBAL 唯一索引、全局分区索引、LOCAL 索引、全表扫描查询，结果必须一致
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_before, (SELECT COUNT(*) FROM e07_orders_y PARTITION (p2015)) AS p2015_rows FROM e07_orders_y
+--------------
+
++-------------+------------+
+| rows_before | p2015_rows |
++-------------+------------+
+|      300000 |      45398 |
++-------------+------------+
+1 row in set (0.036 sec)
+
+--------------
+ALTER TABLE e07_orders_y DROP PARTITION p2015
+--------------
+
+Query OK, 0 rows affected (7.867 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ 'global' AS via, COUNT(o_comment) AS cust10 FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++--------+--------+
+| via    | cust10 |
++--------+--------+
+| global |     17 |
++--------+--------+
+1 row in set (0.015 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_gp) */ 'global_hash4' AS via, COUNT(o_comment) AS cust10 FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++--------------+--------+
+| via          | cust10 |
++--------------+--------+
+| global_hash4 |     17 |
++--------------+--------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ 'local' AS via, COUNT(o_comment) AS cust10 FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++-------+--------+
+| via   | cust10 |
++-------+--------+
+| local |     17 |
++-------+--------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ 'full' AS via, COUNT(o_comment) AS cust10 FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------+--------+
+| via  | cust10 |
++------+--------+
+| full |     17 |
++------+--------+
+1 row in set (0.059 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ COUNT(o_comment) FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------+
+| ============================================================================================                                       |
+| |ID|OPERATOR                      |NAME                              |EST.ROWS|EST.TIME(us)|                                       |
+| --------------------------------------------------------------------------------------------                                       |
+| |0 |SCALAR GROUP BY               |                                  |1       |450         |                                       |
+| |1 |└─DISTRIBUTED TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_global)|17      |450         |                                       |
+| ============================================================================================                                       |
+| Outputs & filters:                                                                                                                 |
+| -------------------------------------                                                                                              |
+|   0 - output([T_FUN_COUNT(e07_orders_y.o_comment)]), filter(nil), rowset=256                                                       |
+|       group(nil), agg_func([T_FUN_COUNT(e07_orders_y.o_comment)])                                                                  |
+|   1 - output([e07_orders_y.o_comment]), filter(nil), rowset=256                                                                    |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_comment]), partitions(p0)                      |
+|       is_index_back=true, is_global_index=true,                                                                                    |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),  |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                    |
++------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.004 sec)
+
+--------------
+-- GLOBAL 唯一索引：被删分区里的订单号可以重新插入（索引里对应的项已随分区删除）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y uk_y_orderkey) */ COUNT(*) AS orderkeys_2015_left FROM e07_orders_y WHERE o_orderkey IN (SELECT o_orderkey FROM orders WHERE o_orderdate < '2016-01-01')
+--------------
+
++---------------------+
+| orderkeys_2015_left |
++---------------------+
+|                   0 |
++---------------------+
+1 row in set (0.076 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after FROM e07_orders_y
+--------------
+
++------------+
+| rows_after |
++------------+
+|     254602 |
++------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT index_name, status FROM oceanbase.DBA_INDEXES WHERE owner = DATABASE() AND table_name = 'e07_orders_y' ORDER BY index_name
+--------------
+
+ERROR 1146 (42S02) at line 19: Table 'oceanbase.dba_indexes' doesn't exist
+--------------
+-- ② 指导书 §2.6.2：drop index global_index_custkey;（MySQL 模式缺 ON 表名）→ 预期 1064
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP INDEX idx_y_custkey_global
+--------------
+
+ERROR 1064 (42000) at line 22: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'idx_y_custkey_global' at line 1
+--------------
+-- 正确写法（"要删除索引只能删除整个索引"——LOCAL 索引的 7 个分区一起删除）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP INDEX idx_y_custkey_global ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.671 sec)
+
+--------------
+DROP INDEX idx_y_custkey_local ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.700 sec)
+
+--------------
+DROP INDEX idx_y_custkey_gp ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.465 sec)
+
+--------------
+ALTER TABLE e07_orders_y DROP INDEX idx_y_totalprice_local
+--------------
+
+Query OK, 0 rows affected (0.501 sec)
+
+--------------
+DROP INDEX idx_y_status ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.476 sec)
+
+--------------
+DROP INDEX uk_y_orderkey ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.475 sec)
+
+--------------
+DROP INDEX uk_y_cust_date_clerk ON e07_orders_y
+--------------
+
+Query OK, 0 rows affected (0.501 sec)
+
+--------------
+-- 只删 LOCAL 索引的某一个分区 → 预期报错（没有这种语法）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER TABLE e07_orders_y DROP INDEX idx_y_status PARTITION (p2016)
+--------------
+
+ERROR 1064 (42000) at line 32: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'PARTITION (p2016)' at line 1
+--------------
+SHOW INDEX FROM e07_orders_y
+--------------
+
++--------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders_y |          0 | PRIMARY  |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          0 | PRIMARY  |            2 | o_orderdate | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+2 rows in set (0.007 sec)
+
+--------------
+SELECT COUNT(*) AS index_tablets_left FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+ WHERE database_name = DATABASE() AND index_name IS NOT NULL
+   AND data_table_id = (SELECT MIN(table_id) FROM oceanbase.DBA_OB_TABLE_LOCATIONS WHERE database_name = DATABASE() AND table_name = 'e07_orders_y')
+--------------
+
++--------------------+
+| index_tablets_left |
++--------------------+
+|                  0 |
++--------------------+
+1 row in set (0.174 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:33:07 +0800 | exit=0 | wall=14s | log=logs/exp07/t4e_part_index_drop_err.log

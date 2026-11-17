@@ -1,0 +1,183 @@
+-- run_sql.sh | start=2026-11-17 15:23:46 +0800 | sql=sql/exp07/t3h_plan_cache_explain.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:23:48 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- 第 7 章 T3.1 补充（接 t3g_plan_cache）：t3g 里把 GV$OB_PLAN_CACHE_PLAN_EXPLAIN 与 PLAN_STAT 做 JOIN 查不到行（Empty set）——
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 该虚拟表要求在 WHERE 中直接给出 tenant_id / svr_ip / svr_port / plan_id。这里先把 plan_id 取到变量，再查缓存中计划的算子。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 顺序 A：先 > 400000 → 缓存索引计划；> 10000 沿用它
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT /* PCX-A1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT /* PCX-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.620 sec)
+
+--------------
+SELECT plan_id, executions, hit_count, table_scan INTO @pid, @exe, @hit, @ts FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT
+ WHERE statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%' LIMIT 1
+--------------
+
+Query OK, 1 row affected (0.016 sec)
+
+--------------
+SELECT @pid AS plan_id, @exe AS executions, @hit AS hit_count, @ts AS table_scan
+--------------
+
++---------+------------+-----------+------------+
+| plan_id | executions | hit_count | table_scan |
++---------+------------+-----------+------------+
+|    4311 |          2 |         1 |          0 |
++---------+------------+-----------+------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT plan_line_id, operator, name, rows, cost FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN
+ WHERE tenant_id = EFFECTIVE_TENANT_ID() AND svr_ip = '127.0.0.1' AND svr_port = 2882 AND plan_id = @pid ORDER BY plan_line_id
+--------------
+
++--------------+----------------------+--------------------------------+------+------+
+| plan_line_id | operator             | name                           | rows | cost |
++--------------+----------------------+--------------------------------+------+------+
+|            0 | PHY_SCALAR_AGGREGATE | NULL                           |    1 |  805 |
+|            1 |  PHY_TABLE_SCAN      | e07_orders(idx_e07_totalprice) |  308 |  800 |
++--------------+----------------------+--------------------------------+------+------+
+2 rows in set (0.007 sec)
+
+--------------
+-- 顺序 B：先 > 10000 → 缓存全表扫描计划；> 400000 沿用它
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT /* PCX-B1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.196 sec)
+
+--------------
+SELECT /* PCX-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.183 sec)
+
+--------------
+SELECT plan_id, executions, hit_count, table_scan INTO @pid, @exe, @hit, @ts FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT
+ WHERE statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%' LIMIT 1
+--------------
+
+Query OK, 1 row affected (0.038 sec)
+
+--------------
+SELECT @pid AS plan_id, @exe AS executions, @hit AS hit_count, @ts AS table_scan
+--------------
+
++---------+------------+-----------+------------+
+| plan_id | executions | hit_count | table_scan |
++---------+------------+-----------+------------+
+|    4322 |          2 |         1 |          1 |
++---------+------------+-----------+------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT plan_line_id, operator, name, rows, cost FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN
+ WHERE tenant_id = EFFECTIVE_TENANT_ID() AND svr_ip = '127.0.0.1' AND svr_port = 2882 AND plan_id = @pid ORDER BY plan_line_id
+--------------
+
++--------------+----------------------+------------+--------+-------+
+| plan_line_id | operator             | name       | rows   | cost  |
++--------------+----------------------+------------+--------+-------+
+|            0 | PHY_SCALAR_AGGREGATE | NULL       |      1 | 27690 |
+|            1 |  PHY_TABLE_SCAN      | e07_orders | 293814 | 22365 |
++--------------+----------------------+------------+--------+-------+
+2 rows in set (0.014 sec)
+
+--------------
+SELECT plan_id, is_hit_plan, ROUND(elapsed_time / 1000, 2) AS elapsed_ms, SUBSTR(query_sql, 1, 80) AS query_sql
+  FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = CONNECTION_ID() AND query_sql LIKE 'SELECT /* PCX-%' ORDER BY request_time
+--------------
+
++---------+-------------+------------+----------------------------------------------------------------------------------+
+| plan_id | is_hit_plan | elapsed_ms | query_sql                                                                        |
++---------+-------------+------------+----------------------------------------------------------------------------------+
+|    4311 |           0 |       7.84 | SELECT /* PCX-A1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000 |
+|    4311 |           1 |     619.12 | SELECT /* PCX-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000  |
+|    4322 |           0 |     195.18 | SELECT /* PCX-B1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000  |
+|    4322 |           1 |     182.72 | SELECT /* PCX-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000 |
++---------+-------------+------------+----------------------------------------------------------------------------------+
+4 rows in set (0.023 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:23:49 +0800 | exit=0 | wall=3s | log=logs/exp07/t3h_plan_cache_explain.log

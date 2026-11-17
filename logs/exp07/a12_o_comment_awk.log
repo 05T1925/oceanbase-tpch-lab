@@ -1,0 +1,8 @@
+-- 数据事实核对：orders.o_comment 的取值个数（宿主机 awk 直读原始 txt，与库内 COUNT(DISTINCT) 交叉验证） | 2026-11-17 15:34:48 +0800
+$ awk -F'|' '{sub(/\r$/, "", $9); c[$9]++; n++} END {for (k in c) print "value=[" k "] rows=" c[k]; print "total_rows=" n " distinct=" length(c)}' orders.txt
+value=[furiously special f] rows=300000
+total_rows=300000 distinct=1
+-- 库内（金表，只读）：
+$ SELECT COUNT(*), COUNT(DISTINCT o_comment), MIN(o_comment), MAX(o_comment) FROM orders
+300000	1	furiously special f	furiously special f
+-- end

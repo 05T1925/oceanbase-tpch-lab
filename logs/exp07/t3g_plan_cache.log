@@ -1,0 +1,296 @@
+-- run_sql.sh | start=2026-11-17 15:21:42 +0800 | sql=sql/exp07/t3g_plan_cache.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:21:43 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 7 章 T3.1 补充 · 计划缓存与选择度：同一条 SQL 只是常量不同，执行时却沿用了第一次的计划。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 起因：计时组 t733 中"优化器自选"的 o_totalprice > 400000（308 行）跑了 80～107 ms，与全表扫描一样慢，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   而 EXPLAIN（t3b）显示它应走 idx_e07_totalprice（约 1 ms）。审计显示它的 plan_id 与 t731 中 o_totalprice > 10000 的
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   全表扫描计划相同，且第一次执行就 is_hit_plan = 1。本文件先取证，再做可复现的正反两个顺序的演示。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 只影响本租户的计划缓存（ALTER SYSTEM FLUSH PLAN CACHE 在 test 租户执行，只清本租户），不改任何参数。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 取证：两组计时里"自选"写法的审计记录（同一参数化文本 → 同一 plan_id）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT plan_id, is_hit_plan, ROUND(elapsed_time / 1000, 2) AS elapsed_ms, SUBSTR(query_sql, 1, 96) AS query_sql
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE query_sql LIKE 'SELECT /* T731-C r%' OR query_sql LIKE 'SELECT /* T733-C r%'
+ ORDER BY request_time
+--------------
+
+Empty set (0.011 sec)
+
+--------------
+-- 计划缓存里的那条计划：参数化后的语句（常量变成 ?）、命中次数、是否全表扫描、是否"绑定变量敏感"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT plan_id, statement, executions, hit_count, table_scan, is_bind_sensitive, is_bind_aware, ROUND(avg_exe_usec / 1000, 2) AS avg_ms
+  FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT
+ WHERE statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%'
+--------------
+
++---------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+-----------+------------+-------------------+---------------+--------+
+| plan_id | statement                                                                                                                                                                                                                                                 | executions | hit_count | table_scan | is_bind_sensitive | is_bind_aware | avg_ms |
++---------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+-----------+------------+-------------------+---------------+--------+
+|    4052 | SELECT ? AS q, COUNT(o_comment) AS n FROM e07_orders WHERE o_totalprice > ?
+UNION ALL SELECT ?, COUNT(o_comment) FROM e07_orders WHERE o_orderstatus = ? AND o_totalprice < ?
+UNION ALL SELECT ?, COUNT(o_comment) FROM e07_orders WHERE o_totalprice > ? |          1 |         0 |          1 |                 0 |             0 | 205.76 |
+|    4055 | SELECT /*+ FULL(e07_orders) */  COUNT(o_comment) FROM e07_orders WHERE o_totalprice > ?                                                                                                                                                                   |         12 |        11 |          1 |                 0 |             0 | 121.35 |
+|    4056 | SELECT /*+ INDEX(e07_orders idx_e07_totalprice) */  COUNT(o_comment) FROM e07_orders WHERE o_totalprice > ?                                                                                                                                               |         12 |        11 |          0 |                 0 |             0 | 218.05 |
+|    4057 | SELECT  COUNT(o_comment) FROM e07_orders WHERE o_totalprice > ?                                                                                                                                                                                           |         12 |        11 |          1 |                 0 |             0 | 124.33 |
++---------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+------------+-----------+------------+-------------------+---------------+--------+
+4 rows in set (0.030 sec)
+
+--------------
+-- ② 演示 A：先执行 > 400000（选择度 0.10%）→ 缓存的是索引计划；再执行 > 10000（97.9%）→ 沿用索引计划，大量回表
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.075 sec)
+
+--------------
+SELECT /* PC-A1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.064 sec)
+
+--------------
+SELECT /* PC-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.362 sec)
+
+--------------
+SELECT /* PC-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.313 sec)
+
+--------------
+SELECT plan_id, is_hit_plan, ROUND(elapsed_time / 1000, 2) AS elapsed_ms, SUBSTR(query_sql, 1, 80) AS query_sql
+  FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = CONNECTION_ID() AND query_sql LIKE 'SELECT /* PC-A%' ORDER BY request_time
+--------------
+
++---------+-------------+------------+---------------------------------------------------------------------------------+
+| plan_id | is_hit_plan | elapsed_ms | query_sql                                                                       |
++---------+-------------+------------+---------------------------------------------------------------------------------+
+|    4104 |           0 |      63.90 | SELECT /* PC-A1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000 |
+|    4104 |           1 |     361.59 | SELECT /* PC-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000  |
+|    4104 |           1 |     313.03 | SELECT /* PC-A2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000  |
++---------+-------------+------------+---------------------------------------------------------------------------------+
+3 rows in set (0.061 sec)
+
+--------------
+SELECT plan_id, statement, executions, table_scan FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT
+ WHERE statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%'
+--------------
+
++---------+-----------------------------------------------------------------+------------+------------+
+| plan_id | statement                                                       | executions | table_scan |
++---------+-----------------------------------------------------------------+------------+------------+
+|    4104 | SELECT  COUNT(o_comment) FROM e07_orders WHERE o_totalprice > ? |          3 |          0 |
++---------+-----------------------------------------------------------------+------------+------------+
+1 row in set (0.026 sec)
+
+--------------
+-- 缓存中这条计划的算子（实际执行的计划，不是 EXPLAIN 现场重新优化的计划）
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT e.plan_line_id, e.operator, e.name, e.rows, e.cost
+  FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN e
+  JOIN oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT s ON s.tenant_id = e.tenant_id AND s.svr_ip = e.svr_ip AND s.svr_port = e.svr_port AND s.plan_id = e.plan_id
+ WHERE s.statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%' ORDER BY e.plan_line_id
+--------------
+
+Empty set (0.067 sec)
+
+--------------
+-- ③ 演示 B：顺序反过来——先 > 10000 → 缓存全表扫描计划；再 > 400000 → 沿用全表扫描
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT /* PC-B1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.120 sec)
+
+--------------
+SELECT /* PC-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.098 sec)
+
+--------------
+SELECT /* PC-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.107 sec)
+
+--------------
+SELECT plan_id, is_hit_plan, ROUND(elapsed_time / 1000, 2) AS elapsed_ms, SUBSTR(query_sql, 1, 80) AS query_sql
+  FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = CONNECTION_ID() AND query_sql LIKE 'SELECT /* PC-B%' ORDER BY request_time
+--------------
+
++---------+-------------+------------+---------------------------------------------------------------------------------+
+| plan_id | is_hit_plan | elapsed_ms | query_sql                                                                       |
++---------+-------------+------------+---------------------------------------------------------------------------------+
+|    4114 |           0 |     119.81 | SELECT /* PC-B1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000  |
+|    4114 |           1 |      97.10 | SELECT /* PC-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000 |
+|    4114 |           1 |     106.60 | SELECT /* PC-B2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000 |
++---------+-------------+------------+---------------------------------------------------------------------------------+
+3 rows in set (0.032 sec)
+
+--------------
+SELECT e.plan_line_id, e.operator, e.name, e.rows, e.cost
+  FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN e
+  JOIN oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT s ON s.tenant_id = e.tenant_id AND s.svr_ip = e.svr_ip AND s.svr_port = e.svr_port AND s.plan_id = e.plan_id
+ WHERE s.statement LIKE '%COUNT(o_comment) FROM e07_orders WHERE o_totalprice >%' ORDER BY e.plan_line_id
+--------------
+
+Empty set (0.014 sec)
+
+--------------
+-- ④ 对策之一：对选择度差异大的语句不用缓存计划（每次按实际常量重新优化）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ /* PC-C1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|              308 |
++------------------+
+1 row in set (0.007 sec)
+
+--------------
+SELECT /*+ USE_PLAN_CACHE(NONE) */ /* PC-C2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------+
+| COUNT(o_comment) |
++------------------+
+|           293814 |
++------------------+
+1 row in set (0.133 sec)
+
+--------------
+SELECT plan_id, is_hit_plan, ROUND(elapsed_time / 1000, 2) AS elapsed_ms, SUBSTR(query_sql, 1, 100) AS query_sql
+  FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = CONNECTION_ID() AND query_sql LIKE '%/* PC-C%' AND query_sql NOT LIKE '%GV$OB_SQL_AUDIT%' ORDER BY request_time
+--------------
+
++---------+-------------+------------+------------------------------------------------------------------------------------------------------+
+| plan_id | is_hit_plan | elapsed_ms | query_sql                                                                                            |
++---------+-------------+------------+------------------------------------------------------------------------------------------------------+
+|    4118 |           0 |       6.45 | SELECT /*+ USE_PLAN_CACHE(NONE) */ /* PC-C1 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > |
+|    4119 |           0 |     132.30 | SELECT /*+ USE_PLAN_CACHE(NONE) */ /* PC-C2 */ COUNT(o_comment) FROM e07_orders WHERE o_totalprice > |
++---------+-------------+------------+------------------------------------------------------------------------------------------------------+
+2 rows in set (0.010 sec)
+
+--------------
+-- 收尾：清空本租户计划缓存，避免本演示留下的计划影响后续计时
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:21:44 +0800 | exit=0 | wall=2s | log=logs/exp07/t3g_plan_cache.log

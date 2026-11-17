@@ -1,0 +1,224 @@
+-- run_sql.sh | start=2026-11-17 15:29:28 +0800 | sql=sql/exp07/t4a_part_index.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:29:29 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 7 章 T4.1 / T4.2 · 分区表上建索引（指导书 06-2 §2.3～2.4、§2.6.1）。对象 e07_orders_y（RANGE(YEAR(o_orderdate)) 7 个分区，300000 行）。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 指导书在 partition_orders_0（按订单号 100/200/300/MAXVALUE 分区）上建 global_index_custkey / local_index_totalprice；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 本章换成按年分区表（有意义的分区键，见 t2c），索引名 idx_y_*。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 不写 LOCAL / GLOBAL（指导书 §2.4.1：分区表上默认建局部索引）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_y_status ON e07_orders_y (o_orderstatus)
+--------------
+
+Query OK, 0 rows affected (5.051 sec)
+
+--------------
+-- ② LOCAL 索引（指导书 §2.6.1 步骤 3 的写法）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_y_totalprice_local ON e07_orders_y (o_totalprice) LOCAL
+--------------
+
+Query OK, 0 rows affected (5.950 sec)
+
+--------------
+-- ③ GLOBAL 索引（指导书 §2.6.1 步骤 2 的写法）：不带分区键的"按客户查订单"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_y_custkey_global ON e07_orders_y (o_custkey) GLOBAL
+--------------
+
+Query OK, 0 rows affected (2.807 sec)
+
+--------------
+-- ④ 同一列再建一个 LOCAL 索引，供 T4.3 用 Hint 对照
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_y_custkey_local ON e07_orders_y (o_custkey) LOCAL
+--------------
+
+Query OK, 0 rows affected (5.356 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e07_orders_y')
+--------------
+
+Query OK, 0 rows affected (1.780 sec)
+
+--------------
+-- ⑤ SHOW CREATE TABLE：每个索引后面标出 LOCAL / GLOBAL（①没写关键字，显示为 LOCAL）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SHOW CREATE TABLE e07_orders_y
+--------------
+
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_orders_y | CREATE TABLE `e07_orders_y` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderstatus` char(1) NOT NULL,
+  `o_totalprice` decimal(15,2) NOT NULL,
+  `o_orderdate` date NOT NULL,
+  `o_orderpriority` char(15) NOT NULL,
+  `o_clerk` char(15) NOT NULL,
+  `o_shippriority` int(11) NOT NULL,
+  `o_comment` varchar(79) NOT NULL,
+  PRIMARY KEY (`o_orderkey`, `o_orderdate`),
+  KEY `idx_y_status` (`o_orderstatus`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_y_totalprice_local` (`o_totalprice`) BLOCK_SIZE 16384 LOCAL,
+  KEY `idx_y_custkey_global` (`o_custkey`) BLOCK_SIZE 16384 GLOBAL,
+  KEY `idx_y_custkey_local` (`o_custkey`) BLOCK_SIZE 16384 LOCAL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0
+ partition by range(YEAR(o_orderdate))
+(partition `p2015` values less than (2016),
+partition `p2016` values less than (2017),
+partition `p2017` values less than (2018),
+partition `p2018` values less than (2019),
+partition `p2019` values less than (2020),
+partition `p2020` values less than (2021),
+partition `p2021` values less than (2022)) |
++--------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.028 sec)
+
+--------------
+SHOW INDEX FROM e07_orders_y
+--------------
+
++--------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name               | Seq_in_index | Column_name   | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders_y |          0 | PRIMARY                |            1 | o_orderkey    | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          0 | PRIMARY                |            2 | o_orderdate   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          1 | idx_y_status           |            1 | o_orderstatus | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          1 | idx_y_totalprice_local |            1 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          1 | idx_y_custkey_global   |            1 | o_custkey     | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders_y |          1 | idx_y_custkey_local    |            1 | o_custkey     | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+6 rows in set (0.002 sec)
+
+--------------
+-- Oracle 兼容视图里的分区索引信息：LOCALITY = LOCAL 的索引按表的分区方式分区（7 个分区）；GLOBAL 非分区索引不在此视图中
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT index_name, table_name, partitioning_type, partition_count, locality, alignment
+  FROM oceanbase.DBA_PART_INDEXES WHERE owner = DATABASE() AND table_name = 'e07_orders_y' ORDER BY index_name
+--------------
+
++------------------------+--------------+-------------------+-----------------+----------+--------------+
+| index_name             | table_name   | partitioning_type | partition_count | locality | alignment    |
++------------------------+--------------+-------------------+-----------------+----------+--------------+
+| idx_y_custkey_local    | e07_orders_y | RANGE             |               7 | LOCAL    | NON_PREFIXED |
+| idx_y_status           | e07_orders_y | RANGE             |               7 | LOCAL    | NON_PREFIXED |
+| idx_y_totalprice_local | e07_orders_y | RANGE             |               7 | LOCAL    | NON_PREFIXED |
++------------------------+--------------+-------------------+-----------------+----------+--------------+
+3 rows in set (0.102 sec)
+
+--------------
+SELECT index_name, COUNT(*) AS index_partitions, GROUP_CONCAT(partition_name ORDER BY partition_position) AS parts
+  FROM oceanbase.DBA_IND_PARTITIONS WHERE index_owner = DATABASE() AND table_name = 'e07_orders_y' GROUP BY index_name ORDER BY index_name
+--------------
+
++------------------------+------------------+-------------------------------------------+
+| index_name             | index_partitions | parts                                     |
++------------------------+------------------+-------------------------------------------+
+| idx_y_custkey_local    |                7 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| idx_y_status           |                7 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
+| idx_y_totalprice_local |                7 | p2015,p2016,p2017,p2018,p2019,p2020,p2021 |
++------------------------+------------------+-------------------------------------------+
+3 rows in set (0.027 sec)
+
+--------------
+-- 统计信息（表与分区）：此时 information_schema.PARTITIONS.TABLE_ROWS 也有值了（E22 ⑦：未收集时为 NULL）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, partition_name, object_type, num_rows, last_analyzed FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE() AND table_name = 'e07_orders_y' ORDER BY partition_position
+--------------
+
++--------------+----------------+-------------+----------+----------------------------+
+| table_name   | partition_name | object_type | num_rows | last_analyzed              |
++--------------+----------------+-------------+----------+----------------------------+
+| e07_orders_y | NULL           | TABLE       |   300000 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2015          | PARTITION   |    45398 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2016          | PARTITION   |    45124 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2017          | PARTITION   |    45824 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2018          | PARTITION   |    45841 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2019          | PARTITION   |    45373 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2020          | PARTITION   |    45393 | 2026-11-17 15:29:49.659912 |
+| e07_orders_y | p2021          | PARTITION   |    27047 | 2026-11-17 15:29:49.659912 |
++--------------+----------------+-------------+----------+----------------------------+
+8 rows in set (0.037 sec)
+
+--------------
+SELECT partition_name, table_rows FROM information_schema.PARTITIONS WHERE table_schema = DATABASE() AND table_name = 'e07_orders_y' ORDER BY partition_ordinal_position
+--------------
+
++----------------+------------+
+| partition_name | table_rows |
++----------------+------------+
+| p2015          |      45398 |
+| p2016          |      45124 |
+| p2017          |      45824 |
+| p2018          |      45841 |
+| p2019          |      45373 |
+| p2020          |      45393 |
+| p2021          |      27047 |
++----------------+------------+
+7 rows in set (0.029 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:29:50 +0800 | exit=0 | wall=22s | log=logs/exp07/t4a_part_index.log

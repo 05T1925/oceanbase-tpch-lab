@@ -1,0 +1,87 @@
+-- txn_harness 1.2 | scenario=t2_lock_truncate_other | start=2026-11-17 15:17:20.942189 | end=2026-11-17 15:17:22.296597 | server=5.7.25-OceanBase_CE-v4.2.1.7 | pymysql=1.2.4
+-- session s1: conn_id=3221509512, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 15:17:21.463312, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221509513, cli=15:17:21.466
+-- session s2: conn_id=3221509514, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 15:17:21.696472, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221509515, cli=15:17:21.699
+-- session mon: conn_id=3221509516, autocommit=1, iso=READ-COMMITTED, srv_now=2026-11-17 15:17:21.899418, user=root@%, db=tpch_2024212936, version=5.7.25-OceanBase_CE-v4.2.1.7, side_conn_id=3221509517, cli=15:17:21.903
+[setup] DROP TABLE IF EXISTS e07_plock
+        -> OK, rowcount=0 (0.027 s)
+[setup] CREATE TABLE e07_plock (o_orderkey INT NOT NULL, o_custkey INT NOT NULL, o_totalprice DECIMAL(15,2) NOT NULL, o_comment VARCHAR(79) NOT NULL, PRIMARY KEY (o_orderkey)) PARTITION BY RANGE (o_orderkey) (PARTITION p1 VALUES LESS THAN (100), PARTITION p2 VALUES LESS THAN (200), PARTITION p3 VALUES LESS THAN (300), PARTITION p4 VALUES LESS THAN (400))
+        -> OK, rowcount=0 (0.121 s)
+[setup] INSERT INTO e07_plock SELECT o_orderkey, o_custkey, o_totalprice, o_comment FROM orders WHERE o_orderkey < 400
+        -> OK, rowcount=103 (0.025 s)
+[15:17:21.904] #1 s1 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 15:17:21.902632 srv_after=2026-11-17 15:17:21.904953 cli_start=15:17:21.904 cli_end=15:17:21.906 elapsed=0.001870s
+    cols: conn_id | ac | iso | srv_now
+    3221509512 | 1 | READ-COMMITTED | 2026-11-17 15:17:21.903776
+    (1 rows)
+[15:17:21.908] #2 s2 SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 15:17:21.907094 srv_after=2026-11-17 15:17:21.908164 cli_start=15:17:21.908 cli_end=15:17:21.909 elapsed=0.001161s
+    cols: conn_id | ac | iso | srv_now
+    3221509514 | 1 | READ-COMMITTED | 2026-11-17 15:17:21.907094
+    (1 rows)
+[15:17:21.912] #3 mon SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, @@transaction_isolation AS iso, NOW(6) AS srv_now
+    srv_before=2026-11-17 15:17:21.910364 srv_after=2026-11-17 15:17:21.911439 cli_start=15:17:21.912 cli_end=15:17:21.912 elapsed=0.000943s
+    cols: conn_id | ac | iso | srv_now
+    3221509516 | 1 | READ-COMMITTED | 2026-11-17 15:17:21.911439
+    (1 rows)
+[15:17:21.914] #4 mon SELECT partition_name, tablet_id FROM oceanbase.DBA_OB_TABLE_LOCATIONS WHERE database_name = DATABASE() AND table_name = 'e07_plock' AND index_name IS NULL ORDER BY partition_name
+    srv_before=2026-11-17 15:17:21.912509 srv_after=2026-11-17 15:17:21.921170 cli_start=15:17:21.914 cli_end=15:17:21.922 elapsed=0.007455s
+    cols: partition_name | tablet_id
+    p1 | 200279
+    p2 | 200280
+    p3 | 200281
+    p4 | 200282
+    (4 rows)
+[15:17:21.924] #5 s1 SET ob_query_timeout = 120000000
+    srv_before=2026-11-17 15:17:21.922233 srv_after=2026-11-17 15:17:21.924397 cli_start=15:17:21.924 cli_end=15:17:21.925 elapsed=0.001144s
+    OK rowcount=0 info=
+[15:17:21.929] #6 s2 SET ob_query_timeout = 30000000
+    srv_before=2026-11-17 15:17:21.927620 srv_after=2026-11-17 15:17:21.929777 cli_start=15:17:21.929 cli_end=15:17:21.930 elapsed=0.001135s
+    OK rowcount=0 info=
+[15:17:21.932] #7 s1 START TRANSACTION
+    srv_before=2026-11-17 15:17:21.930852 srv_after=2026-11-17 15:17:21.932958 cli_start=15:17:21.932 cli_end=15:17:21.934 elapsed=0.001822s
+    OK rowcount=0 info=
+[15:17:21.936] #8 s1 UPDATE e07_plock SET o_comment = 'T1 uncommitted' WHERE o_orderkey = 100
+    srv_before=2026-11-17 15:17:21.935106 srv_after=2026-11-17 15:17:21.942675 cli_start=15:17:21.936 cli_end=15:17:21.943 elapsed=0.007368s
+    OK rowcount=1 info= Rows matched: 1  Changed: 1  Warnings: 0
+[15:17:21.946] #9 mon SELECT trans_id, type, id1, id2, lmode, request, ROUND(ctime/1000000, 1) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 15:17:21.944841 srv_after=2026-11-17 15:17:21.956691 cli_start=15:17:21.946 cli_end=15:17:21.956 elapsed=0.010287s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime_s | block
+    1086722 | TM | 200280 | NULL | RX | NONE | 0.0 | 0
+    1086722 | TR | 200280 | 1086722-{"INT":100} | X | NONE | 0.0 | 0
+    1086722 | TX | 1086722 | NULL | X | NONE | 0.0 | 0
+    (3 rows)
+[15:17:21.959] #10 s2 ALTER TABLE e07_plock TRUNCATE PARTITION p1
+    srv_before=2026-11-17 15:17:21.957789 srv_after=2026-11-17 15:17:22.073957 cli_start=15:17:21.959 cli_end=15:17:22.074 elapsed=0.114550s
+    OK rowcount=0 info=
+[15:17:22.077] #11 mon SELECT trans_id, type, id1, id2, lmode, request, ROUND(ctime/1000000, 1) AS ctime_s, block FROM oceanbase.GV$OB_LOCKS ORDER BY trans_id, type, id2
+    srv_before=2026-11-17 15:17:22.076135 srv_after=2026-11-17 15:17:22.093496 cli_start=15:17:22.077 cli_end=15:17:22.094 elapsed=0.016020s
+    cols: trans_id | type | id1 | id2 | lmode | request | ctime_s | block
+    1086722 | TM | 200280 | NULL | RX | NONE | 0.1 | 0
+    1086722 | TR | 200280 | 1086722-{"INT":100} | X | NONE | 0.1 | 0
+    1086722 | TX | 1086722 | NULL | X | NONE | 0.1 | 0
+    (3 rows)
+[15:17:22.096] #12 mon SELECT session_id, tx_id, state, active_time FROM oceanbase.GV$OB_TRANSACTION_SCHEDULERS WHERE session_id IN (3221509512, 3221509514) ORDER BY session_id
+    srv_before=2026-11-17 15:17:22.094598 srv_after=2026-11-17 15:17:22.099992 cli_start=15:17:22.096 cli_end=15:17:22.100 elapsed=0.004182s
+    cols: session_id | tx_id | state | active_time
+    3221509512 | 1086722 | EXPLICIT_ACTIVE | 2026-11-17 15:17:21.932958
+    (1 rows)
+[15:17:22.103] #13 s1 COMMIT
+    srv_before=2026-11-17 15:17:22.101106 srv_after=2026-11-17 15:17:22.133654 cli_start=15:17:22.103 cli_end=15:17:22.134 elapsed=0.030564s
+    OK rowcount=0 info=
+[15:17:22.136] #14 join s2
+[15:17:22.139] #15 mon SELECT GROUP_CONCAT(partition_name ORDER BY partition_ordinal_position) AS parts FROM information_schema.PARTITIONS WHERE table_schema = DATABASE() AND table_name = 'e07_plock'
+    srv_before=2026-11-17 15:17:22.136890 srv_after=2026-11-17 15:17:22.140253 cli_start=15:17:22.139 cli_end=15:17:22.141 elapsed=0.002060s
+    cols: parts
+    p1,p2,p3,p4
+    (1 rows)
+[15:17:22.143] #16 mon SELECT SUM(o_orderkey < 100) AS k_0_99, SUM(o_orderkey BETWEEN 100 AND 199) AS k_100_199, SUM(o_orderkey BETWEEN 200 AND 299) AS k_200_299, SUM(o_orderkey BETWEEN 300 AND 399) AS k_300_399, COUNT(*) AS total, MAX(CASE WHEN o_orderkey = 100 THEN o_comment END) AS k100_comment, MAX(CASE WHEN o_orderkey = 320 THEN o_comment END) AS k320_comment FROM e07_plock
+    srv_before=2026-11-17 15:17:22.141333 srv_after=2026-11-17 15:17:22.183731 cli_start=15:17:22.143 cli_end=15:17:22.184 elapsed=0.040697s
+    cols: k_0_99 | k_100_199 | k_200_299 | k_300_399 | total | k100_comment | k320_comment
+    0 | 28 | 24 | 24 | 76 | T1 uncommitted | furiously special f
+    (1 rows)
+[final] s1 ROLLBACK -> OK, rowcount=0
+[final] s2 ROLLBACK -> OK, rowcount=0
+[final] mon ROLLBACK -> OK, rowcount=0
+[teardown] DROP TABLE IF EXISTS e07_plock
+        -> OK, rowcount=0 (0.073 s)
+-- checks: 1 ok / 0 mismatch

@@ -1,0 +1,365 @@
+-- run_sql.sh | start=2026-11-17 15:30:17 +0800 | sql=sql/exp07/t4b_local_global_plans.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:30:18 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 7 章 T4.3 · LOCAL vs GLOBAL 索引的执行计划（e07_orders_y 已收集统计信息，t4a）。看 partitions(...)、is_global_index、是否回表（is_index_back）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 演示参数：客户 10（不是 3 的倍数，有 22 单：2015:5 / 2016:5 / 2017:3 / 2018:4 / 2020:4 / 2021:1，2019 年没有）。计时见 t741 / t742。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.010 sec)
+
+--------------
+-- ① 不带分区键：o_custkey = 10
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                        |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ======================================================================================                                                                            |
+| |ID|OPERATOR                 |NAME                             |EST.ROWS|EST.TIME(us)|                                                                            |
+| --------------------------------------------------------------------------------------                                                                            |
+| |0 |PX COORDINATOR           |                                 |22      |237         |                                                                            |
+| |1 |└─EXCHANGE OUT DISTR     |:EX10000                         |22      |198         |                                                                            |
+| |2 |  └─PX PARTITION ITERATOR|                                 |22      |108         |                                                                            |
+| |3 |    └─TABLE RANGE SCAN   |e07_orders_y(idx_y_custkey_local)|22      |108         |                                                                            |
+| ======================================================================================                                                                            |
+| Outputs & filters:                                                                                                                                                |
+| -------------------------------------                                                                                                                             |
+|   0 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate, |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=256                        |
+|   1 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate, |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=256                        |
+|       dop=1                                                                                                                                                       |
+|   2 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=256                  |
+|       force partition granule                                                                                                                                     |
+|   3 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=256                  |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p[0-6])                       |
+|       is_index_back=true, is_global_index=false,                                                                                                                  |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                                 |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                                   |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.046 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                        |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ======================================================================================                                                                            |
+| |ID|OPERATOR                 |NAME                             |EST.ROWS|EST.TIME(us)|                                                                            |
+| --------------------------------------------------------------------------------------                                                                            |
+| |0 |PX COORDINATOR           |                                 |16      |197         |                                                                            |
+| |1 |└─EXCHANGE OUT DISTR     |:EX10000                         |16      |170         |                                                                            |
+| |2 |  └─PX PARTITION ITERATOR|                                 |16      |108         |                                                                            |
+| |3 |    └─TABLE RANGE SCAN   |e07_orders_y(idx_y_custkey_local)|16      |108         |                                                                            |
+| ======================================================================================                                                                            |
+| Outputs & filters:                                                                                                                                                |
+| -------------------------------------                                                                                                                             |
+|   0 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate, |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=16                         |
+|   1 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate, |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=16                         |
+|       dop=1                                                                                                                                                       |
+|   2 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=16                   |
+|       force partition granule                                                                                                                                     |
+|   3 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=16                   |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],          |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p[0-6])                       |
+|       is_index_back=true, is_global_index=false,                                                                                                                  |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                                 |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                                   |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                               |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================================                                                               |
+| |ID|OPERATOR                    |NAME                              |EST.ROWS|EST.TIME(us)|                                                               |
+| ------------------------------------------------------------------------------------------                                                               |
+| |0 |DISTRIBUTED TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_global)|22      |619         |                                                               |
+| ==========================================================================================                                                               |
+| Outputs & filters:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate], |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=256         |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p0)                  |
+|       is_index_back=true, is_global_index=true,                                                                                                          |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                        |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                          |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e07_orders_y) */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================                                                                                                         |
+| |ID|OPERATOR                 |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                         |
+| -----------------------------------------------------------------                                                                                                         |
+| |0 |PX COORDINATOR           |            |16      |15439       |                                                                                                         |
+| |1 |└─EXCHANGE OUT DISTR     |:EX10000    |16      |15412       |                                                                                                         |
+| |2 |  └─PX PARTITION ITERATOR|            |16      |15350       |                                                                                                         |
+| |3 |    └─TABLE FULL SCAN    |e07_orders_y|16      |15350       |                                                                                                         |
+| =================================================================                                                                                                         |
+| Outputs & filters:                                                                                                                                                        |
+| -------------------------------------                                                                                                                                     |
+|   0 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate,         |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=16                                 |
+|   1 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate,         |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=16                                 |
+|       dop=1                                                                                                                                                               |
+|   2 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=16                           |
+|       force partition granule                                                                                                                                             |
+|   3 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([e07_orders_y.o_custkey = 10]), rowset=16 |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p[0-6])                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                         |
+|       range_key([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(MIN,MIN ; MAX,MAX)always true                                                               |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+24 rows in set (0.011 sec)
+
+--------------
+SELECT YEAR(o_orderdate) AS y, COUNT(*) AS n FROM e07_orders_y WHERE o_custkey = 10 GROUP BY YEAR(o_orderdate) ORDER BY y
+--------------
+
++------+------+
+| y    | n    |
++------+------+
+| 2015 |    5 |
+| 2016 |    5 |
+| 2017 |    3 |
+| 2018 |    4 |
+| 2020 |    4 |
+| 2021 |    1 |
++------+------+
+6 rows in set (0.004 sec)
+
+--------------
+-- ② 带分区键：o_custkey = 10 且 2020 年（闭区间写法可裁剪到 p2020，见 t2h）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders_y WHERE o_custkey = 10 AND o_orderdate BETWEEN '2020-01-01' AND '2020-12-31'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================================                                                                                    |
+| |ID|OPERATOR        |NAME                             |EST.ROWS|EST.TIME(us)|                                                                                    |
+| -----------------------------------------------------------------------------                                                                                    |
+| |0 |TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_local)|4       |23          |                                                                                    |
+| =============================================================================                                                                                    |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([cast(e07_orders_y.o_orderdate,  |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2020-12-31', 112, 17)], [cast(e07_orders_y.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2020-01-01', 114, |
+|        17)]), rowset=16                                                                                                                                          |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p5)                          |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true,true],                                                                             |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                                |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                                  |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.021 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ * FROM e07_orders_y WHERE o_custkey = 10 AND o_orderdate BETWEEN '2020-01-01' AND '2020-12-31'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================================                                                                                    |
+| |ID|OPERATOR        |NAME                             |EST.ROWS|EST.TIME(us)|                                                                                    |
+| -----------------------------------------------------------------------------                                                                                    |
+| |0 |TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_local)|4       |23          |                                                                                    |
+| =============================================================================                                                                                    |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([cast(e07_orders_y.o_orderdate,  |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2020-12-31', 112, 17)], [cast(e07_orders_y.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2020-01-01', 114, |
+|        17)]), rowset=16                                                                                                                                          |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p5)                          |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true,true],                                                                             |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                                |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                                  |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ * FROM e07_orders_y WHERE o_custkey = 10 AND o_orderdate BETWEEN '2020-01-01' AND '2020-12-31'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================================                                                                       |
+| |ID|OPERATOR                    |NAME                              |EST.ROWS|EST.TIME(us)|                                                                       |
+| ------------------------------------------------------------------------------------------                                                                       |
+| |0 |DISTRIBUTED TABLE RANGE SCAN|e07_orders_y(idx_y_custkey_global)|22      |616         |                                                                       |
+| ==========================================================================================                                                                       |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([cast(e07_orders_y.o_orderdate,  |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2020-12-31', 112, 17)], [cast(e07_orders_y.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2020-01-01', 114, |
+|        17)]), rowset=256                                                                                                                                         |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p0)                          |
+|       is_index_back=true, is_global_index=true, filter_before_indexback[true,true],                                                                              |
+|       range_key([e07_orders_y.o_custkey], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(10,MIN,MIN ; 10,MAX,MAX),                                |
+|       range_cond([e07_orders_y.o_custkey = 10])                                                                                                                  |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.004 sec)
+
+--------------
+SELECT o_orderkey, o_orderdate, o_totalprice FROM e07_orders_y WHERE o_custkey = 10 AND o_orderdate BETWEEN '2020-01-01' AND '2020-12-31' ORDER BY o_orderkey
+--------------
+
++------------+-------------+--------------+
+| o_orderkey | o_orderdate | o_totalprice |
++------------+-------------+--------------+
+|      68579 | 2020-03-19  |    219758.81 |
+|     324740 | 2020-10-05  |     69177.75 |
+|     440964 | 2020-01-06  |    153973.83 |
+|    1127620 | 2020-05-10  |    198140.04 |
++------------+-------------+--------------+
+4 rows in set (0.008 sec)
+
+--------------
+-- ③ LOCAL 索引 idx_y_totalprice_local 配合分区裁剪：2019 年的大额订单只查 p2019 那一个索引分区
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders_y WHERE o_orderdate BETWEEN '2019-01-01' AND '2019-12-31' AND o_totalprice > 400000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ================================================================================                                                                                 |
+| |ID|OPERATOR        |NAME                                |EST.ROWS|EST.TIME(us)|                                                                                 |
+| --------------------------------------------------------------------------------                                                                                 |
+| |0 |TABLE RANGE SCAN|e07_orders_y(idx_y_totalprice_local)|37      |172         |                                                                                 |
+| ================================================================================                                                                                 |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus], [e07_orders_y.o_totalprice], [e07_orders_y.o_orderdate],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([cast(e07_orders_y.o_orderdate,  |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2019-12-31', 112, 17)], [cast(e07_orders_y.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, |
+|        17)]), rowset=256                                                                                                                                         |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_totalprice], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus],         |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p4)                          |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true,true],                                                                             |
+|       range_key([e07_orders_y.o_totalprice], [e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(400000,MAX,MAX ; MAX,MAX,2019-12-31),                 |
+|       range_cond([e07_orders_y.o_totalprice > cast(400000, DECIMAL(6, 0))])                                                                                      |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.014 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders_y WHERE o_totalprice > 400000
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================                                                                                                         |
+| |ID|OPERATOR                 |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                         |
+| -----------------------------------------------------------------                                                                                                         |
+| |0 |PX COORDINATOR           |            |62844   |390593      |                                                                                                         |
+| |1 |└─EXCHANGE OUT DISTR     |:EX10000    |62844   |276949      |                                                                                                         |
+| |2 |  └─PX PARTITION ITERATOR|            |62844   |21277       |                                                                                                         |
+| |3 |    └─TABLE FULL SCAN    |e07_orders_y|62844   |21277       |                                                                                                         |
+| =================================================================                                                                                                         |
+| Outputs & filters:                                                                                                                                                        |
+| -------------------------------------                                                                                                                                     |
+|   0 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate,         |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=256                                |
+|   1 - output([INTERNAL_FUNCTION(e07_orders_y.o_orderkey, e07_orders_y.o_custkey, e07_orders_y.o_orderstatus, e07_orders_y.o_totalprice, e07_orders_y.o_orderdate,         |
+|        e07_orders_y.o_orderpriority, e07_orders_y.o_clerk, e07_orders_y.o_shippriority, e07_orders_y.o_comment)]), filter(nil), rowset=256                                |
+|       dop=1                                                                                                                                                               |
+|   2 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_totalprice], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter(nil), rowset=256                          |
+|       force partition granule                                                                                                                                             |
+|   3 - output([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_totalprice], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), filter([e07_orders_y.o_totalprice > cast(400000, |
+|        DECIMAL(6, 0))]), rowset=256                                                                                                                                       |
+|       access([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate], [e07_orders_y.o_totalprice], [e07_orders_y.o_custkey], [e07_orders_y.o_orderstatus],                  |
+|        [e07_orders_y.o_orderpriority], [e07_orders_y.o_clerk], [e07_orders_y.o_shippriority], [e07_orders_y.o_comment]), partitions(p[0-6])                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                         |
+|       range_key([e07_orders_y.o_orderkey], [e07_orders_y.o_orderdate]), range(MIN,MIN ; MAX,MAX)always true                                                               |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.020 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e07_orders_y WHERE o_orderdate BETWEEN '2019-01-01' AND '2019-12-31' AND o_totalprice > 400000) AS n_2019,
+       (SELECT COUNT(*) FROM e07_orders_y WHERE o_totalprice > 400000) AS n_all
+--------------
+
++--------+-------+
+| n_2019 | n_all |
++--------+-------+
+|     37 |   308 |
++--------+-------+
+1 row in set (0.028 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:30:18 +0800 | exit=0 | wall=1s | log=logs/exp07/t4b_local_global_plans.log

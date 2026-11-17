@@ -1,0 +1,200 @@
+-- run_sql.sh | start=2026-11-17 15:27:49 +0800 | sql=sql/exp07/t3e_index_mgmt_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:27:50 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 7 章 T3.3 / T3.4 · 索引管理中的报错与删除（run_sql.sh -f）。对象 e07_orders。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM e07_orders
+--------------
+
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| Table      | Non_unique | Key_name               | Seq_in_index | Column_name   | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression          |
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| e07_orders |          0 | PRIMARY                |            1 | o_orderkey    | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_totalprice     |            1 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_status_price   |            1 | o_orderstatus | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_status_price   |            2 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            1 | o_custkey     | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            2 | o_orderdate   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          0 | uk_e07_cust_date_clerk |            3 | o_clerk       | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e07_orders |          1 | idx_e07_year_fn        |            1 | SYS_NC25$     | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`) |
++------------+------------+------------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+8 rows in set (0.003 sec)
+
+--------------
+-- ① 部分索引（指导书 §2.2 第 3 种"只包含满足条件表达式的元组"，PostgreSQL 语法）→ 预期 1064
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 1064 (42000) at line 7: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'WHERE o_orderstatus = 'O'' at line 1
+--------------
+CREATE INDEX idx_e07_open_price ON e07_orders (o_totalprice) WHERE o_orderstatus = 'O'
+--------------
+
+--------------
+-- 替代：把过滤列放进多列索引的前导列（t3a 的 idx_e07_status_price 就是这样），或用函数索引把"非目标行"映射为 NULL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_e07_open_price ON e07_orders ((CASE WHEN o_orderstatus = 'O' THEN o_totalprice END))
+--------------
+
+Query OK, 0 rows affected (3.097 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE (CASE WHEN o_orderstatus = 'O' THEN o_totalprice END) < 10000
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                   |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                   |
+| -------------------------------------------------------                                                                                                   |
+| |0 |SCALAR GROUP BY  |          |1       |16231       |                                                                                                   |
+| |1 |└─TABLE FULL SCAN|e07_orders|100000  |14419       |                                                                                                   |
+| =======================================================                                                                                                   |
+| Outputs & filters:                                                                                                                                        |
+| -------------------------------------                                                                                                                     |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                                   |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                              |
+|   1 - output(nil), filter([CASE WHEN e07_orders.o_orderstatus = 'O' THEN e07_orders.o_totalprice ELSE NULL END < cast(10000, DECIMAL(5, 0))]), rowset=256 |
+|       access([e07_orders.o_orderstatus], [e07_orders.o_totalprice]), partitions(p0)                                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                         |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+SELECT COUNT(*) AS n FROM e07_orders WHERE (CASE WHEN o_orderstatus = 'O' THEN o_totalprice END) < 10000
+--------------
+
++------+
+| n    |
++------+
+| 3071 |
++------+
+1 row in set (0.042 sec)
+
+--------------
+DROP INDEX idx_e07_open_price ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.485 sec)
+
+--------------
+-- ② 指导书 §2.5.2 步骤 3 正文说"删除 orderscopy2_para_index 索引"，语句却删 orderscopy2_index_totalprice：按正文的索引名 → 预期 1091
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER TABLE e07_orders DROP INDEX orderscopy2_para_index
+--------------
+
+ERROR 1091 (42000) at line 15: Can't DROP 'orderscopy2_para_index'; check that column/key exists
+--------------
+-- 按语句（MySQL 的 ALTER TABLE … DROP INDEX 写法）→ 成功
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e07_orders DROP INDEX idx_e07_totalprice
+--------------
+
+Query OK, 0 rows affected (0.391 sec)
+
+--------------
+-- ③ 指导书 §2.6.2 的 drop index x;（缺 ON 表名）→ 预期 1064；补上 ON → 成功
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1064 (42000) at line 20: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'idx_e07_status_price' at line 1
+--------------
+DROP INDEX idx_e07_status_price
+--------------
+
+--------------
+DROP INDEX idx_e07_status_price ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.503 sec)
+
+--------------
+-- ④ 删除不存在的索引 → 预期报错
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 1091 (42000) at line 24: Can't DROP 'idx_e07_status_price'; check that column/key exists
+--------------
+DROP INDEX idx_e07_status_price ON e07_orders
+--------------
+
+--------------
+-- ⑤ 其余本章建的索引（唯一索引、函数索引）删除
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP INDEX uk_e07_cust_date_clerk ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.383 sec)
+
+--------------
+DROP INDEX idx_e07_year_fn ON e07_orders
+--------------
+
+Query OK, 0 rows affected (0.378 sec)
+
+--------------
+SHOW INDEX FROM e07_orders
+--------------
+
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table      | Non_unique | Key_name | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders |          0 | PRIMARY  |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT table_name, index_name, column_name FROM information_schema.STATISTICS
+ WHERE table_schema = DATABASE() AND table_name = 'e07_orders' ORDER BY index_name, seq_in_index
+--------------
+
++------------+------------+-------------+
+| table_name | index_name | column_name |
++------------+------------+-------------+
+| e07_orders | PRIMARY    | o_orderkey  |
++------------+------------+-------------+
+1 row in set (0.103 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:27:56 +0800 | exit=0 | wall=7s | log=logs/exp07/t3e_index_mgmt_err.log

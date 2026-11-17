@@ -7,6 +7,8 @@ txn_harness.py —— 第 9 章（指导书 08）多会话事务编排器
     ./.venv/Scripts/python.exe scripts/txn_harness.py --list
     ./.venv/Scripts/python.exe scripts/txn_harness.py t7_rc_dirty t7_rr_dirty
     ./.venv/Scripts/python.exe scripts/txn_harness.py --all
+    # 其他章节（1.2 起）：场景模块与输出目录可换，默认仍是第 9 章
+    ./.venv/Scripts/python.exe scripts/txn_harness.py --scenarios exp07_scenarios --chapter exp07 --all
 
 设计要点（P4 任务卡"双会话编排"）：
   * 每个会话 = 一个 pymysql 连接 + 一个专属工作线程（同一连接永远只在一个线程里串行使用）。
@@ -34,11 +36,12 @@ from decimal import Decimal
 
 import pymysql
 
-HARNESS_VERSION = "1.1"
+HARNESS_VERSION = "1.2"   # 1.2：增加 --scenarios / --chapter（默认 txn_scenarios / exp09，第 9 章行为不变）
 PYMYSQL_VERSION = getattr(pymysql, "VERSION_STRING", pymysql.__version__)  # pymysql.__version__ 是兼容 mysqlclient 的假版本号
 LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG_DIR = os.path.join(LAB, "logs", "exp09")
-SQL_DIR = os.path.join(LAB, "sql", "exp09")
+CHAPTER = "exp09"   # main() 中可由 --chapter 改写
+LOG_DIR = os.path.join(LAB, "logs", CHAPTER)
+SQL_DIR = os.path.join(LAB, "sql", CHAPTER)
 
 CONN = {
     "test": dict(host="127.0.0.1", port=2881, user="root@test", password="ObTest2936",
@@ -50,8 +53,8 @@ HDR_SQL = ("SELECT CONNECTION_ID() AS conn_id, @@autocommit AS ac, "
 
 SESSION_FILE_SUFFIX = {"s1": "session1", "s2": "session2", "s3": "session3",
                        "mon": "monitor", "sys": "sys"}
-WINDOW_NAME = {"s1": "窗口1", "s2": "窗口2", "s3": "窗口3", "mon": "窗口3（监控）",
-               "sys": "窗口4（sys 租户）"}
+WINDOW_NAME = {"s1": "窗口1", "s2": "窗口2", "s3": "窗口4", "mon": "窗口3（监控）",   # 1.2：s3 改称窗口4，避免与监控窗口3重名（第 9 章场景未用 s3/sys）
+               "sys": "窗口5（sys 租户）"}
 
 
 # ----------------------------------------------------------------------------- 步骤 DSL
@@ -467,7 +470,7 @@ class Runner:
                   "**客户端时间**=宿主机时钟；**NOW(6) 前/后**=服务器时钟，由该会话的旁路连接在语句执行前后各取一次（不进入被测事务）。"
                   "阻塞时长取客户端 `perf_counter` 差值，括号内为服务端 NOW(6) 差值。")
         md.append("- 生成文件：本文件（时序表 + 人工复现步骤）、同名 `.log`（原始结果）、"
-                  + "、".join(f"`sql/exp09/{sc.name}_{SESSION_FILE_SUFFIX[l]}.sql`" for l in sc.sessions) + "\n")
+                  + "、".join(f"`sql/{CHAPTER}/{sc.name}_{SESSION_FILE_SUFFIX[l]}.sql`" for l in sc.sessions) + "\n")
 
         md.append("## 会话\n")
         md.append("| 会话 | 人工复现窗口 | CONNECTION_ID | 旁路连接 | 用户 | @@autocommit | @@transaction_isolation（连接时） | 角色 |")
@@ -640,7 +643,7 @@ class Runner:
         # 每个会话一份人工复现 SQL
         for label, desc in sc.sessions.items():
             lines = [f"-- {sc.name} · {sc.title} —— {label}（{WINDOW_NAME[label]}）：{desc}",
-                     "-- 由 scripts/txn_harness.py 生成，勿手改。人工复现：按 logs/exp09/" + sc.name + ".md 末尾表格的步骤号，",
+                     "-- 由 scripts/txn_harness.py 生成，勿手改。人工复现：按 logs/" + CHAPTER + "/" + sc.name + ".md 末尾表格的步骤号，",
                      "-- 在对应窗口逐条粘贴执行（不要整份粘贴）；阻塞的语句会停住，按表格切到另一窗口继续。",
                      "SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER();",
                      "SELECT CONNECTION_ID(), @@autocommit, @@transaction_isolation;"]
@@ -673,13 +676,19 @@ class Runner:
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import txn_scenarios
+    global CHAPTER, LOG_DIR, SQL_DIR
+    import importlib
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--scenarios", default="txn_scenarios", help="场景模块名（scripts/ 下），默认第 9 章 txn_scenarios")
+    ap.add_argument("--chapter", default="exp09", help="输出目录 logs/<chapter>、sql/<chapter>，默认 exp09")
     a = ap.parse_args()
-    scs = txn_scenarios.SCENARIOS
+    CHAPTER = a.chapter
+    LOG_DIR = os.path.join(LAB, "logs", CHAPTER)
+    SQL_DIR = os.path.join(LAB, "sql", CHAPTER)
+    scs = importlib.import_module(a.scenarios).SCENARIOS
     if a.list:
         for k, v in scs.items():
             print(f"{k:32s} {v.title}")
@@ -700,7 +709,7 @@ def main():
             rc = 1
             continue
         ok, bad = r.write()
-        print(f"   checks {ok} ok / {bad} mismatch; errors={r.errors} -> logs/exp09/{n}.md")
+        print(f"   checks {ok} ok / {bad} mismatch; errors={r.errors} -> logs/{CHAPTER}/{n}.md")
     return rc
 
 

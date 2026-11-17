@@ -1,0 +1,383 @@
+-- run_sql.sh | start=2026-11-17 15:19:25 +0800 | sql=sql/exp07/t3b_index_plans.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:19:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 7 章 T3.1 · 指导书两条查询 + 高选择度查询的执行计划（e07_orders 已收集统计信息，见 t3a ②）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 每条先看优化器自选的计划，再用 Hint 在同一张表上切换（/*+ FULL(t) */ 与 /*+ INDEX(t idx) */），对比 EST.ROWS / EST.TIME(us)。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 计时见 sql/exp07/timing/t731～t733（被测语句是 COUNT(o_comment)：要读非索引列，走索引时与 SELECT * 一样要回表）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- Q1 指导书 §2.5.1 步骤 2：o_totalprice > 10000（293814 行，97.9%）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                        |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                        |
+| -----------------------------------------------------                                                                                                                        |
+| |0 |TABLE FULL SCAN|e07_orders|293814  |50044       |                                                                                                                        |
+| =====================================================                                                                                                                        |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([e07_orders.o_totalprice > cast(10000, DECIMAL(5, 0))]), rowset=256                |
+|       access([e07_orders.o_orderkey], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                            |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.029 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_totalprice) */ * FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                                                                                   |
+| |ID|OPERATOR        |NAME                          |EST.ROWS|EST.TIME(us)|                                                                                                   |
+| --------------------------------------------------------------------------                                                                                                   |
+| |0 |TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|293814  |887364      |                                                                                                   |
+| ==========================================================================                                                                                                   |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter(nil), rowset=256                                                                   |
+|       access([e07_orders.o_orderkey], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false,                                                                                                                             |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(10000,MAX ; MAX,MAX),                                                                             |
+|       range_cond([e07_orders.o_totalprice > cast(10000, DECIMAL(5, 0))])                                                                                                     |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                    |
++-------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                       |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                       |
+| -------------------------------------------------------                                                                       |
+| |0 |SCALAR GROUP BY  |          |1       |27691       |                                                                       |
+| |1 |└─TABLE FULL SCAN|e07_orders|293814  |22366       |                                                                       |
+| =======================================================                                                                       |
+| Outputs & filters:                                                                                                            |
+| -------------------------------------                                                                                         |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(e07_orders.o_comment))]), filter(nil), rowset=256                                   |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(e07_orders.o_comment))])                                              |
+|   1 - output([T_FUN_COUNT(e07_orders.o_comment)]), filter([e07_orders.o_totalprice > cast(10000, DECIMAL(5, 0))]), rowset=256 |
+|       access([e07_orders.o_totalprice], [e07_orders.o_comment]), partitions(p0)                                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                             |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                         |
++-------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+-- 只取索引列时（不需回表）优化器会不会改用索引？
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_totalprice > 10000
+--------------
+
++---------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                        |
++---------------------------------------------------------------------------------------------------+
+| ============================================================================                      |
+| |ID|OPERATOR          |NAME                          |EST.ROWS|EST.TIME(us)|                      |
+| ----------------------------------------------------------------------------                      |
+| |0 |SCALAR GROUP BY   |                              |1       |13216       |                      |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|293814  |7891        |                      |
+| ============================================================================                      |
+| Outputs & filters:                                                                                |
+| -------------------------------------                                                             |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256                          |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                                     |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                           |
+|       access(nil), partitions(p0)                                                                 |
+|       is_index_back=false, is_global_index=false,                                                 |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(10000,MAX ; MAX,MAX),  |
+|       range_cond([e07_orders.o_totalprice > cast(10000, DECIMAL(5, 0))])                          |
++---------------------------------------------------------------------------------------------------+
+15 rows in set (0.004 sec)
+
+--------------
+-- Q2 指导书 §2.5.1 步骤 3：o_orderstatus = 'O' AND o_totalprice < 10000（3071 行，1.0%）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders WHERE o_orderstatus = 'O' AND o_totalprice < 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ============================================================================                                                                                                 |
+| |ID|OPERATOR        |NAME                            |EST.ROWS|EST.TIME(us)|                                                                                                 |
+| ----------------------------------------------------------------------------                                                                                                 |
+| |0 |TABLE RANGE SCAN|e07_orders(idx_e07_status_price)|3071    |9280        |                                                                                                 |
+| ============================================================================                                                                                                 |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter(nil), rowset=256                                                                   |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false,                                                                                                                             |
+|       range_key([e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(O,NULL,MAX ; O,10000,MIN),                                            |
+|       range_cond([e07_orders.o_orderstatus = 'O'], [e07_orders.o_totalprice < cast(10000, DECIMAL(5, 0))])                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.007 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e07_orders) */ * FROM e07_orders WHERE o_orderstatus = 'O' AND o_totalprice < 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                        |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                        |
+| -----------------------------------------------------                                                                                                                        |
+| |0 |TABLE FULL SCAN|e07_orders|2652    |20178       |                                                                                                                        |
+| =====================================================                                                                                                                        |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([e07_orders.o_totalprice < cast(10000, DECIMAL(5, 0))], [e07_orders.o_orderstatus  |
+|       = 'O']), rowset=256                                                                                                                                                    |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                      |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.005 sec)
+
+--------------
+-- 只用单列索引会怎样：o_totalprice < 10000 先命中 6186 行，再回表过滤状态
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_totalprice) */ * FROM e07_orders WHERE o_orderstatus = 'O' AND o_totalprice < 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                                                                                   |
+| |ID|OPERATOR        |NAME                          |EST.ROWS|EST.TIME(us)|                                                                                                   |
+| --------------------------------------------------------------------------                                                                                                   |
+| |0 |TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|3018    |18919       |                                                                                                   |
+| ==========================================================================                                                                                                   |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([e07_orders.o_orderstatus = 'O']), rowset=256                                      |
+|       access([e07_orders.o_orderkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[false],                                                                                             |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(NULL,MAX ; 10000,MIN),                                                                            |
+|       range_cond([e07_orders.o_totalprice < cast(10000, DECIMAL(5, 0))])                                                                                                     |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT COUNT(o_comment) FROM e07_orders WHERE o_orderstatus = 'O' AND o_totalprice < 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------+
+| ==============================================================================                                                     |
+| |ID|OPERATOR          |NAME                            |EST.ROWS|EST.TIME(us)|                                                     |
+| ------------------------------------------------------------------------------                                                     |
+| |0 |SCALAR GROUP BY   |                                |1       |8012        |                                                     |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_status_price)|3071    |7956        |                                                     |
+| ==============================================================================                                                     |
+| Outputs & filters:                                                                                                                 |
+| -------------------------------------                                                                                              |
+|   0 - output([T_FUN_COUNT(e07_orders.o_comment)]), filter(nil), rowset=256                                                         |
+|       group(nil), agg_func([T_FUN_COUNT(e07_orders.o_comment)])                                                                    |
+|   1 - output([e07_orders.o_comment]), filter(nil), rowset=256                                                                      |
+|       access([e07_orders.o_orderkey], [e07_orders.o_comment]), partitions(p0)                                                      |
+|       is_index_back=true, is_global_index=false,                                                                                   |
+|       range_key([e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(O,NULL,MAX ; O,10000,MIN),  |
+|       range_cond([e07_orders.o_orderstatus = 'O'], [e07_orders.o_totalprice < cast(10000, DECIMAL(5, 0))])                         |
++------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.006 sec)
+
+--------------
+-- 多列索引的最左前缀：只按 o_totalprice 过滤时用不上 (o_orderstatus, o_totalprice) 的有序性
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_status_price) */ * FROM e07_orders WHERE o_totalprice < 10000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===========================================================================                                                                                                  |
+| |ID|OPERATOR       |NAME                            |EST.ROWS|EST.TIME(us)|                                                                                                  |
+| ---------------------------------------------------------------------------                                                                                                  |
+| |0 |TABLE FULL SCAN|e07_orders(idx_e07_status_price)|5436    |35551       |                                                                                                  |
+| ===========================================================================                                                                                                  |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([e07_orders.o_totalprice < cast(10000, DECIMAL(5, 0))]), rowset=256                |
+|       access([e07_orders.o_orderkey], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true],                                                                                              |
+|       range_key([e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(MIN,MIN,MIN ; MAX,MAX,MAX)always true                                 |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.003 sec)
+
+--------------
+-- Q3 高选择度：o_totalprice > 400000（308 行，0.10%）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                                                                                   |
+| |ID|OPERATOR        |NAME                          |EST.ROWS|EST.TIME(us)|                                                                                                   |
+| --------------------------------------------------------------------------                                                                                                   |
+| |0 |TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|308     |934         |                                                                                                   |
+| ==========================================================================                                                                                                   |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter(nil), rowset=256                                                                   |
+|       access([e07_orders.o_orderkey], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=true, is_global_index=false,                                                                                                                             |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(400000,MAX ; MAX,MAX),                                                                            |
+|       range_cond([e07_orders.o_totalprice > cast(400000, DECIMAL(6, 0))])                                                                                                    |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e07_orders) */ * FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                   |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                        |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                        |
+| -----------------------------------------------------                                                                                                                        |
+| |0 |TABLE FULL SCAN|e07_orders|62846   |20443       |                                                                                                                        |
+| =====================================================                                                                                                                        |
+| Outputs & filters:                                                                                                                                                           |
+| -------------------------------------                                                                                                                                        |
+|   0 - output([e07_orders.o_orderkey], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_totalprice], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), filter([e07_orders.o_totalprice > cast(400000, DECIMAL(6, 0))]), rowset=256               |
+|       access([e07_orders.o_orderkey], [e07_orders.o_totalprice], [e07_orders.o_custkey], [e07_orders.o_orderstatus], [e07_orders.o_orderdate], [e07_orders.o_orderpriority], |
+|        [e07_orders.o_clerk], [e07_orders.o_shippriority], [e07_orders.o_comment]), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                            |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ============================================================================                       |
+| |ID|OPERATOR          |NAME                          |EST.ROWS|EST.TIME(us)|                       |
+| ----------------------------------------------------------------------------                       |
+| |0 |SCALAR GROUP BY   |                              |1       |806         |                       |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|308     |801         |                       |
+| ============================================================================                       |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT(e07_orders.o_comment)]), filter(nil), rowset=256                         |
+|       group(nil), agg_func([T_FUN_COUNT(e07_orders.o_comment)])                                    |
+|   1 - output([e07_orders.o_comment]), filter(nil), rowset=256                                      |
+|       access([e07_orders.o_orderkey], [e07_orders.o_comment]), partitions(p0)                      |
+|       is_index_back=true, is_global_index=false,                                                   |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(400000,MAX ; MAX,MAX),  |
+|       range_cond([e07_orders.o_totalprice > cast(400000, DECIMAL(6, 0))])                          |
++----------------------------------------------------------------------------------------------------+
+15 rows in set (0.005 sec)
+
+--------------
+-- 三条查询的结果（与 t3a ① 一致）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'Q1' AS q, COUNT(o_comment) AS n FROM e07_orders WHERE o_totalprice > 10000
+UNION ALL SELECT 'Q2', COUNT(o_comment) FROM e07_orders WHERE o_orderstatus = 'O' AND o_totalprice < 10000
+UNION ALL SELECT 'Q3', COUNT(o_comment) FROM e07_orders WHERE o_totalprice > 400000
+--------------
+
++------+--------+
+| q    | n      |
++------+--------+
+| Q1   | 293814 |
+| Q2   |   3071 |
+| Q3   |    308 |
++------+--------+
+3 rows in set (0.206 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:19:26 +0800 | exit=0 | wall=1s | log=logs/exp07/t3b_index_plans.log

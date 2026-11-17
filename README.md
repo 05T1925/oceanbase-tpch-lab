@@ -100,3 +100,20 @@ bash scripts/clean_copies.sh --dry-run && bash scripts/check_gold.sh
 - 连接参数只在 `java/db.properties`（`root@test`，密码沿用 ENV.md）；`run.sh` 的日志首行对密码打码。
 - `run.sh mysql --steps=5.1,5.7` 可只跑部分步骤；`run.sh` 的 classpath 用 `;` 分隔（Windows 版 java）。
 - 程序只写 `e05_` 副本：`e05_customer`、`e05_batch`、`e05_fk_parent`、`e05_fk_child`（`run_guide.sh` 另用 `e05_customer_t1` 并自行删除）；会话级 `SET` 均在用例结束时改回，不改 GLOBAL。
+
+## 第 7 章物理设计实验（P6）复现
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+bash scripts/run_sql.sh -f sql/exp07/t1_tablespace_err.sql            # 表空间（预期报错）；sys 租户：-t sys -f t1_tablespace_sys_err.sql
+bash scripts/run_sql.sh sql/exp07/t2a_guide_example.sql               # 依次 t2a → t2b(-f) → t2c → t2e(-f) → t2f → t2d → t2g → t2h
+./.venv/Scripts/python.exe scripts/txn_harness.py --scenarios exp07_scenarios --chapter exp07 --all   # 分区 DDL 与持锁事务（可选）
+bash scripts/run_sql.sh sql/exp07/t3a_index_create.sql                # 依次 t3a → t3b → t3g → t3h → t3c(-f) → t3d → t3d2(-f) → t3e(-f) → t3f(-f)
+bash scripts/run_sql.sh sql/exp07/t4a_part_index.sql                  # 依次 t4a → t4b → t4c(-f) → t4d → t4e(-f)
+python sql/exp07/timing/gen_timing.py                                 # 生成计时 SQL；每组：bash sql/exp07/timing/run_timing.sh sql/exp07/timing/<组>.sql
+python sql/exp07/timing/parse_timing.py                               # → logs/exp07/timing_summary.md
+bash scripts/clean_copies.sh && bash scripts/check_gold.sh
+```
+
+- 顺序有依赖：t2h 建出 `e07_orders` 供 T3 使用；t2c 建出 `e07_orders_y` 供 T2.4、T4 使用；计时组 t731～t733 要在 t3a 之后、t3e 之前跑，t734 要在 t3d 之后、t3e 之前跑，t741 / t742 在 t4a 之后、t4e 之前跑。
+- 计时文件开头会 `ALTER SYSTEM FLUSH PLAN CACHE`（只清 test 租户的计划缓存）；t3g / t3h 也会清。

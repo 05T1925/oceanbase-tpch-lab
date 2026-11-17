@@ -1,0 +1,248 @@
+-- run_sql.sh | start=2026-11-17 15:07:12 +0800 | sql=sql/exp07/t2b_partition_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:07:13 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 7 章 T2.2 · 分区键与主键、分区表达式类型的报错链（run_sql.sh -f）。只建空表，失败的语句不留对象；成功建出的表在末尾删除。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 正确的建法见 t2c_range_year.sql / t2d_hash_list.sql。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 先故意犯错：主键只有 o_orderkey，按年份分区 → 预期 1503（分区键必须包含在主键中，D8）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_y_bad (
+  o_orderkey INT NOT NULL, o_custkey INT NOT NULL, o_orderstatus CHAR(1) NOT NULL, o_totalprice DECIMAL(15,2) NOT NULL,
+  o_orderdate DATE NOT NULL, o_orderpriority CHAR(15) NOT NULL, o_clerk CHAR(15) NOT NULL, o_shippriority INT NOT NULL,
+  o_comment VARCHAR(79) NOT NULL,
+  PRIMARY KEY (o_orderkey)
+) PARTITION BY RANGE (YEAR(o_orderdate)) (
+  PARTITION p2015 VALUES LESS THAN (2016), PARTITION p2016 VALUES LESS THAN (2017)
+)
+--------------
+
+ERROR 1503 (HY000) at line 6: A PRIMARY KEY must include all columns in the table's partitioning function
+--------------
+-- 同样的错误换成 RANGE COLUMNS
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE TABLE e07_orders_y_bad (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey)
+) PARTITION BY RANGE COLUMNS (o_orderdate) (
+  PARTITION p2015 VALUES LESS THAN ('2016-01-01'), PARTITION p2016 VALUES LESS THAN ('2017-01-01')
+)
+--------------
+
+ERROR 1503 (HY000) at line 15: A PRIMARY KEY must include all columns in the table's partitioning function
+--------------
+-- ② 修正主键为 (o_orderkey, o_orderdate) 后，若把 DATE 列直接写进 RANGE(…) → 预期 1659（RANGE 表达式须为整型，D9）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_y_bad (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate)
+) PARTITION BY RANGE (o_orderdate) (
+  PARTITION p2015 VALUES LESS THAN ('2016-01-01'), PARTITION p2016 VALUES LESS THAN ('2017-01-01')
+)
+--------------
+
+ERROR 1659 (HY000) at line 22: Field 'o_orderdate' is of a not allowed type for this type of partitioning
+--------------
+-- 整型表达式 + 日期字面量做边界
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+CREATE TABLE e07_orders_y_bad (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate)
+) PARTITION BY RANGE (YEAR(o_orderdate)) (
+  PARTITION p2015 VALUES LESS THAN ('2016-01-01')
+)
+--------------
+
+ERROR 1697 (HY000) at line 28: VALUES value for partition 'p2015' must have type INT
+--------------
+-- 边界不递增 → 预期报错
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_y_bad (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate)
+) PARTITION BY RANGE (YEAR(o_orderdate)) (
+  PARTITION p2016 VALUES LESS THAN (2017), PARTITION p2015 VALUES LESS THAN (2016)
+)
+--------------
+
+ERROR 1493 (HY000) at line 34: VALUES LESS THAN value must be strictly increasing for each partition
+--------------
+-- 对照：主键已含 o_orderdate 时，RANGE(YEAR(…)) 与 RANGE COLUMNS(…) 都能建（这里建空表即删，正式表见 t2c）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_y_ok1 (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate)
+) PARTITION BY RANGE (YEAR(o_orderdate)) (PARTITION p2015 VALUES LESS THAN (2016), PARTITION p2016 VALUES LESS THAN (2017))
+--------------
+
+Query OK, 0 rows affected (0.167 sec)
+
+--------------
+CREATE TABLE e07_orders_y_ok2 (
+  o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate)
+) PARTITION BY RANGE COLUMNS (o_orderdate) (PARTITION p2015 VALUES LESS THAN ('2016-01-01'), PARTITION p2016 VALUES LESS THAN ('2017-01-01'))
+--------------
+
+Query OK, 0 rows affected (0.129 sec)
+
+--------------
+-- ③ HASH / LIST 的同类错误
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- HASH(o_custkey) 而主键只有 o_orderkey → 1503
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1503 (HY000) at line 49: A PRIMARY KEY must include all columns in the table's partitioning function
+--------------
+CREATE TABLE e07_orders_h_bad (o_orderkey INT NOT NULL, o_custkey INT NOT NULL, PRIMARY KEY (o_orderkey))
+  PARTITION BY HASH (o_custkey) PARTITIONS 8
+--------------
+
+--------------
+-- HASH 表达式不是整型 → 报错
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_h_bad (o_orderkey INT NOT NULL, o_orderdate DATE NOT NULL, PRIMARY KEY (o_orderkey, o_orderdate))
+  PARTITION BY HASH (o_orderdate) PARTITIONS 8
+--------------
+
+ERROR 1659 (HY000) at line 52: Field 'o_orderdate' is of a not allowed type for this type of partitioning
+--------------
+-- 字符列用 LIST（不带 COLUMNS）→ 报错（指导书 §1.5.3：LIST 只支持整型，字符型要用 LIST COLUMNS）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_l_bad (o_orderkey INT NOT NULL, o_orderpriority CHAR(15) NOT NULL, PRIMARY KEY (o_orderkey, o_orderpriority))
+  PARTITION BY LIST (o_orderpriority) (PARTITION p1 VALUES IN ('1-URGENT'), PARTITION p2 VALUES IN ('2-HIGH'))
+--------------
+
+ERROR 1659 (HY000) at line 55: Field 'o_orderpriority' is of a not allowed type for this type of partitioning
+--------------
+-- LIST COLUMNS 而主键只有 o_orderkey → 1503
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+ERROR 1503 (HY000) at line 58: A PRIMARY KEY must include all columns in the table's partitioning function
+--------------
+CREATE TABLE e07_orders_l_bad (o_orderkey INT NOT NULL, o_orderpriority CHAR(15) NOT NULL, PRIMARY KEY (o_orderkey))
+  PARTITION BY LIST COLUMNS (o_orderpriority) (PARTITION p1 VALUES IN ('1-URGENT'), PARTITION p2 VALUES IN ('2-HIGH'))
+--------------
+
+--------------
+-- KEY 分区可以用非整型列（指导书 §1.5.2.2），但同样必须是主键的一部分 → 1503
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1503 (HY000) at line 61: A PRIMARY KEY must include all columns in the table's partitioning function
+--------------
+CREATE TABLE e07_orders_k_bad (o_orderkey INT NOT NULL, o_clerk CHAR(15) NOT NULL, PRIMARY KEY (o_orderkey))
+  PARTITION BY KEY (o_clerk) PARTITIONS 4
+--------------
+
+--------------
+-- ④ 无显式主键的表可以按任意列分区（隐藏主键，E22 ②）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e07_orders_nopk (o_orderkey INT NOT NULL, o_custkey INT NOT NULL, o_orderdate DATE NOT NULL)
+  PARTITION BY HASH (o_custkey) PARTITIONS 4
+--------------
+
+Query OK, 0 rows affected (0.309 sec)
+
+--------------
+SHOW CREATE TABLE e07_orders_nopk
+--------------
+
++-----------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table           | Create Table                                                                                                                                                                                                                                                                                                                                                                                               |
++-----------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_orders_nopk | CREATE TABLE `e07_orders_nopk` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderdate` date NOT NULL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0
+ partition by hash(o_custkey)
+(partition `p0`,
+partition `p1`,
+partition `p2`,
+partition `p3`) |
++-----------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.030 sec)
+
+--------------
+-- 收尾：删除本文件建出的空表，核对没有 *_bad 表残留
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e07_orders_y_ok1, e07_orders_y_ok2, e07_orders_nopk
+--------------
+
+Query OK, 0 rows affected (0.170 sec)
+
+--------------
+SELECT table_name FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name LIKE 'e07%' ORDER BY table_name
+--------------
+
++---------------+
+| table_name    |
++---------------+
+| e07_orders_p0 |
++---------------+
+1 row in set (0.025 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:07:14 +0800 | exit=0 | wall=2s | log=logs/exp07/t2b_partition_err.log

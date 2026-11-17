@@ -1,0 +1,687 @@
+-- run_sql.sh | start=2026-11-17 15:30:34 +0800 | sql=sql/exp07/timing/t741_custkey_local_global.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 7 章 · 计时组 t741_custkey_local_global：T4 不带分区键的查询 o_custkey = 10（22 行）：LOCAL 索引（7 个分区各探查一次）vs GLOBAL 索引（一次定位后回表）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- SELECT * 的结果 22 行，直接返回（不外包 COUNT）；C 为全表扫描参照
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp07/timing/gen_timing.py 生成；运行：bash sql/exp07/timing/run_timing.sh sql/exp07/timing/t741_custkey_local_global.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:30:35 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+-- 先清空本租户计划缓存：计划缓存按参数化文本（常量换成 ?、注释去掉）共享计划，否则"优化器自选"的写法会沿用
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 别的组里同形语句按另一个常量生成的计划（t3g_plan_cache.log：t733 首轮因此沿用了 t731 的全表扫描计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221510464 |
++------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r0 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.055 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r0 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.017 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r0 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.132 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r1 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.015 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r1 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.007 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r1 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.088 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r2 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.008 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r2 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.011 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r2 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.100 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r3 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.019 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r3 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.001 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r3 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.077 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r4 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.009 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r4 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.003 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r4 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.085 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_local) */ /* T741-A r5 local */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.010 sec)
+
+--------------
+SELECT /*+ INDEX(e07_orders_y idx_y_custkey_global) */ /* T741-B r5 global */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.002 sec)
+
+--------------
+SELECT /*+ FULL(e07_orders_y) */ /* T741-C r5 full */ * FROM e07_orders_y WHERE o_custkey = 10
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|      74055 |        10 | F             |    190615.22 | 2015-04-19  | 1-URGENT        | Clerk#000000656 |              0 | furiously special f |
+|     337861 |        10 | F             |    143115.64 | 2015-05-04  | 2-HIGH          | Clerk#000000573 |              0 | furiously special f |
+|     969474 |        10 | F             |     32902.48 | 2015-08-26  | 5-LOW           | Clerk#000000980 |              0 | furiously special f |
+|    1035265 |        10 | F             |     46303.75 | 2015-08-03  | 2-HIGH          | Clerk#000000904 |              0 | furiously special f |
+|    1131267 |        10 | F             |    141849.25 | 2015-11-25  | 2-HIGH          | Clerk#000000633 |              0 | furiously special f |
+|     724805 |        10 | F             |    330891.99 | 2016-03-28  | 5-LOW           | Clerk#000000566 |              0 | furiously special f |
+|     729504 |        10 | F             |     80599.23 | 2016-10-08  | 3-MEDIUM        | Clerk#000000404 |              0 | furiously special f |
+|     849831 |        10 | F             |    313137.27 | 2016-11-13  | 3-MEDIUM        | Clerk#000000251 |              0 | furiously special f |
+|     943270 |        10 | F             |    326136.43 | 2016-08-15  | 4-NOT SPECIFIED | Clerk#000000762 |              0 | furiously special f |
+|    1072832 |        10 | F             |    229343.03 | 2016-12-31  | 4-NOT SPECIFIED | Clerk#000000199 |              0 | furiously special f |
+|     287366 |        10 | F             |     83596.76 | 2017-06-19  | 2-HIGH          | Clerk#000000330 |              0 | furiously special f |
+|     954660 |        10 | F             |     75154.14 | 2017-12-04  | 1-URGENT        | Clerk#000000471 |              0 | furiously special f |
+|    1176518 |        10 | F             |    111847.92 | 2017-09-06  | 1-URGENT        | Clerk#000000890 |              0 | furiously special f |
+|     210945 |        10 | F             |     52839.26 | 2018-03-20  | 3-MEDIUM        | Clerk#000000232 |              0 | furiously special f |
+|     413985 |        10 | O             |    232772.87 | 2018-07-06  | 2-HIGH          | Clerk#000000626 |              0 | furiously special f |
+|     593664 |        10 | O             |    230311.98 | 2018-10-09  | 4-NOT SPECIFIED | Clerk#000000946 |              0 | furiously special f |
+|     774304 |        10 | F             |    105941.46 | 2018-01-09  | 2-HIGH          | Clerk#000000199 |              0 | furiously special f |
+|      68579 |        10 | O             |    219758.81 | 2020-03-19  | 2-HIGH          | Clerk#000000701 |              0 | furiously special f |
+|     324740 |        10 | O             |     69177.75 | 2020-10-05  | 4-NOT SPECIFIED | Clerk#000000536 |              0 | furiously special f |
+|     440964 |        10 | O             |    153973.83 | 2020-01-06  | 1-URGENT        | Clerk#000000064 |              0 | furiously special f |
+|    1127620 |        10 | O             |    198140.04 | 2020-05-10  | 1-URGENT        | Clerk#000000032 |              0 | furiously special f |
+|      66695 |        10 | O             |     63855.46 | 2021-06-26  | 3-MEDIUM        | Clerk#000000674 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+22 rows in set (0.084 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       elapsed_time, execute_time, return_rows, plan_type, is_hit_plan
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T741', '-%')
+  ORDER BY request_time
+--------------
+
++------------------+--------------+--------------+-------------+-----------+-------------+
+| mark             | elapsed_time | execute_time | return_rows | plan_type | is_hit_plan |
++------------------+--------------+--------------+-------------+-----------+-------------+
+| T741-A r0 local  |        54383 |        45762 |          22 |         3 |           0 |
+| T741-B r0 global |        16292 |        13189 |          22 |         1 |           0 |
+| T741-C r0 full   |       131753 |       129467 |          22 |         3 |           0 |
+| T741-A r1 local  |        14158 |        13752 |          22 |         3 |           1 |
+| T741-B r1 global |         6189 |         4306 |          22 |         1 |           1 |
+| T741-C r1 full   |        87581 |        87343 |          22 |         3 |           1 |
+| T741-A r2 local  |         7849 |         7687 |          22 |         3 |           1 |
+| T741-B r2 global |        10794 |        10602 |          22 |         1 |           1 |
+| T741-C r2 full   |        99199 |        98911 |          22 |         3 |           1 |
+| T741-A r3 local  |        18427 |        13069 |          22 |         3 |           1 |
+| T741-B r3 global |          791 |          628 |          22 |         1 |           1 |
+| T741-C r3 full   |        75885 |        75697 |          22 |         3 |           1 |
+| T741-A r4 local  |         8277 |         8089 |          22 |         3 |           1 |
+| T741-B r4 global |         3107 |         2964 |          22 |         1 |           1 |
+| T741-C r4 full   |        84406 |        84245 |          22 |         3 |           1 |
+| T741-A r5 local  |         9669 |         9402 |          22 |         3 |           1 |
+| T741-B r5 global |         1276 |         1114 |          22 |         1 |           1 |
+| T741-C r5 full   |        83553 |        83218 |          22 |         3 |           1 |
++------------------+--------------+--------------+-------------+-----------+-------------+
+18 rows in set (0.017 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:30:36 +0800 | exit=0 | wall=2s | log=logs/exp07/timing/t741_custkey_local_global.log

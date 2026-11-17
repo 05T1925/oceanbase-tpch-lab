@@ -1,0 +1,317 @@
+-- run_sql.sh | start=2026-11-17 15:06:03 +0800 | sql=sql/exp07/t2a_guide_example.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:06:04 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.007 sec)
+
+--------------
+-- 第 7 章 T2.1 · 复现指导书 06-2 §1.6.1 / §1.7 的分区示例（表名 partition_orders_1 → e07_orders_p0）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 顺序与指导书一致：建表 → 查表与分区信息 → §1.7.1 删 p4、加 p_4（此时表还是空的）→ §1.7.3 INSERT … SELECT 导入 → 按分区计数。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 预期（基线 P6 预期值表）：p1～p3、p_4 = 27 / 28 / 24 / 299921 行（订单号是稀疏键，取值 1～1200000）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e07_orders_p0
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.053 sec)
+
+--------------
+-- 指导书原文的建表语句（只改表名；列定义与指导书一致：除主键外未写 NOT NULL）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+create table e07_orders_p0(
+  o_orderkey integer, o_custkey integer, o_orderstatus char(1), o_totalprice decimal(15,2), o_orderdate date,
+  o_orderpriority char(15), o_clerk char(15), o_shippriority integer, o_comment varchar(79),
+  PRIMARY KEY (o_orderkey)
+) partition by range(o_orderkey) (
+  partition p1 values less than(100),
+  partition p2 values less than(200),
+  partition p3 values less than(300),
+  partition p4 values less than(maxvalue)
+)
+--------------
+
+Query OK, 0 rows affected (1.028 sec)
+
+--------------
+SHOW CREATE TABLE e07_orders_p0
+--------------
+
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e07_orders_p0 | CREATE TABLE `e07_orders_p0` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) DEFAULT NULL,
+  `o_orderstatus` char(1) DEFAULT NULL,
+  `o_totalprice` decimal(15,2) DEFAULT NULL,
+  `o_orderdate` date DEFAULT NULL,
+  `o_orderpriority` char(15) DEFAULT NULL,
+  `o_clerk` char(15) DEFAULT NULL,
+  `o_shippriority` int(11) DEFAULT NULL,
+  `o_comment` varchar(79) DEFAULT NULL,
+  PRIMARY KEY (`o_orderkey`)
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0
+ partition by range(o_orderkey)
+(partition `p1` values less than (100),
+partition `p2` values less than (200),
+partition `p3` values less than (300),
+partition `p4` values less than (MAXVALUE)) |
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.030 sec)
+
+--------------
+-- 指导书"查看表详情"：原文 table_schema='tpc'（旧库名），这里用 DATABASE()；只列与分区有关的列
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_schema, table_name, engine, table_rows, create_options, table_collation
+  FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e07_orders_p0'
+--------------
+
++-----------------+---------------+--------+------------+----------------+--------------------+
+| table_schema    | table_name    | engine | table_rows | create_options | table_collation    |
++-----------------+---------------+--------+------------+----------------+--------------------+
+| tpch_2024212936 | e07_orders_p0 | InnoDB |          0 | NULL           | utf8mb4_general_ci |
++-----------------+---------------+--------+------------+----------------+--------------------+
+1 row in set (0.073 sec)
+
+--------------
+-- 指导书"列出各分区情况"的查询（原样，只改表名）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT TABLE_NAME AS relname, PARTITION_METHOD AS parttype, SUBPARTITION_METHOD AS subparttype,
+       PARTITION_NAME AS parentid, PARTITION_DESCRIPTION AS boundaries
+  FROM information_schema.PARTITIONS WHERE TABLE_NAME = 'e07_orders_p0'
+--------------
+
++---------------+----------+-------------+----------+------------+
+| relname       | parttype | subparttype | parentid | boundaries |
++---------------+----------+-------------+----------+------------+
+| e07_orders_p0 | RANGE    | NULL        | p1       | 100        |
+| e07_orders_p0 | RANGE    | NULL        | p2       | 200        |
+| e07_orders_p0 | RANGE    | NULL        | p3       | 300        |
+| e07_orders_p0 | RANGE    | NULL        | p4       | MAXVALUE   |
++---------------+----------+-------------+----------+------------+
+4 rows in set (0.070 sec)
+
+--------------
+-- §1.7.1 删除分区 p4、添加分区 p_4（空表上执行；有数据时 DROP PARTITION 会连数据一起删，见 t2f）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e07_orders_p0 DROP PARTITION p4
+--------------
+
+Query OK, 0 rows affected (0.278 sec)
+
+--------------
+ALTER TABLE e07_orders_p0 ADD PARTITION (PARTITION p_4 VALUES LESS THAN(MAXVALUE))
+--------------
+
+Query OK, 0 rows affected (0.179 sec)
+
+--------------
+SELECT TABLE_NAME AS relname, PARTITION_METHOD AS parttype, PARTITION_NAME AS parentid,
+       PARTITION_ORDINAL_POSITION AS pos, PARTITION_DESCRIPTION AS boundaries, TABLE_ROWS
+  FROM information_schema.PARTITIONS WHERE table_schema = DATABASE() AND TABLE_NAME = 'e07_orders_p0'
+ ORDER BY PARTITION_ORDINAL_POSITION
+--------------
+
++---------------+----------+----------+-----+------------+------------+
+| relname       | parttype | parentid | pos | boundaries | TABLE_ROWS |
++---------------+----------+----------+-----+------------+------------+
+| e07_orders_p0 | RANGE    | p1       |   1 | 100        |       NULL |
+| e07_orders_p0 | RANGE    | p2       |   2 | 200        |       NULL |
+| e07_orders_p0 | RANGE    | p3       |   3 | 300        |       NULL |
+| e07_orders_p0 | RANGE    | p_4      |   4 | MAXVALUE   |       NULL |
++---------------+----------+----------+-----+------------+------------+
+4 rows in set (0.052 sec)
+
+--------------
+-- §1.7.3 "数据转移"：指导书实际做的是 INSERT … SELECT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+select count(*) from orders
+--------------
+
++----------+
+| count(*) |
++----------+
+|   300000 |
++----------+
+1 row in set (0.013 sec)
+
+--------------
+insert into e07_orders_p0 select * from orders
+--------------
+
+Query OK, 300000 rows affected (4.671 sec)
+Records: 300000  Duplicates: 0  Warnings: 0
+
+--------------
+select count(*) from e07_orders_p0
+--------------
+
++----------+
+| count(*) |
++----------+
+|   300000 |
++----------+
+1 row in set (0.379 sec)
+
+--------------
+-- 指导书写法 count (*)（函数名与括号之间有空格；MySQL 默认 sql_mode 下会报 1064 / 1630，OB 接受）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+select count (*) from e07_orders_p0 partition(p2)
+--------------
+
++-----------+
+| count (*) |
++-----------+
+|        28 |
++-----------+
+1 row in set (0.011 sec)
+
+--------------
+-- 指导书 select * from … partition(p2)：28 行，原样输出
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+select * from e07_orders_p0 partition(p2)
+--------------
+
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+| o_orderkey | o_custkey | o_orderstatus | o_totalprice | o_orderdate | o_orderpriority | o_clerk         | o_shippriority | o_comment           |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+|        100 |     29401 | O             |    198797.26 | 2021-02-28  | 4-NOT SPECIFIED | Clerk#000000577 |              0 | furiously special f |
+|        101 |      5600 | O             |    176464.57 | 2019-03-18  | 3-MEDIUM        | Clerk#000000419 |              0 | furiously special f |
+|        102 |       145 | O             |     79442.23 | 2020-05-09  | 2-HIGH          | Clerk#000000596 |              0 | furiously special f |
+|        103 |      5821 | O             |    134647.84 | 2019-06-21  | 4-NOT SPECIFIED | Clerk#000000090 |              0 | furiously special f |
+|        128 |     14792 | F             |     67724.39 | 2015-06-16  | 1-URGENT        | Clerk#000000385 |              0 | furiously special f |
+|        129 |     14227 | F             |    151238.00 | 2015-11-20  | 5-LOW           | Clerk#000000859 |              0 | furiously special f |
+|        130 |      7393 | F             |    176613.75 | 2015-05-09  | 2-HIGH          | Clerk#000000036 |              0 | furiously special f |
+|        131 |     18550 | F             |    168451.68 | 2017-06-08  | 3-MEDIUM        | Clerk#000000625 |              0 | furiously special f |
+|        132 |      5279 | F             |    207341.91 | 2016-06-11  | 3-MEDIUM        | Clerk#000000488 |              0 | furiously special f |
+|        133 |      8800 | O             |    141313.30 | 2020-11-29  | 1-URGENT        | Clerk#000000738 |              0 | furiously special f |
+|        134 |      1240 | F             |     85072.11 | 2015-05-02  | 4-NOT SPECIFIED | Clerk#000000711 |              0 | furiously special f |
+|        135 |     12097 | O             |    201635.24 | 2018-10-21  | 4-NOT SPECIFIED | Clerk#000000804 |              0 | furiously special f |
+|        160 |     16499 | O             |    139910.49 | 2019-12-20  | 4-NOT SPECIFIED | Clerk#000000342 |              0 | furiously special f |
+|        161 |      3325 | F             |      7317.45 | 2017-08-31  | 2-HIGH          | Clerk#000000322 |              0 | furiously special f |
+|        162 |      2824 | O             |     36808.86 | 2018-05-08  | 3-MEDIUM        | Clerk#000000378 |              0 | furiously special f |
+|        163 |     17552 | O             |    154353.54 | 2020-09-05  | 3-MEDIUM        | Clerk#000000379 |              0 | furiously special f |
+|        164 |       157 | F             |    216564.91 | 2015-10-22  | 5-LOW           | Clerk#000000209 |              0 | furiously special f |
+|        165 |      5449 | F             |    130410.61 | 2016-01-31  | 4-NOT SPECIFIED | Clerk#000000292 |              0 | furiously special f |
+|        166 |     21563 | O             |     92321.94 | 2018-09-12  | 2-HIGH          | Clerk#000000440 |              0 | furiously special f |
+|        167 |     23881 | F             |    123341.32 | 2016-01-05  | 4-NOT SPECIFIED | Clerk#000000731 |              0 | furiously special f |
+|        192 |     16514 | O             |    151679.96 | 2020-11-25  | 5-LOW           | Clerk#000000483 |              0 | furiously special f |
+|        193 |     15814 | F             |    114859.26 | 2016-08-08  | 1-URGENT        | Clerk#000000025 |              0 | furiously special f |
+|        194 |     12346 | F             |    295610.18 | 2015-04-06  | 3-MEDIUM        | Clerk#000000352 |              0 | furiously special f |
+|        195 |     27085 | F             |    176587.32 | 2016-12-28  | 3-MEDIUM        | Clerk#000000216 |              0 | furiously special f |
+|        196 |     12965 | F             |     72222.51 | 2016-03-17  | 2-HIGH          | Clerk#000000988 |              0 | furiously special f |
+|        197 |      6503 | P             |    187336.46 | 2018-04-07  | 2-HIGH          | Clerk#000000969 |              0 | furiously special f |
+|        198 |     22045 | O             |    207295.82 | 2021-01-02  | 4-NOT SPECIFIED | Clerk#000000331 |              0 | furiously special f |
+|        199 |     10594 | O             |    116756.56 | 2019-03-08  | 2-HIGH          | Clerk#000000489 |              0 | furiously special f |
++------------+-----------+---------------+--------------+-------------+-----------------+-----------------+----------------+---------------------+
+28 rows in set (0.017 sec)
+
+--------------
+-- 各分区行数（PARTITION 子句逐个计数）与占比；TABLE_ROWS 列未收集统计信息时为 NULL（E22 ⑦）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'p1' AS part, COUNT(*) AS n, MIN(o_orderkey) AS min_key, MAX(o_orderkey) AS max_key FROM e07_orders_p0 PARTITION (p1)
+UNION ALL SELECT 'p2', COUNT(*), MIN(o_orderkey), MAX(o_orderkey) FROM e07_orders_p0 PARTITION (p2)
+UNION ALL SELECT 'p3', COUNT(*), MIN(o_orderkey), MAX(o_orderkey) FROM e07_orders_p0 PARTITION (p3)
+UNION ALL SELECT 'p_4', COUNT(*), MIN(o_orderkey), MAX(o_orderkey) FROM e07_orders_p0 PARTITION (p_4)
+--------------
+
++------+--------+---------+---------+
+| part | n      | min_key | max_key |
++------+--------+---------+---------+
+| p1   |     27 |       1 |      99 |
+| p2   |     28 |     100 |     199 |
+| p3   |     24 |     224 |     295 |
+| p_4  | 299921 |     320 | 1200000 |
++------+--------+---------+---------+
+4 rows in set (0.166 sec)
+
+--------------
+SELECT ROUND(100 * SUM(o_orderkey >= 300) / COUNT(*), 3) AS pct_in_last_partition,
+       COUNT(*) AS total, MIN(o_orderkey), MAX(o_orderkey), COUNT(DISTINCT o_orderkey % 32) AS distinct_mod32
+  FROM e07_orders_p0
+--------------
+
++-----------------------+--------+-----------------+-----------------+----------------+
+| pct_in_last_partition | total  | MIN(o_orderkey) | MAX(o_orderkey) | distinct_mod32 |
++-----------------------+--------+-----------------+-----------------+----------------+
+|                99.974 | 300000 |               1 |         1200000 |              8 |
++-----------------------+--------+-----------------+-----------------+----------------+
+1 row in set (0.168 sec)
+
+--------------
+-- 副本与金表逐行一致（整行 CRC 和 = 基线 643769946054224）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS n, CAST(SUM(CRC32(CONCAT_WS('|', o_orderkey, o_custkey, o_orderstatus, o_totalprice, o_orderdate,
+       o_orderpriority, o_clerk, o_shippriority, o_comment))) AS CHAR) AS crc FROM e07_orders_p0
+--------------
+
++--------+-----------------+
+| n      | crc             |
++--------+-----------------+
+| 300000 | 643769946054224 |
++--------+-----------------+
+1 row in set (0.403 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:06:11 +0800 | exit=0 | wall=10s | log=logs/exp07/t2a_guide_example.log

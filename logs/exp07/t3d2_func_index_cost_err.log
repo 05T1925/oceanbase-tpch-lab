@@ -1,0 +1,270 @@
+-- run_sql.sh | start=2026-11-17 15:27:17 +0800 | sql=sql/exp07/t3d2_func_index_cost_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:27:18 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.005 sec)
+
+--------------
+-- 第 7 章 T3.3 追查（run_sql.sh -f）：t3d 中建了函数索引后，COUNT(*) … WHERE YEAR(o_orderdate) = 2019 仍选全表扫描；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 而用 Hint 强制函数索引时实测快 12 倍（计时组 t734：2.10 ms vs 25.84 ms）。看代价估计：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① 自选计划与 Hint 计划的 EST.TIME；② 索引统计信息是否为空（DBA_IND_STATISTICS）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ③ 单独收集索引统计信息后，代价与自选计划是否改变。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+-- ①
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |13261       |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|45373   |12439       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256       |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.009 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_year_fn) */ COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                     |
++------------------------------------------------------------------------------------------------+
+| =========================================================================                      |
+| |ID|OPERATOR          |NAME                       |EST.ROWS|EST.TIME(us)|                      |
+| -------------------------------------------------------------------------                      |
+| |0 |SCALAR GROUP BY   |                           |1       |114620      |                      |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_year_fn)|45373   |113798      |                      |
+| =========================================================================                      |
+| Outputs & filters:                                                                             |
+| -------------------------------------                                                          |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                        |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                   |
+|   1 - output(nil), filter(nil), rowset=256                                                     |
+|       access([e07_orders.o_orderkey]), partitions(p0)                                          |
+|       is_index_back=false, is_global_index=false,                                              |
+|       range_key([e07_orders.SYS_NC25$], [e07_orders.o_orderkey]), range(2019,MIN ; 2019,MAX),  |
+|       range_cond([e07_orders.SYS_NC25$ = 2019])                                                |
++------------------------------------------------------------------------------------------------+
+15 rows in set (0.041 sec)
+
+--------------
+-- ②
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT index_name, object_type, num_rows, leaf_blocks, distinct_keys, last_analyzed
+  FROM oceanbase.DBA_IND_STATISTICS WHERE table_owner = DATABASE() AND table_name = 'e07_orders' ORDER BY index_name
+--------------
+
++------------------------+-------------+----------+-------------+---------------+---------------+
+| index_name             | object_type | num_rows | leaf_blocks | distinct_keys | last_analyzed |
++------------------------+-------------+----------+-------------+---------------+---------------+
+| idx_e07_status_price   | INDEX       |     NULL |        NULL |          NULL | NULL          |
+| idx_e07_totalprice     | INDEX       |     NULL |        NULL |          NULL | NULL          |
+| idx_e07_year_fn        | INDEX       |     NULL |        NULL |          NULL | NULL          |
+| uk_e07_cust_date_clerk | INDEX       |     NULL |        NULL |          NULL | NULL          |
++------------------------+-------------+----------+-------------+---------------+---------------+
+4 rows in set (0.050 sec)
+
+--------------
+SELECT table_name, column_name, num_distinct, num_nulls, last_analyzed FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE() AND table_name = 'e07_orders' ORDER BY column_name
+--------------
+
++------------+-----------------+--------------+-----------+----------------------------+
+| table_name | column_name     | num_distinct | num_nulls | last_analyzed              |
++------------+-----------------+--------------+-----------+----------------------------+
+| e07_orders | o_clerk         |          970 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_comment       |            1 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_custkey       |        19809 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_orderdate     |         2392 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_orderkey      |       306814 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_orderpriority |            5 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_orderstatus   |            3 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_shippriority  |            1 |         0 | 2026-11-17 15:25:36.862957 |
+| e07_orders | o_totalprice    |       298559 |         0 | 2026-11-17 15:25:36.862957 |
++------------+-----------------+--------------+-----------+----------------------------+
+9 rows in set (0.084 sec)
+
+--------------
+-- ③ 收集索引统计信息（OB 的 DBMS_STATS.GATHER_INDEX_STATS）后再看
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_INDEX_STATS('tpch_2024212936', 'idx_e07_year_fn', tabname => 'e07_orders')
+--------------
+
+Query OK, 0 rows affected (0.176 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e07_orders', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (0.701 sec)
+
+--------------
+SELECT index_name, object_type, num_rows, leaf_blocks, distinct_keys, last_analyzed
+  FROM oceanbase.DBA_IND_STATISTICS WHERE table_owner = DATABASE() AND table_name = 'e07_orders' ORDER BY index_name
+--------------
+
++------------------------+-------------+----------+-------------+---------------+----------------------------+
+| index_name             | object_type | num_rows | leaf_blocks | distinct_keys | last_analyzed              |
++------------------------+-------------+----------+-------------+---------------+----------------------------+
+| idx_e07_status_price   | INDEX       |   300000 |        NULL |          NULL | 2026-11-17 15:27:19.164869 |
+| idx_e07_totalprice     | INDEX       |   300000 |        NULL |          NULL | 2026-11-17 15:27:19.148804 |
+| idx_e07_year_fn        | INDEX       |   300000 |        NULL |          NULL | 2026-11-17 15:27:19.215430 |
+| uk_e07_cust_date_clerk | INDEX       |   300000 |        NULL |          NULL | 2026-11-17 15:27:19.180110 |
++------------------------+-------------+----------+-------------+---------------+----------------------------+
+4 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |13584       |                            |
+| |1 |└─TABLE FULL SCAN|e07_orders|45373   |12762       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e07_orders.o_orderdate) = 2019]), rowset=256       |
+|       access([e07_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e07_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e07_orders idx_e07_year_fn) */ COUNT(*) FROM e07_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                     |
++------------------------------------------------------------------------------------------------+
+| =========================================================================                      |
+| |ID|OPERATOR          |NAME                       |EST.ROWS|EST.TIME(us)|                      |
+| -------------------------------------------------------------------------                      |
+| |0 |SCALAR GROUP BY   |                           |1       |115084      |                      |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_year_fn)|45373   |114261      |                      |
+| =========================================================================                      |
+| Outputs & filters:                                                                             |
+| -------------------------------------                                                          |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                        |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                   |
+|   1 - output(nil), filter(nil), rowset=256                                                     |
+|       access([e07_orders.o_orderkey]), partitions(p0)                                          |
+|       is_index_back=false, is_global_index=false,                                              |
+|       range_key([e07_orders.SYS_NC25$], [e07_orders.o_orderkey]), range(2019,MIN ; 2019,MAX),  |
+|       range_cond([e07_orders.SYS_NC25$ = 2019])                                                |
++------------------------------------------------------------------------------------------------+
+15 rows in set (0.002 sec)
+
+--------------
+-- 对照：同样选择度的普通单列索引（COUNT(*) 只读索引）——o_totalprice 的 15% 区间
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS n_price_lt_x FROM e07_orders WHERE o_totalprice < 60000
+--------------
+
++--------------+
+| n_price_lt_x |
++--------------+
+|        57949 |
++--------------+
+1 row in set (0.014 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e07_orders WHERE o_totalprice < 60000
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ============================================================================                       |
+| |ID|OPERATOR          |NAME                          |EST.ROWS|EST.TIME(us)|                       |
+| ----------------------------------------------------------------------------                       |
+| |0 |SCALAR GROUP BY   |                              |1       |2622        |                       |
+| |1 |└─TABLE RANGE SCAN|e07_orders(idx_e07_totalprice)|57949   |1572        |                       |
+| ============================================================================                       |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256                           |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                                      |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                            |
+|       access(nil), partitions(p0)                                                                  |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([e07_orders.o_totalprice], [e07_orders.o_orderkey]), range(NULL,MAX ; 60000,MIN),  |
+|       range_cond([e07_orders.o_totalprice < cast(60000, DECIMAL(5, 0))])                           |
++----------------------------------------------------------------------------------------------------+
+15 rows in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:27:19 +0800 | exit=0 | wall=2s | log=logs/exp07/t3d2_func_index_cost_err.log

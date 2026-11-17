@@ -1,0 +1,99 @@
+-- run_sql.sh | start=2026-11-17 15:04:28 +0800 | sql=sql/exp07/t1_tablespace_sys_err.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 15:04:29 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 7 章 T1 · 表空间——sys 租户（run_sql.sh -t sys -f）。只尝试建 / 删表空间，查看内部表，不建任何其他对象。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- OB 文档称"系统租户不能建表空间，须在业务租户"；本环境 test 租户也不支持（t1_tablespace_err.log），这里对照 sys 的报错。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLESPACE e07_ts_sys
+--------------
+
+ERROR 1235 (0A000) at line 5: statement type not supported
+ERROR 1064 (42000) at line 6: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'ADD DATAFILE 'e07_ts_sys.ibd' FILE_BLOCK_SIZE = 16384' at line 1
+--------------
+CREATE TABLESPACE e07_ts_sys ADD DATAFILE 'e07_ts_sys.ibd' FILE_BLOCK_SIZE = 16384
+--------------
+
+ERROR 1235 (0A000) at line 7: statement type not supported
+--------------
+DROP TABLESPACE e07_ts_sys
+--------------
+
+--------------
+-- 内部元数据表 / 视图里与表空间有关的对象（代码里有"表空间"这一元数据，但用户语句不开放）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT table_name FROM information_schema.TABLES
+ WHERE table_schema = 'oceanbase' AND UPPER(table_name) LIKE '%TABLESPACE%' ORDER BY table_name
+--------------
+
++-----------------------------------------+
+| table_name                              |
++-----------------------------------------+
+| V$ENCRYPTED_TABLESPACES                 |
+| __all_tenant_tablespace                 |
+| __all_tenant_tablespace_history         |
+| __all_virtual_tenant_tablespace         |
+| __all_virtual_tenant_tablespace_history |
++-----------------------------------------+
+5 rows in set (0.127 sec)
+
+--------------
+SELECT tenant_id, COUNT(*) AS tablespaces FROM oceanbase.__all_virtual_tenant_tablespace GROUP BY tenant_id
+--------------
+
+Empty set (0.033 sec)
+
+--------------
+SELECT COUNT(*) AS sys_tablespaces FROM oceanbase.__all_tenant_tablespace
+--------------
+
++-----------------+
+| sys_tablespaces |
++-----------------+
+|               0 |
++-----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- 透明加密参数（各租户）：tde_method = none 表示不能使用 TDE
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, name, value FROM oceanbase.GV$OB_PARAMETERS WHERE name = 'tde_method' ORDER BY tenant_id
+--------------
+
++-----------+------------+-------+
+| tenant_id | name       | value |
++-----------+------------+-------+
+|         1 | tde_method | none  |
+|      1001 | tde_method | none  |
+|      1002 | tde_method | none  |
++-----------+------------+-------+
+3 rows in set (0.023 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:04:29 +0800 | exit=0 | wall=1s | log=logs/exp07/t1_tablespace_sys_err.log

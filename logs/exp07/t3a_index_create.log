@@ -1,0 +1,250 @@
+-- run_sql.sh | start=2026-11-17 15:18:39 +0800 | sql=sql/exp07/t3a_index_create.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 15:18:40 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 7 章 T3.1 / T3.4 / T3.5 · 普通表上建索引（指导书 06-2 §2.5）。对象 e07_orders（t2h 建的非分区副本，主键 o_orderkey、无外键）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书的表名 orderscopy2 → e07_orders，索引名 orderscopy2_index_* → idx_e07_*（多列索引先用指导书的 more_column 命名，再按 §2.5.2 改名）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 先看选择度：指导书两条"经常执行的查询"各命中多少行（基线 P6 预期值：293814 行 97.9% / 3071 行 1.0%），再补一条高选择度条件
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS total,
+       SUM(o_totalprice > 10000) AS gt_10000, ROUND(100 * SUM(o_totalprice > 10000) / COUNT(*), 2) AS pct_gt_10000,
+       SUM(o_orderstatus = 'O' AND o_totalprice < 10000) AS o_lt_10000, ROUND(100 * SUM(o_orderstatus = 'O' AND o_totalprice < 10000) / COUNT(*), 2) AS pct_o_lt_10000,
+       SUM(o_totalprice > 400000) AS gt_400000, ROUND(100 * SUM(o_totalprice > 400000) / COUNT(*), 3) AS pct_gt_400000
+  FROM e07_orders
+--------------
+
++--------+----------+--------------+------------+----------------+-----------+---------------+
+| total  | gt_10000 | pct_gt_10000 | o_lt_10000 | pct_o_lt_10000 | gt_400000 | pct_gt_400000 |
++--------+----------+--------------+------------+----------------+-----------+---------------+
+| 300000 |   293814 |        97.94 |       3071 |           1.02 |       308 |         0.103 |
++--------+----------+--------------+------------+----------------+-----------+---------------+
+1 row in set (1.197 sec)
+
+--------------
+SELECT MIN(o_totalprice), MAX(o_totalprice), COUNT(DISTINCT o_totalprice) AS ndv_price FROM e07_orders
+--------------
+
++-------------------+-------------------+-----------+
+| MIN(o_totalprice) | MAX(o_totalprice) | ndv_price |
++-------------------+-------------------+-----------+
+|            851.94 |         505770.15 |    298413 |
++-------------------+-------------------+-----------+
+1 row in set (0.476 sec)
+
+--------------
+SELECT o_orderstatus, COUNT(*) AS n, SUM(o_totalprice < 10000) AS lt_10000 FROM e07_orders GROUP BY o_orderstatus ORDER BY o_orderstatus
+--------------
+
++---------------+--------+----------+
+| o_orderstatus | n      | lt_10000 |
++---------------+--------+----------+
+| F             | 145900 |     3103 |
+| O             | 146321 |     3071 |
+| P             |   7779 |       12 |
++---------------+--------+----------+
+3 rows in set (0.083 sec)
+
+--------------
+-- ② 收集统计信息（_通用约定 C.5：看计划、行数估计前先收集并留证）；收集前后对照
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT table_name, num_rows, last_analyzed FROM oceanbase.DBA_TAB_STATISTICS WHERE owner = DATABASE() AND table_name = 'e07_orders'
+--------------
+
++------------+----------+---------------+
+| table_name | num_rows | last_analyzed |
++------------+----------+---------------+
+| e07_orders |     NULL | NULL          |
++------------+----------+---------------+
+1 row in set (0.042 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e07_orders')
+--------------
+
+Query OK, 0 rows affected (1.043 sec)
+
+--------------
+SELECT table_name, num_rows, avg_row_len, last_analyzed FROM oceanbase.DBA_TAB_STATISTICS WHERE owner = DATABASE() AND table_name = 'e07_orders'
+--------------
+
++------------+----------+-------------+----------------------------+
+| table_name | num_rows | avg_row_len | last_analyzed              |
++------------+----------+-------------+----------------------------+
+| e07_orders |   300000 |         191 | 2026-11-17 15:18:43.256187 |
++------------+----------+-------------+----------------------------+
+1 row in set (0.067 sec)
+
+--------------
+SELECT table_rows FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e07_orders'
+--------------
+
++------------+
+| table_rows |
++------------+
+|     300000 |
++------------+
+1 row in set (0.019 sec)
+
+--------------
+-- ③ 指导书 §2.5.1 步骤 2：单列索引（记录耗时）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_e07_totalprice ON e07_orders(o_totalprice)
+--------------
+
+Query OK, 0 rows affected (2.312 sec)
+
+--------------
+-- ④ 指导书 §2.5.1 步骤 3：多字段索引（记录耗时）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_e07_more_column ON e07_orders(o_orderstatus, o_totalprice)
+--------------
+
+Query OK, 0 rows affected (2.888 sec)
+
+--------------
+-- 建索引后再收集一次（含索引统计）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e07_orders')
+--------------
+
+Query OK, 0 rows affected (1.329 sec)
+
+--------------
+-- ⑤ 指导书 §2.5.2 步骤 1：查询索引
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM e07_orders
+--------------
+
++------------+------------+---------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table      | Non_unique | Key_name            | Seq_in_index | Column_name   | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++------------+------------+---------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders |          0 | PRIMARY             |            1 | o_orderkey    | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_totalprice  |            1 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_more_column |            1 | o_orderstatus | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_more_column |            2 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++------------+------------+---------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+4 rows in set (0.028 sec)
+
+--------------
+SELECT table_name, index_name, seq_in_index, column_name, non_unique, index_type, is_visible
+  FROM information_schema.STATISTICS WHERE table_schema = DATABASE() AND table_name LIKE 'e07%' ORDER BY table_name, index_name, seq_in_index
+--------------
+
++--------------+---------------------+--------------+---------------+------------+------------+------------+
+| table_name   | index_name          | seq_in_index | column_name   | non_unique | index_type | is_visible |
++--------------+---------------------+--------------+---------------+------------+------------+------------+
+| e07_orders   | idx_e07_more_column |            1 | o_orderstatus |          1 | BTREE      | YES        |
+| e07_orders   | idx_e07_more_column |            2 | o_totalprice  |          1 | BTREE      | YES        |
+| e07_orders   | idx_e07_totalprice  |            1 | o_totalprice  |          1 | BTREE      | YES        |
+| e07_orders   | PRIMARY             |            1 | o_orderkey    |          0 | BTREE      | YES        |
+| e07_orders_y | PRIMARY             |            1 | o_orderkey    |          0 | BTREE      | YES        |
+| e07_orders_y | PRIMARY             |            2 | o_orderdate   |          0 | BTREE      | YES        |
++--------------+---------------------+--------------+---------------+------------+------------+------------+
+6 rows in set (0.351 sec)
+
+--------------
+SHOW INDEX FROM e07_orders WHERE key_name = 'idx_e07_totalprice'
+--------------
+
++------------+------------+--------------------+--------------+--------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table      | Non_unique | Key_name           | Seq_in_index | Column_name  | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++------------+------------+--------------------+--------------+--------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders |          1 | idx_e07_totalprice |            1 | o_totalprice | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++------------+------------+--------------------+--------------+--------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.013 sec)
+
+--------------
+-- ⑥ 指导书 §2.5.2 步骤 2：重命名索引（RENAME INDEX 是在线操作）
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+ALTER TABLE e07_orders RENAME INDEX idx_e07_more_column TO idx_e07_status_price
+--------------
+
+Query OK, 0 rows affected (0.139 sec)
+
+--------------
+SHOW INDEX FROM e07_orders
+--------------
+
++------------+------------+----------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table      | Non_unique | Key_name             | Seq_in_index | Column_name   | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++------------+------------+----------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e07_orders |          0 | PRIMARY              |            1 | o_orderkey    | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_totalprice   |            1 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_status_price |            1 | o_orderstatus | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e07_orders |          1 | idx_e07_status_price |            2 | o_totalprice  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++------------+------------+----------------------+--------------+---------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+4 rows in set (0.018 sec)
+
+--------------
+-- 索引也是独立的 tablet（T1.3 / T4.6 的映射在 t4d 汇总）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, index_name, table_type, tablet_id, ls_id FROM oceanbase.DBA_OB_TABLE_LOCATIONS
+ WHERE database_name = DATABASE() AND table_name = 'e07_orders' ORDER BY tablet_id
+--------------
+
++------------+------------+------------+-----------+-------+
+| table_name | index_name | table_type | tablet_id | ls_id |
++------------+------------+------------+-----------+-------+
+| e07_orders | NULL       | USER TABLE |    200254 |  1001 |
++------------+------------+------------+-----------+-------+
+1 row in set (0.119 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 15:18:50 +0800 | exit=0 | wall=12s | log=logs/exp07/t3a_index_create.log
