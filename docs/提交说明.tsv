@@ -47,3 +47,5 @@ e8dea54	【P7】第 8 章查询优化：T0 统计信息（副本对照 + 收集 
 64da79e	【审查】P7 通过；E24 补充、新增 E25（P7 实测：直方图 + 独立性假设 25 倍、ELIMINATE_JOIN、管道输入不带 -c 也保留 Hint）、E26（P8 预探：UTC 日志、clog 预分配、日志盘 78%、PALF 慢写）；06-1 -c 勘误；重写 P8 任务卡
 3db34e3	【截图】截图窗口：第 8 章截图操作单 S8-1～S8-12b（全部实测；S8-3/5/6/7/9/10/11 可读性修正，S8-12 拆成 12/12b），同步 SCREENSHOTS_TODO，注明 P8 执行中
 a01b8e6	【P8】第 6 章物理文件与日志：T0～T7（日志目录与共用名额、格式、三层级别（DEBUG 9.8 s）、trace_id 追踪与 SHOW TRACE、审计慢 SQL、clog 预分配、LSN 证明先写日志、提交等 clog 25.75 ms、MINOR FREEZE、跨 80% 回收 1 块、MAJOR FREEZE）、notes/exp06.md、ENV §16、矩阵 15 行、截图 S6-1～S6-10 及操作单第 6 章
+14610af	【审查】P8 通过；更正 E26（syslog 名额共用）；新增 E27（P8 实测）、E28（P9 预探：docx 路线可行、<pre> 不可用、表格+段落代码块、&nbsp; 被删）；06-1 勘误 5 条；重写 P9 任务卡（P9a/b/c、构建管线、自查）
+fc9ae96	【P9】报告管线 + 第 3 章样章：report/meta.json、assets/logo.jpeg、build_report.py（自写 Markdown 子集转换器、表格+段落代码块、C-1 误报窄放行）、check_report.py（数字溯源/作废说法/过程用语/结构/截图登记）、src/ch03.md 全文与其余章骨架、README 报告构建一节
