@@ -1,0 +1,229 @@
+-- run_sql.sh | start=2026-11-17 11:54:25 +0800 | sql=sql/exp04/t5a_dedup_naive_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T5-1a 插入查重触发器：直觉写法"BEFORE INSERT 里删除/修改本表"—— 预期 ERROR 1442，插入失败（基线 §9 E15 ③）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   表：e04_part（part 的副本，4 万行；示例用的是 LINEITEM，这里换成 PART）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t5a_dedup_naive_err.sql（-f：用例故意报错）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:54:26 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_part
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.066 sec)
+
+--------------
+CREATE TABLE e04_part LIKE part
+--------------
+
+Query OK, 0 rows affected (0.360 sec)
+
+--------------
+INSERT INTO e04_part SELECT * FROM part
+--------------
+
+Query OK, 40000 rows affected (0.870 sec)
+Records: 40000  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT COUNT(*) AS part_rows FROM e04_part
+--------------
+
++-----------+
+| part_rows |
++-----------+
+|     40000 |
++-----------+
+1 row in set (0.027 sec)
+
+--------------
+-- 写法 A："先删除主键相同的已有元组，再插入"——在 BEFORE INSERT 触发器里 DELETE 本表
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_bi_delete
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.024 sec)
+
+--------------
+CREATE TRIGGER trg_e04_part_bi_delete BEFORE INSERT ON e04_part FOR EACH ROW
+BEGIN
+  DELETE FROM e04_part WHERE p_partkey = NEW.p_partkey;
+END
+--------------
+
+Query OK, 0 rows affected (0.238 sec)
+
+--------------
+SHOW TRIGGERS LIKE 'e04_part'
+--------------
+
++------------------------+--------+----------+-----------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+| Trigger                | Event  | Table    | Statement                                                                                                                               | Timing | Created                | sql_mode                                              | Definer | character_set_client | collation_connection | Database Collation |
++------------------------+--------+----------+-----------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+| trg_e04_part_bi_delete | INSERT | e04_part | TRIGGER trg_e04_part_bi_delete BEFORE INSERT ON e04_part FOR EACH ROW
+BEGIN
+  DELETE FROM e04_part WHERE p_partkey = NEW.p_partkey;
+END | BEFORE | 2026-11-17 11:54:28.38 | STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER | root@%  | utf8mb4              | utf8mb4_general_ci   | utf8mb4_general_ci |
++------------------------+--------+----------+-----------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+1 row in set (0.074 sec)
+
+--------------
+SELECT 'D01 insert duplicate key 1 (trigger deletes same table)' AS case_id
+--------------
+
++---------------------------------------------------------+
+| case_id                                                 |
++---------------------------------------------------------+
+| D01 insert duplicate key 1 (trigger deletes same table) |
++---------------------------------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+INSERT INTO e04_part VALUES (1, 'new name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 1, 'SM BOX', 999.99, 'd01')
+--------------
+
+ERROR 1442 (HY000) at line 22: Can't update table 'e04_part' in stored function/trigger because it is already used by statement which invoked this stored function/trigger.
+--------------
+SELECT 'D02 insert brand-new key 40001 (trigger still touches same table)' AS case_id
+--------------
+
++-------------------------------------------------------------------+
+| case_id                                                           |
++-------------------------------------------------------------------+
+| D02 insert brand-new key 40001 (trigger still touches same table) |
++-------------------------------------------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+INSERT INTO e04_part VALUES (40001, 'new name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 1, 'SM BOX', 999.99, 'd02')
+--------------
+
+ERROR 1442 (HY000) at line 24: Can't update table 'e04_part' in stored function/trigger because it is already used by statement which invoked this stored function/trigger.
+--------------
+SELECT COUNT(*) AS part_rows, (SELECT p_comment FROM e04_part WHERE p_partkey = 1) AS key1_comment,
+       (SELECT COUNT(*) FROM e04_part WHERE p_partkey = 40001) AS key40001_rows FROM e04_part
+--------------
+
++-----------+-----------------+---------------+
+| part_rows | key1_comment    | key40001_rows |
++-----------+-----------------+---------------+
+|     40000 | ly. slyly ironi |             0 |
++-----------+-----------------+---------------+
+1 row in set (0.044 sec)
+
+--------------
+DROP TRIGGER trg_e04_part_bi_delete
+--------------
+
+Query OK, 0 rows affected (0.115 sec)
+
+--------------
+-- 写法 B："用新值修改已有元组"——在 BEFORE INSERT 触发器里 UPDATE 本表
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_bi_update
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.003 sec)
+
+--------------
+CREATE TRIGGER trg_e04_part_bi_update BEFORE INSERT ON e04_part FOR EACH ROW
+BEGIN
+  UPDATE e04_part SET p_retailprice = NEW.p_retailprice, p_comment = NEW.p_comment WHERE p_partkey = NEW.p_partkey;
+END
+--------------
+
+Query OK, 0 rows affected (0.149 sec)
+
+--------------
+SELECT 'D03 insert duplicate key 1 (trigger updates same table)' AS case_id
+--------------
+
++---------------------------------------------------------+
+| case_id                                                 |
++---------------------------------------------------------+
+| D03 insert duplicate key 1 (trigger updates same table) |
++---------------------------------------------------------+
+1 row in set (0.001 sec)
+
+ERROR 1442 (HY000) at line 38: Can't update table 'e04_part' in stored function/trigger because it is already used by statement which invoked this stored function/trigger.
+--------------
+INSERT INTO e04_part VALUES (1, 'new name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 1, 'SM BOX', 999.99, 'd03')
+--------------
+
+--------------
+SELECT COUNT(*) AS part_rows, (SELECT p_comment FROM e04_part WHERE p_partkey = 1) AS key1_comment FROM e04_part
+--------------
+
++-----------+-----------------+
+| part_rows | key1_comment    |
++-----------+-----------------+
+|     40000 | ly. slyly ironi |
++-----------+-----------------+
+1 row in set (0.025 sec)
+
+--------------
+DROP TRIGGER trg_e04_part_bi_update
+--------------
+
+Query OK, 0 rows affected (0.070 sec)
+
+--------------
+-- 不加触发器时，主键重复的插入直接被主键约束拒绝
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'D04 no trigger: duplicate key 1' AS case_id
+--------------
+
++---------------------------------+
+| case_id                         |
++---------------------------------+
+| D04 no trigger: duplicate key 1 |
++---------------------------------+
+1 row in set (0.001 sec)
+
+ERROR 1062 (23000) at line 44: Duplicate entry '1' for key 'PRIMARY'
+--------------
+INSERT INTO e04_part VALUES (1, 'new name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 1, 'SM BOX', 999.99, 'd04')
+--------------
+
+--------------
+SHOW TRIGGERS LIKE 'e04_part'
+--------------
+
+Empty set (0.043 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:54:29 +0800 | exit=0 | wall=4s | log=logs/exp04/t5a_dedup_naive_err.log

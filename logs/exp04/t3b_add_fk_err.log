@@ -1,0 +1,49 @@
+-- run_sql.sh | start=2026-11-17 11:49:35 +0800 | sql=sql/exp04/t3b_add_fk_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T3-2（故意报错）：存在悬空数据时加外键 —— 预期 ERROR 5785，外键不建立（基线 §9 E2）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t3b_add_fk_err.sql（前置：t3a）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:49:36 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+ERROR 5785 (HY000) at line 5: cannot validate (tpch_2024212936.fk_e04_supplier_nation) - parent keys not found
+--------------
+ALTER TABLE e04_supplier ADD CONSTRAINT fk_e04_supplier_nation FOREIGN KEY (s_nationkey) REFERENCES e04_nation (n_nationkey)
+--------------
+
+--------------
+-- 外键没有建立
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS fk_count FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name = 'e04_supplier'
+--------------
+
++----------+
+| fk_count |
++----------+
+|        0 |
++----------+
+1 row in set (0.058 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:49:36 +0800 | exit=0 | wall=2s | log=logs/exp04/t3b_add_fk_err.log

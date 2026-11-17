@@ -1,0 +1,796 @@
+-- run_sql.sh | start=2026-11-17 11:48:20 +0800 | sql=sql/exp04/t2_violations_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T2 主键 / 候选键 / 空值 / CHECK / 默认值 / 外键 约束验证（合并成一个实验，表 e04_supplier1）—— 指导书 04 §2.2
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   原则：每条测试语句只违反一种约束（C19 例外：故意复现指导书"一条语句同时违反两种约束"的写法，看先报哪个）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   每条用例前有一行 SELECT 'Cnn …' 作标记；obclient 的 ERROR 行可能出现在该语句回显的上方
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   新行的合法模板：(20xx, 'Supplier#0000020xx', 'addr', 3, '13-111-222-3333', 100.00, '…')——国家 3 的电话前缀必须是 13（ck_phone_cc）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t2_violations_err.sql（前置：t1b；-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:48:21 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ===== 0 指导书 §2.2.1(1)：用分组聚集判断是否满足主键约束——在已有主键的表上，这条语句被优化器短路 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_suppkey, COUNT(*) FROM e04_supplier1 GROUP BY s_suppkey HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.064 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey, COUNT(*) FROM e04_supplier1 GROUP BY s_suppkey HAVING COUNT(*) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| ===============================================================================                           |
+| |ID|OPERATOR       |NAME                                |EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------------------------------------                           |
+| |0 |TABLE FULL SCAN|e04_supplier1(uk_e04_supplier1_name)|2000    |72          |                           |
+| ===============================================================================                           |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([e04_supplier1.s_suppkey], [1]), filter(nil), startup_filter([0]), rowset=256                |
+|       access([e04_supplier1.s_suppkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([e04_supplier1.s_name], [e04_supplier1.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true |
++-----------------------------------------------------------------------------------------------------------+
+11 rows in set (0.011 sec)
+
+--------------
+--   真正核验要阻止改写（只用于核验）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey + 0, COUNT(*) FROM e04_supplier1 GROUP BY s_suppkey + 0 HAVING COUNT(*) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| =================================================================================                         |
+| |ID|OPERATOR         |NAME                                |EST.ROWS|EST.TIME(us)|                         |
+| ---------------------------------------------------------------------------------                         |
+| |0 |HASH GROUP BY    |                                    |100     |584         |                         |
+| |1 |└─TABLE FULL SCAN|e04_supplier1(uk_e04_supplier1_name)|2000    |72          |                         |
+| =================================================================================                         |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([e04_supplier1.s_suppkey + 0], [T_FUN_COUNT(*)]), filter([T_FUN_COUNT(*) > 1]), rowset=256   |
+|       group([e04_supplier1.s_suppkey + 0]), agg_func([T_FUN_COUNT(*)])                                    |
+|   1 - output([e04_supplier1.s_suppkey]), filter(nil), rowset=256                                          |
+|       access([e04_supplier1.s_suppkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([e04_supplier1.s_name], [e04_supplier1.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true |
++-----------------------------------------------------------------------------------------------------------+
+14 rows in set (0.013 sec)
+
+--------------
+SELECT s_suppkey + 0 AS k, COUNT(*) FROM e04_supplier1 GROUP BY s_suppkey + 0 HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.022 sec)
+
+--------------
+--   指导书判断"主键为空"用 AND（两列同时为空），应为 OR；且主键列 NOT NULL，优化器同样直接判为空集
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT * FROM e04_supplier1 WHERE s_suppkey IS NULL
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ========================================================                                                                                                                    |
+| |ID|OPERATOR       |NAME         |EST.ROWS|EST.TIME(us)|                                                                                                                    |
+| --------------------------------------------------------                                                                                                                    |
+| |0 |TABLE FULL SCAN|e04_supplier1|2000    |232         |                                                                                                                    |
+| ========================================================                                                                                                                    |
+| Outputs & filters:                                                                                                                                                          |
+| -------------------------------------                                                                                                                                       |
+|   0 - output([e04_supplier1.s_suppkey], [e04_supplier1.s_name], [e04_supplier1.s_address], [e04_supplier1.s_nationkey], [e04_supplier1.s_phone], [e04_supplier1.s_acctbal], |
+|        [e04_supplier1.s_comment]), filter(nil), startup_filter([0]), rowset=256                                                                                             |
+|       access([e04_supplier1.s_suppkey], [e04_supplier1.s_acctbal], [e04_supplier1.s_phone], [e04_supplier1.s_nationkey], [e04_supplier1.s_name], [e04_supplier1.s_address], |
+|        [e04_supplier1.s_comment]), partitions(p0)                                                                                                                           |
+|       is_index_back=false, is_global_index=false,                                                                                                                           |
+|       range_key([e04_supplier1.s_suppkey]), range(MIN ; MAX)always true                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.019 sec)
+
+--------------
+-- 基线：测试前的行数与余额合计
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_before, SUM(s_acctbal) AS sum_bal_before, MAX(s_suppkey) AS max_key FROM e04_supplier1
+--------------
+
++-------------+----------------+---------+
+| rows_before | sum_bal_before | max_key |
++-------------+----------------+---------+
+|        2000 |     8690331.21 |    2000 |
++-------------+----------------+---------+
+1 row in set (0.012 sec)
+
+--------------
+-- ===== 1 主键 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'C01 PK=NULL insert' AS case_id
+--------------
+
++--------------------+
+| case_id            |
++--------------------+
+| C01 PK=NULL insert |
++--------------------+
+1 row in set (0.008 sec)
+
+ERROR 1048 (23000) at line 22: Column 's_suppkey' cannot be null
+--------------
+INSERT INTO e04_supplier1 VALUES (NULL, 'Supplier#000002001', 'addr', 3, '13-111-222-3333', 100.00, 'c01')
+--------------
+
+--------------
+SELECT 'C02 PK duplicate insert (key 1)' AS case_id
+--------------
+
++---------------------------------+
+| case_id                         |
++---------------------------------+
+| C02 PK duplicate insert (key 1) |
++---------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1062 (23000) at line 24: Duplicate entry '1' for key 'PRIMARY'
+--------------
+INSERT INTO e04_supplier1 VALUES (1, 'Supplier#000002001', 'addr', 3, '13-111-222-3333', 100.00, 'c02')
+--------------
+
+--------------
+SELECT 'C03 PK duplicate update (1 -> 2)' AS case_id
+--------------
+
++----------------------------------+
+| case_id                          |
++----------------------------------+
+| C03 PK duplicate update (1 -> 2) |
++----------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1062 (23000) at line 26: Duplicate entry '2' for key 'PRIMARY'
+--------------
+UPDATE e04_supplier1 SET s_suppkey = 2 WHERE s_suppkey = 1
+--------------
+
+--------------
+SELECT 'C04 PK update to NULL' AS case_id
+--------------
+
++-----------------------+
+| case_id               |
++-----------------------+
+| C04 PK update to NULL |
++-----------------------+
+1 row in set (0.000 sec)
+
+ERROR 1048 (23000) at line 28: Column 's_suppkey' cannot be null
+--------------
+UPDATE e04_supplier1 SET s_suppkey = NULL WHERE s_suppkey = 1
+--------------
+
+--------------
+-- ===== 2 候选键 s_name（UNIQUE，此时允许 NULL）=====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C05 UK duplicate insert' AS case_id
+--------------
+
++-------------------------+
+| case_id                 |
++-------------------------+
+| C05 UK duplicate insert |
++-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2001, 'Supplier#000000001', 'addr', 3, '13-111-222-3333', 100.00, 'c05')
+--------------
+
+ERROR 1062 (23000) at line 32: Duplicate entry 'Supplier#000000001' for key 'uk_e04_supplier1_name'
+--------------
+SELECT 'C06 UK duplicate update' AS case_id
+--------------
+
++-------------------------+
+| case_id                 |
++-------------------------+
+| C06 UK duplicate update |
++-------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_supplier1 SET s_name = 'Supplier#000000002' WHERE s_suppkey = 1
+--------------
+
+ERROR 1062 (23000) at line 34: Duplicate entry 'Supplier#000000002' for key 'uk_e04_supplier1_name'
+--------------
+SELECT 'C07 UK NULL insert x2 (expected: both succeed)' AS case_id
+--------------
+
++------------------------------------------------+
+| case_id                                        |
++------------------------------------------------+
+| C07 UK NULL insert x2 (expected: both succeed) |
++------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2002, NULL, 'addr', 3, '13-111-222-3333', 100.00, 'c07a')
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2003, NULL, 'addr', 3, '13-111-222-3333', 100.00, 'c07b')
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+
+--------------
+SELECT s_suppkey, s_name, s_comment FROM e04_supplier1 WHERE s_name IS NULL ORDER BY s_suppkey
+--------------
+
++-----------+--------+-----------+
+| s_suppkey | s_name | s_comment |
++-----------+--------+-----------+
+|      2002 | NULL   | c07a      |
+|      2003 | NULL   | c07b      |
++-----------+--------+-----------+
+2 rows in set (0.019 sec)
+
+--------------
+-- ===== 3 非空 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C08 NOT NULL column insert NULL (s_address)' AS case_id
+--------------
+
++---------------------------------------------+
+| case_id                                     |
++---------------------------------------------+
+| C08 NOT NULL column insert NULL (s_address) |
++---------------------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2004, 'Supplier#000002004', NULL, 3, '13-111-222-3333', 100.00, 'c08')
+--------------
+
+ERROR 1048 (23000) at line 42: Column 's_address' cannot be null
+--------------
+SELECT 'C09 NOT NULL column update to NULL (s_address)' AS case_id
+--------------
+
++------------------------------------------------+
+| case_id                                        |
++------------------------------------------------+
+| C09 NOT NULL column update to NULL (s_address) |
++------------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1048 (23000) at line 44: Column 's_address' cannot be null
+--------------
+UPDATE e04_supplier1 SET s_address = NULL WHERE s_suppkey = 3
+--------------
+
+--------------
+SELECT 'C18 omit NOT NULL column without DEFAULT (s_phone)' AS case_id
+--------------
+
++----------------------------------------------------+
+| case_id                                            |
++----------------------------------------------------+
+| C18 omit NOT NULL column without DEFAULT (s_phone) |
++----------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier1 (s_suppkey, s_name, s_address, s_nationkey) VALUES (2004, 'Supplier#000002004', 'addr', 3)
+--------------
+
+ERROR 1364 (HY000) at line 46: Field 's_phone' doesn't have a default value
+--------------
+-- ===== 4 CHECK =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C10 CHECK acctbal insert -1000.01' AS case_id
+--------------
+
++-----------------------------------+
+| case_id                           |
++-----------------------------------+
+| C10 CHECK acctbal insert -1000.01 |
++-----------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 3819 (HY000) at line 50: check constraint violated
+--------------
+INSERT INTO e04_supplier1 VALUES (2005, 'Supplier#000002005', 'addr', 3, '13-111-222-3333', -1000.01, 'c10')
+--------------
+
+--------------
+SELECT 'C11 CHECK acctbal update single row -> -1500' AS case_id
+--------------
+
++----------------------------------------------+
+| case_id                                      |
++----------------------------------------------+
+| C11 CHECK acctbal update single row -> -1500 |
++----------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_supplier1 SET s_acctbal = -1500 WHERE s_suppkey = 1
+--------------
+
+ERROR 3819 (HY000) at line 52: check constraint violated
+--------------
+SELECT 'C12 CHECK phone_cc insert (nation 3, phone 99-)' AS case_id
+--------------
+
++-------------------------------------------------+
+| case_id                                         |
++-------------------------------------------------+
+| C12 CHECK phone_cc insert (nation 3, phone 99-) |
++-------------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 3819 (HY000) at line 54: check constraint violated
+--------------
+INSERT INTO e04_supplier1 VALUES (2006, 'Supplier#000002006', 'addr', 3, '99-111-222-3333', 100.00, 'c12')
+--------------
+
+--------------
+SELECT 'C13 CHECK phone_cc update nationkey only (FK ok, prefix mismatch)' AS case_id
+--------------
+
++-------------------------------------------------------------------+
+| case_id                                                           |
++-------------------------------------------------------------------+
+| C13 CHECK phone_cc update nationkey only (FK ok, prefix mismatch) |
++-------------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_supplier1 SET s_nationkey = s_nationkey + 1 WHERE s_suppkey = 1
+--------------
+
+ERROR 3819 (HY000) at line 56: check constraint violated
+--------------
+-- ===== 5 外键（指向不存在的国家 25；电话前缀写成 35，使 CHECK 成立、只违反外键）=====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C14 FK insert nationkey 25' AS case_id
+--------------
+
++----------------------------+
+| case_id                    |
++----------------------------+
+| C14 FK insert nationkey 25 |
++----------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1452 (23000) at line 60: Cannot add or update a child row: a foreign key constraint fails
+--------------
+INSERT INTO e04_supplier1 VALUES (2007, 'Supplier#000002007', 'addr', 25, '35-111-222-3333', 100.00, 'c14')
+--------------
+
+--------------
+SELECT 'C15 FK update nationkey -> 25 (phone fixed to 35-)' AS case_id
+--------------
+
++----------------------------------------------------+
+| case_id                                            |
++----------------------------------------------------+
+| C15 FK update nationkey -> 25 (phone fixed to 35-) |
++----------------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1452 (23000) at line 62: Cannot add or update a child row: a foreign key constraint fails
+--------------
+UPDATE e04_supplier1 SET s_nationkey = 25, s_phone = CONCAT('35', SUBSTRING(s_phone, 3)) WHERE s_suppkey = 5
+--------------
+
+--------------
+-- ===== 6 默认值与合法插入 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C16 DEFAULT: omit s_acctbal / s_comment; and explicit DEFAULT keyword' AS case_id
+--------------
+
++-----------------------------------------------------------------------+
+| case_id                                                               |
++-----------------------------------------------------------------------+
+| C16 DEFAULT: omit s_acctbal / s_comment; and explicit DEFAULT keyword |
++-----------------------------------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+INSERT INTO e04_supplier1 (s_suppkey, s_name, s_address, s_nationkey, s_phone) VALUES (2008, 'Supplier#000002008', 'addr', 3, '13-111-222-3333')
+--------------
+
+Query OK, 1 row affected (0.018 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2009, 'Supplier#000002009', 'addr', 3, '13-111-222-3333', DEFAULT, DEFAULT)
+--------------
+
+Query OK, 1 row affected (0.030 sec)
+
+--------------
+SELECT s_suppkey, s_acctbal, CONCAT('[', s_comment, ']') AS s_comment_bracketed FROM e04_supplier1 WHERE s_suppkey IN (2008, 2009)
+--------------
+
++-----------+-----------+---------------------+
+| s_suppkey | s_acctbal | s_comment_bracketed |
++-----------+-----------+---------------------+
+|      2008 |      0.00 | []                  |
+|      2009 |      0.00 | []                  |
++-----------+-----------+---------------------+
+2 rows in set (0.006 sec)
+
+--------------
+SELECT 'C17 fully valid insert' AS case_id
+--------------
+
++------------------------+
+| case_id                |
++------------------------+
+| C17 fully valid insert |
++------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (2010, 'Supplier#000002010', 'addr', 3, '13-111-222-3333', 100.00, 'c17 valid')
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+
+--------------
+-- ===== 7 指导书 §2.2.2 的写法：一条语句同时违反两种约束（主键重复 + NOT NULL 列为 NULL），看报哪一个 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C19 two violations at once: PK duplicate + NOT NULL' AS case_id
+--------------
+
++-----------------------------------------------------+
+| case_id                                             |
++-----------------------------------------------------+
+| C19 two violations at once: PK duplicate + NOT NULL |
++-----------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier1 VALUES (1, 'Supplier#000002019', NULL, 3, '13-111-222-3333', 100.00, 'c19')
+--------------
+
+ERROR 1048 (23000) at line 74: Column 's_address' cannot be null
+--------------
+-- 用例之后：哪些行变了（与金表按主键对照）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after_cases, SUM(s_acctbal) AS sum_bal_after_cases FROM e04_supplier1
+--------------
+
++------------------+---------------------+
+| rows_after_cases | sum_bal_after_cases |
++------------------+---------------------+
+|             2005 |          8690631.21 |
++------------------+---------------------+
+1 row in set (0.022 sec)
+
+--------------
+SELECT e.s_suppkey, e.s_name, e.s_nationkey, e.s_phone, e.s_acctbal, e.s_comment
+  FROM e04_supplier1 e LEFT JOIN supplier g ON g.s_suppkey = e.s_suppkey
+ WHERE g.s_suppkey IS NULL ORDER BY e.s_suppkey
+--------------
+
++-----------+--------------------+-------------+-----------------+-----------+-----------+
+| s_suppkey | s_name             | s_nationkey | s_phone         | s_acctbal | s_comment |
++-----------+--------------------+-------------+-----------------+-----------+-----------+
+|      2002 | NULL               |           3 | 13-111-222-3333 |    100.00 | c07a      |
+|      2003 | NULL               |           3 | 13-111-222-3333 |    100.00 | c07b      |
+|      2008 | Supplier#000002008 |           3 | 13-111-222-3333 |      0.00 |           |
+|      2009 | Supplier#000002009 |           3 | 13-111-222-3333 |      0.00 |           |
+|      2010 | Supplier#000002010 |           3 | 13-111-222-3333 |    100.00 | c17 valid |
++-----------+--------------------+-------------+-----------------+-----------+-----------+
+5 rows in set (0.027 sec)
+
+--------------
+SELECT COUNT(*) AS gold_rows_changed_in_copy FROM e04_supplier1 e JOIN supplier g ON g.s_suppkey = e.s_suppkey
+ WHERE CONCAT_WS('|', e.s_name, e.s_address, e.s_nationkey, e.s_phone, e.s_acctbal, e.s_comment)
+    <> CONCAT_WS('|', g.s_name, g.s_address, g.s_nationkey, g.s_phone, g.s_acctbal, g.s_comment)
+--------------
+
++---------------------------+
+| gold_rows_changed_in_copy |
++---------------------------+
+|                         0 |
++---------------------------+
+1 row in set (0.058 sec)
+
+--------------
+-- ===== 8 多行语句的原子性：198 个负余额供应商各减 100，其中 21 个会低于 -1000 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C20 multi-row UPDATE: 198 rows, 21 would cross -1000' AS case_id
+--------------
+
++------------------------------------------------------+
+| case_id                                              |
++------------------------------------------------------+
+| C20 multi-row UPDATE: 198 rows, 21 would cross -1000 |
++------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS rows_all, SUM(s_acctbal < 0) AS neg_rows, SUM(s_acctbal < -900) AS would_violate, SUM(s_acctbal) AS sum_bal
+  FROM e04_supplier1
+--------------
+
++----------+----------+---------------+------------+
+| rows_all | neg_rows | would_violate | sum_bal    |
++----------+----------+---------------+------------+
+|     2005 |      198 |            21 | 8690631.21 |
++----------+----------+---------------+------------+
+1 row in set (0.020 sec)
+
+--------------
+UPDATE e04_supplier1 SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0
+--------------
+
+ERROR 3819 (HY000) at line 89: check constraint violated
+--------------
+SELECT COUNT(*) AS rows_all, SUM(s_acctbal < 0) AS neg_rows, SUM(s_acctbal < -900) AS would_violate, SUM(s_acctbal) AS sum_bal
+  FROM e04_supplier1
+--------------
+
++----------+----------+---------------+------------+
+| rows_all | neg_rows | would_violate | sum_bal    |
++----------+----------+---------------+------------+
+|     2005 |      198 |            21 | 8690631.21 |
++----------+----------+---------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+--   对照：只改不会越界的 177 行可以成功（放进事务后回滚，不留下改动）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e04_supplier1 SET s_acctbal = s_acctbal - 100 WHERE s_acctbal < 0 AND s_acctbal >= -900
+--------------
+
+Query OK, 177 rows affected (0.038 sec)
+Rows matched: 177  Changed: 177  Warnings: 0
+
+--------------
+SELECT SUM(s_acctbal) AS sum_bal_in_txn FROM e04_supplier1
+--------------
+
++----------------+
+| sum_bal_in_txn |
++----------------+
+|     8672931.21 |
++----------------+
+1 row in set (0.008 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+SELECT SUM(s_acctbal) AS sum_bal_after_rollback FROM e04_supplier1
+--------------
+
++------------------------+
+| sum_bal_after_rollback |
++------------------------+
+|             8690631.21 |
++------------------------+
+1 row in set (0.015 sec)
+
+--------------
+-- ===== 9 把 s_name 补成完整的候选键（UNIQUE + NOT NULL）=====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'C21 MODIFY s_name NOT NULL while 2 NULL rows exist' AS case_id
+--------------
+
++----------------------------------------------------+
+| case_id                                            |
++----------------------------------------------------+
+| C21 MODIFY s_name NOT NULL while 2 NULL rows exist |
++----------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+ALTER TABLE e04_supplier1 MODIFY s_name CHAR(25) NOT NULL
+--------------
+
+ERROR 1138 (22004) at line 101: Invalid use of NULL value
+--------------
+DELETE FROM e04_supplier1 WHERE s_name IS NULL
+--------------
+
+Query OK, 2 rows affected (0.058 sec)
+
+--------------
+ALTER TABLE e04_supplier1 MODIFY s_name CHAR(25) NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.625 sec)
+
+--------------
+SELECT 'C22 UK NULL insert after NOT NULL' AS case_id
+--------------
+
++-----------------------------------+
+| case_id                           |
++-----------------------------------+
+| C22 UK NULL insert after NOT NULL |
++-----------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1048 (23000) at line 105: Column 's_name' cannot be null
+--------------
+INSERT INTO e04_supplier1 VALUES (2011, NULL, 'addr', 3, '13-111-222-3333', 100.00, 'c22')
+--------------
+
+--------------
+--   s_name 成为 UNIQUE + NOT NULL 后，GROUP BY s_name 的查重也被短路了（t1c ⑤ 中它因可空而未被短路）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s_name, COUNT(*) FROM e04_supplier1 GROUP BY s_name HAVING COUNT(*) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| ===============================================================================                           |
+| |ID|OPERATOR       |NAME                                |EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------------------------------------                           |
+| |0 |TABLE FULL SCAN|e04_supplier1(uk_e04_supplier1_name)|2001    |40          |                           |
+| ===============================================================================                           |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([e04_supplier1.s_name], [1]), filter(nil), startup_filter([0]), rowset=256                   |
+|       access([e04_supplier1.s_name]), partitions(p0)                                                      |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([e04_supplier1.s_name], [e04_supplier1.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true |
++-----------------------------------------------------------------------------------------------------------+
+11 rows in set (0.005 sec)
+
+--------------
+SHOW CREATE TABLE e04_supplier1
+--------------
+
++---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
++---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e04_supplier1 | CREATE TABLE `e04_supplier1` (
+  `s_suppkey` int(11) NOT NULL,
+  `s_name` char(25) NOT NULL,
+  `s_address` varchar(40) NOT NULL,
+  `s_nationkey` int(11) NOT NULL,
+  `s_phone` char(15) NOT NULL,
+  `s_acctbal` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `s_comment` varchar(101) NOT NULL DEFAULT '',
+  PRIMARY KEY (`s_suppkey`),
+  CONSTRAINT `fk_e04_supplier1_nation` FOREIGN KEY (`s_nationkey`) REFERENCES `tpch_2024212936`.`e04_nation1`(`n_nationkey`) ON UPDATE RESTRICT ON DELETE RESTRICT ,
+  UNIQUE KEY `uk_e04_supplier1_name` (`s_name`) BLOCK_SIZE 16384 LOCAL,
+  CONSTRAINT `ck_e04_supplier1_acctbal` CHECK ((`s_acctbal` >= -1000)),
+  CONSTRAINT `ck_e04_supplier1_phone_cc` CHECK ((cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)))
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT COUNT(*) AS rows_final, SUM(s_acctbal) AS sum_bal_final FROM e04_supplier1
+--------------
+
++------------+---------------+
+| rows_final | sum_bal_final |
++------------+---------------+
+|       2003 |    8690431.21 |
++------------+---------------+
+1 row in set (0.007 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:48:23 +0800 | exit=0 | wall=3s | log=logs/exp04/t2_violations_err.log

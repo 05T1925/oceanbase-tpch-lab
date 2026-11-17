@@ -1,0 +1,504 @@
+-- run_sql.sh | start=2026-11-17 11:43:47 +0800 | sql=sql/exp04/t1c_alter_add_constraints.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T1-3 方式二：先建无约束表并导入，再用 ALTER TABLE 逐个加约束 —— 指导书 04 §2.1 步骤 2
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   关键：用数据验证候选键 / 主键 / 参照完整性，必须在加约束之前做——加了约束之后，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   优化器会把"唯一""引用存在"当成已知事实，分组查重与反连接会被短路（基线 §9 E3、E10），见本文件 ⑤
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t1c_alter_add_constraints.sql（前置：t1b，需要 e04_nation1）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:43:48 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_supplier2
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.034 sec)
+
+--------------
+-- ① 无约束建表：没有 PK/UK/CHECK/FK，所有列都允许 NULL、没有默认值（OB 会给无主键表加隐藏主键）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE TABLE e04_supplier2 (
+  s_suppkey   INTEGER,
+  s_name      CHAR(25),
+  s_address   VARCHAR(40),
+  s_nationkey INTEGER,
+  s_phone     CHAR(15),
+  s_acctbal   DECIMAL(15,2),
+  s_comment   VARCHAR(101)
+)
+--------------
+
+Query OK, 0 rows affected (0.166 sec)
+
+--------------
+INSERT INTO e04_supplier2 SELECT * FROM supplier
+--------------
+
+Query OK, 2000 rows affected (0.105 sec)
+Records: 2000  Duplicates: 0  Warnings: 0
+
+--------------
+SHOW CREATE TABLE e04_supplier2
+--------------
+
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e04_supplier2 | CREATE TABLE `e04_supplier2` (
+  `s_suppkey` int(11) DEFAULT NULL,
+  `s_name` char(25) DEFAULT NULL,
+  `s_address` varchar(40) DEFAULT NULL,
+  `s_nationkey` int(11) DEFAULT NULL,
+  `s_phone` char(15) DEFAULT NULL,
+  `s_acctbal` decimal(15,2) DEFAULT NULL,
+  `s_comment` varchar(101) DEFAULT NULL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++---------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ② 加约束之前的数据验证（此时没有任何约束可供优化器"偷懒"）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   主键 / 候选键：分组查重应为空；计划里必须看到真正的 HASH/MERGE GROUP BY
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT s_suppkey, COUNT(*) FROM e04_supplier2 GROUP BY s_suppkey HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.006 sec)
+
+--------------
+SELECT s_name, COUNT(*) FROM e04_supplier2 GROUP BY s_name HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.006 sec)
+
+--------------
+EXPLAIN SELECT s_name, COUNT(*) FROM e04_supplier2 GROUP BY s_name HAVING COUNT(*) > 1
+--------------
+
++--------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                       |
++--------------------------------------------------------------------------------------------------+
+| ==========================================================                                       |
+| |ID|OPERATOR         |NAME         |EST.ROWS|EST.TIME(us)|                                       |
+| ----------------------------------------------------------                                       |
+| |0 |HASH GROUP BY    |             |5       |256         |                                       |
+| |1 |└─TABLE FULL SCAN|e04_supplier2|2000    |40          |                                       |
+| ==========================================================                                       |
+| Outputs & filters:                                                                               |
+| -------------------------------------                                                            |
+|   0 - output([e04_supplier2.s_name], [T_FUN_COUNT(*)]), filter([T_FUN_COUNT(*) > 1]), rowset=256 |
+|       group([e04_supplier2.s_name]), agg_func([T_FUN_COUNT(*)])                                  |
+|   1 - output([e04_supplier2.s_name]), filter(nil), rowset=256                                    |
+|       access([e04_supplier2.s_name]), partitions(p0)                                             |
+|       is_index_back=false, is_global_index=false,                                                |
+|       range_key([e04_supplier2.__pk_increment]), range(MIN ; MAX)always true                     |
++--------------------------------------------------------------------------------------------------+
+14 rows in set (0.021 sec)
+
+--------------
+--   空值：主键列与准备加 NOT NULL 的列都没有 NULL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(s_suppkey IS NULL) AS null_suppkey, SUM(s_name IS NULL) AS null_name, SUM(s_address IS NULL) AS null_addr,
+       SUM(s_nationkey IS NULL) AS null_nation, SUM(s_phone IS NULL) AS null_phone, SUM(s_acctbal IS NULL) AS null_bal,
+       SUM(s_comment IS NULL) AS null_comment
+  FROM e04_supplier2
+--------------
+
++--------------+-----------+-----------+-------------+------------+----------+--------------+
+| null_suppkey | null_name | null_addr | null_nation | null_phone | null_bal | null_comment |
++--------------+-----------+-----------+-------------+------------+----------+--------------+
+|            0 |         0 |         0 |           0 |          0 |        0 |            0 |
++--------------+-----------+-----------+-------------+------------+----------+--------------+
+1 row in set (0.026 sec)
+
+--------------
+--   CHECK：两条规则的违例行数应为 0
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(NOT (s_acctbal >= -1000)) AS ck_acctbal_violations,
+       SUM(NOT (CAST(LEFT(s_phone, 2) AS UNSIGNED) = s_nationkey + 10)) AS ck_phone_cc_violations
+  FROM e04_supplier2
+--------------
+
++-----------------------+------------------------+
+| ck_acctbal_violations | ck_phone_cc_violations |
++-----------------------+------------------------+
+|                     0 |                      0 |
++-----------------------+------------------------+
+1 row in set (0.008 sec)
+
+--------------
+--   参照完整性：s_nationkey 在 e04_nation1 中找不到的行（没有外键，计划是真正的反连接）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS orphan_rows FROM e04_supplier2 s
+ WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++-------------+
+| orphan_rows |
++-------------+
+|           0 |
++-------------+
+1 row in set (0.015 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_supplier2 s
+ WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++----------------------------------------------------------------------+
+| Query Plan                                                           |
++----------------------------------------------------------------------+
+| =======================================================              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|              |
+| -------------------------------------------------------              |
+| |0 |SCALAR GROUP BY        |    |1       |249         |              |
+| |1 |└─HASH RIGHT ANTI JOIN |    |20      |249         |              |
+| |2 |  ├─TABLE FULL SCAN    |n   |25      |5           |              |
+| |3 |  └─TABLE FULL SCAN    |s   |2000    |72          |              |
+| =======================================================              |
+| Outputs & filters:                                                   |
+| -------------------------------------                                |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256              |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                         |
+|   1 - output(nil), filter(nil), rowset=256                           |
+|       equal_conds([n.n_nationkey = s.s_nationkey]), other_conds(nil) |
+|   2 - output([n.n_nationkey]), filter(nil), rowset=256               |
+|       access([n.n_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true        |
+|   3 - output([s.s_nationkey]), filter(nil), rowset=256               |
+|       access([s.s_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([s.__pk_increment]), range(MIN ; MAX)always true     |
++----------------------------------------------------------------------+
+22 rows in set (0.016 sec)
+
+--------------
+-- ③ 逐个加约束（每条的耗时见回显）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   非空：MySQL 语法是 MODIFY（指导书写的 ALTER COLUMN … SET NOT NULL 是 PostgreSQL 语法，见 t1_err.sql）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_suppkey   INTEGER       NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.721 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_address   VARCHAR(40)   NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.516 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_nationkey INTEGER       NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.617 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_phone     CHAR(15)      NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.630 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_acctbal   DECIMAL(15,2) NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.517 sec)
+
+--------------
+ALTER TABLE e04_supplier2 MODIFY s_comment   VARCHAR(101)  NOT NULL
+--------------
+
+Query OK, 0 rows affected (0.618 sec)
+
+--------------
+--   主键、候选键
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ADD CONSTRAINT pk_e04_supplier2 PRIMARY KEY (s_suppkey)
+--------------
+
+Query OK, 0 rows affected (2.516 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ADD CONSTRAINT uk_e04_supplier2_name UNIQUE (s_name)
+--------------
+
+Query OK, 0 rows affected (1.389 sec)
+
+--------------
+--   CHECK
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ADD CONSTRAINT ck_e04_supplier2_acctbal CHECK (s_acctbal >= -1000)
+--------------
+
+Query OK, 0 rows affected (0.407 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ADD CONSTRAINT ck_e04_supplier2_phone_cc CHECK (CAST(LEFT(s_phone, 2) AS UNSIGNED) = s_nationkey + 10)
+--------------
+
+Query OK, 0 rows affected (0.380 sec)
+
+--------------
+--   外键（指向副本 e04_nation1，不指向金表）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ADD CONSTRAINT fk_e04_supplier2_nation FOREIGN KEY (s_nationkey) REFERENCES e04_nation1 (n_nationkey)
+--------------
+
+Query OK, 0 rows affected (0.517 sec)
+
+--------------
+--   默认值：MySQL 的 ALTER COLUMN … SET DEFAULT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ALTER COLUMN s_acctbal SET DEFAULT 0.00
+--------------
+
+Query OK, 0 rows affected (0.093 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ALTER COLUMN s_comment SET DEFAULT ''
+--------------
+
+Query OK, 0 rows affected (0.107 sec)
+
+--------------
+SHOW CREATE TABLE e04_supplier2
+--------------
+
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e04_supplier2 | CREATE TABLE `e04_supplier2` (
+  `s_suppkey` int(11) NOT NULL,
+  `s_name` char(25) DEFAULT NULL,
+  `s_address` varchar(40) NOT NULL,
+  `s_nationkey` int(11) NOT NULL,
+  `s_phone` char(15) NOT NULL,
+  `s_acctbal` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `s_comment` varchar(101) NOT NULL DEFAULT '',
+  PRIMARY KEY (`s_suppkey`),
+  CONSTRAINT `fk_e04_supplier2_nation` FOREIGN KEY (`s_nationkey`) REFERENCES `tpch_2024212936`.`e04_nation1`(`n_nationkey`) ON UPDATE RESTRICT ON DELETE RESTRICT ,
+  UNIQUE KEY `uk_e04_supplier2_name` (`s_name`) BLOCK_SIZE 16384 LOCAL,
+  CONSTRAINT `ck_e04_supplier2_acctbal` CHECK ((`s_acctbal` >= -1000)),
+  CONSTRAINT `ck_e04_supplier2_phone_cc` CHECK ((cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)))
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.027 sec)
+
+--------------
+-- ④ 加约束后数据未变
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_now, (SELECT SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_address, s_nationkey, s_phone, s_acctbal, s_comment))) FROM e04_supplier2) AS copy_crc
+  FROM e04_supplier2
+--------------
+
++----------+---------------+
+| rows_now | copy_crc      |
++----------+---------------+
+|     2000 | 4264789146345 |
++----------+---------------+
+1 row in set (0.008 sec)
+
+--------------
+-- ⑤ 对照：有了主键 / 唯一键 / 外键之后，同样的验证语句被优化器"短路"——计划不再分组、不再读子查询表
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey, COUNT(*) FROM e04_supplier2 GROUP BY s_suppkey HAVING COUNT(*) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| ===============================================================================                           |
+| |ID|OPERATOR       |NAME                                |EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------------------------------------                           |
+| |0 |TABLE FULL SCAN|e04_supplier2(uk_e04_supplier2_name)|2000    |72          |                           |
+| ===============================================================================                           |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([e04_supplier2.s_suppkey], [1]), filter(nil), startup_filter([0]), rowset=256                |
+|       access([e04_supplier2.s_suppkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([e04_supplier2.s_name], [e04_supplier2.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true |
++-----------------------------------------------------------------------------------------------------------+
+11 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT s_name, COUNT(*) FROM e04_supplier2 GROUP BY s_name HAVING COUNT(*) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| =================================================================================                         |
+| |ID|OPERATOR         |NAME                                |EST.ROWS|EST.TIME(us)|                         |
+| ---------------------------------------------------------------------------------                         |
+| |0 |MERGE GROUP BY   |                                    |5       |98          |                         |
+| |1 |└─TABLE FULL SCAN|e04_supplier2(uk_e04_supplier2_name)|2000    |40          |                         |
+| =================================================================================                         |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([e04_supplier2.s_name], [T_FUN_COUNT(*)]), filter([T_FUN_COUNT(*) > 1]), rowset=256          |
+|       group([e04_supplier2.s_name]), agg_func([T_FUN_COUNT(*)])                                           |
+|   1 - output([e04_supplier2.s_name]), filter(nil), rowset=256                                             |
+|       access([e04_supplier2.s_name]), partitions(p0)                                                      |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([e04_supplier2.s_name], [e04_supplier2.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true |
++-----------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_supplier2 s
+ WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++----------------------------------------------------------------------+
+| Query Plan                                                           |
++----------------------------------------------------------------------+
+| =======================================================              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|              |
+| -------------------------------------------------------              |
+| |0 |SCALAR GROUP BY        |    |1       |249         |              |
+| |1 |└─HASH RIGHT ANTI JOIN |    |20      |249         |              |
+| |2 |  ├─TABLE FULL SCAN    |n   |25      |5           |              |
+| |3 |  └─TABLE FULL SCAN    |s   |2000    |72          |              |
+| =======================================================              |
+| Outputs & filters:                                                   |
+| -------------------------------------                                |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256              |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                         |
+|   1 - output(nil), filter(nil), rowset=256                           |
+|       equal_conds([n.n_nationkey = s.s_nationkey]), other_conds(nil) |
+|   2 - output([n.n_nationkey]), filter(nil), rowset=256               |
+|       access([n.n_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true        |
+|   3 - output([s.s_nationkey]), filter(nil), rowset=256               |
+|       access([s.s_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true          |
++----------------------------------------------------------------------+
+22 rows in set (0.015 sec)
+
+--------------
+--    要在有约束的表上真正核验数据，需写成 col + 0 / CONCAT(col, '') 阻止改写（只用于核验）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT CONCAT(s_name, ''), COUNT(*) FROM e04_supplier2 GROUP BY CONCAT(s_name, '') HAVING COUNT(*) > 1
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                           |
++--------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================================                                                    |
+| |ID|OPERATOR         |NAME                                |EST.ROWS|EST.TIME(us)|                                                    |
+| ---------------------------------------------------------------------------------                                                    |
+| |0 |HASH GROUP BY    |                                    |5       |256         |                                                    |
+| |1 |└─TABLE FULL SCAN|e04_supplier2(uk_e04_supplier2_name)|2000    |40          |                                                    |
+| =================================================================================                                                    |
+| Outputs & filters:                                                                                                                   |
+| -------------------------------------                                                                                                |
+|   0 - output([CONCAT(cast(e04_supplier2.s_name, VARCHAR(1048576)), '')], [T_FUN_COUNT(*)]), filter([T_FUN_COUNT(*) > 1]), rowset=256 |
+|       group([CONCAT(cast(e04_supplier2.s_name, VARCHAR(1048576)), '')]), agg_func([T_FUN_COUNT(*)])                                  |
+|   1 - output([e04_supplier2.s_name]), filter(nil), rowset=256                                                                        |
+|       access([e04_supplier2.s_name]), partitions(p0)                                                                                 |
+|       is_index_back=false, is_global_index=false,                                                                                    |
+|       range_key([e04_supplier2.s_name], [e04_supplier2.shadow_pk_0]), range(MIN,MIN ; MAX,MAX)always true                            |
++--------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+SELECT CONCAT(s_name, '') AS s_name_forced, COUNT(*) FROM e04_supplier2 GROUP BY CONCAT(s_name, '') HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:43:58 +0800 | exit=0 | wall=11s | log=logs/exp04/t1c_alter_add_constraints.log

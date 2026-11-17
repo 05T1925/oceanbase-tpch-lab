@@ -1,0 +1,471 @@
+-- run_sql.sh | start=2026-11-17 11:52:11 +0800 | sql=sql/exp04/t4_fd.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T4 函数依赖分析 —— 指导书 04 §2.4（只读金表 part / lineitem / supplier / customer）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   判定 X → Y：按 X 分组，若存在 COUNT(DISTINCT Y) > 1 的组则不成立；这些组里的元组就是"导致依赖不成立的元组"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   注意：X 若含主键/唯一键，分组查重会被优化器短路（基线 §9 E10）；本文件的 X 都不是键，⑥ 专门演示键的情形
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t4_fd.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:52:12 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.012 sec)
+
+--------------
+-- ===== ① 指导书指定：P_BRAND → P_MFGR（预期成立，0 违例）=====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ①-a 分组判定
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT p_brand, COUNT(DISTINCT p_mfgr) AS mfgrs FROM part GROUP BY p_brand HAVING COUNT(DISTINCT p_mfgr) > 1
+--------------
+
+Empty set (0.087 sec)
+
+--------------
+SELECT COUNT(DISTINCT p_brand) AS brands, COUNT(DISTINCT p_mfgr) AS mfgrs FROM part
+--------------
+
++--------+-------+
+| brands | mfgrs |
++--------+-------+
+|     25 |     5 |
++--------+-------+
+1 row in set (0.113 sec)
+
+--------------
+EXPLAIN SELECT p_brand FROM part GROUP BY p_brand HAVING COUNT(DISTINCT p_mfgr) > 1
+--------------
+
++-------------------------------------------------------------------------------------------+
+| Query Plan                                                                                |
++-------------------------------------------------------------------------------------------+
+| ===================================================                                       |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| ---------------------------------------------------                                       |
+| |0 |MERGE GROUP BY     |    |5       |8184        |                                       |
+| |1 |└─PARTITION SORT   |    |40000   |7112        |                                       |
+| |2 |  └─TABLE FULL SCAN|part|40000   |832         |                                       |
+| ===================================================                                       |
+| Outputs & filters:                                                                        |
+| -------------------------------------                                                     |
+|   0 - output([part.p_brand]), filter([T_FUN_COUNT(distinct part.p_mfgr) > 1]), rowset=256 |
+|       group([part.p_brand]), agg_func([T_FUN_COUNT(distinct part.p_mfgr)])                |
+|   1 - output([part.p_brand], [part.p_mfgr]), filter(nil), rowset=256                      |
+|       sort_keys([HASH(part.p_brand), ASC], [part.p_brand, ASC])                           |
+|   2 - output([part.p_brand], [part.p_mfgr]), filter(nil), rowset=256                      |
+|       access([part.p_brand], [part.p_mfgr]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false,                                         |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                            |
++-------------------------------------------------------------------------------------------+
+17 rows in set (0.008 sec)
+
+--------------
+-- ①-b 指导书写法：各品牌厂商数的最大值为 1 即成立（派生表加了别名 t；指导书原句缺别名，OB 放行、MySQL 报 1248，见 ①-d）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MAX(a) AS a_mfgr FROM (SELECT COUNT(DISTINCT p_mfgr) AS a FROM part GROUP BY p_brand) t
+--------------
+
++--------+
+| a_mfgr |
++--------+
+|      1 |
++--------+
+1 row in set (0.098 sec)
+
+--------------
+-- ①-c 自连接判定（找出违例元组对）：指导书 E.g. 的 SELECT 列表里 P_BRAND 未加表别名会报歧义（见 t4_err.sql），这里写成 T1.p_brand
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS violating_pairs FROM part AS T1, part AS T2
+ WHERE T1.p_brand = T2.p_brand AND T1.p_mfgr <> T2.p_mfgr
+--------------
+
++-----------------+
+| violating_pairs |
++-----------------+
+|               0 |
++-----------------+
+1 row in set (12.233 sec)
+
+--------------
+--      等价且更省的写法：先对 (brand, mfgr) 去重再自连接（25 个组合而不是 4 万行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT T1.p_brand, T1.p_mfgr, T2.p_mfgr AS other_mfgr
+  FROM (SELECT DISTINCT p_brand, p_mfgr FROM part) T1 JOIN (SELECT DISTINCT p_brand, p_mfgr FROM part) T2
+    ON T1.p_brand = T2.p_brand AND T1.p_mfgr <> T2.p_mfgr
+--------------
+
+Empty set (0.045 sec)
+
+--------------
+-- ①-d 指导书原句（派生表无别名）在 OB 上的表现
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+select max(a) as a_MFGR from( select count(DISTINCT P_MFGR) as a from part group by P_BRAND )
+--------------
+
++--------+
+| a_MFGR |
++--------+
+|      1 |
++--------+
+1 row in set (0.064 sec)
+
+--------------
+-- ①-e 依赖成立的原因：品牌编码 Brand#MN 的 M 就是厂商号
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(SUBSTRING(p_brand, 7, 1) <> RIGHT(TRIM(p_mfgr), 1)) AS brand_digit_ne_mfgr_digit, MIN(p_brand) AS e1, MIN(p_mfgr) AS e2 FROM part
+--------------
+
++---------------------------+----------+----------------+
+| brand_digit_ne_mfgr_digit | e1       | e2             |
++---------------------------+----------+----------------+
+|                         0 | Brand#11 | Manufacturer#1 |
++---------------------------+----------+----------------+
+1 row in set (0.025 sec)
+
+--------------
+-- ===== ② 成立的非平凡 FD：l_partkey → 单价 ROUND(l_extendedprice / l_quantity, 2) =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS parts_with_multiple_unit_price FROM (
+  SELECT l_partkey FROM lineitem GROUP BY l_partkey HAVING COUNT(DISTINCT ROUND(l_extendedprice / l_quantity, 2)) > 1) v
+--------------
+
++--------------------------------+
+| parts_with_multiple_unit_price |
++--------------------------------+
+|                              0 |
++--------------------------------+
+1 row in set (4.264 sec)
+
+--------------
+SELECT COUNT(*) AS line_rows, SUM(ROUND(l.l_extendedprice / l.l_quantity, 2) <> p.p_retailprice) AS unit_price_ne_retailprice
+  FROM lineitem l JOIN part p ON p.p_partkey = l.l_partkey
+--------------
+
++-----------+---------------------------+
+| line_rows | unit_price_ne_retailprice |
++-----------+---------------------------+
+|   1199969 |                         0 |
++-----------+---------------------------+
+1 row in set (0.445 sec)
+
+--------------
+-- ===== ③ 不成立的 FD =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ③-a l_partkey → l_extendedprice（预期 40000/40000 个零件都违例）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS violating_parts, (SELECT COUNT(DISTINCT l_partkey) FROM lineitem) AS parts FROM (
+  SELECT l_partkey FROM lineitem GROUP BY l_partkey HAVING COUNT(DISTINCT l_extendedprice) > 1) v
+--------------
+
++-----------------+-------+
+| violating_parts | parts |
++-----------------+-------+
+|           40000 | 40000 |
++-----------------+-------+
+1 row in set (2.832 sec)
+
+--------------
+SELECT l_partkey, COUNT(*) AS line_rows, COUNT(DISTINCT l_extendedprice) AS distinct_prices
+  FROM lineitem GROUP BY l_partkey HAVING COUNT(DISTINCT l_extendedprice) > 1 ORDER BY l_partkey LIMIT 10
+--------------
+
++-----------+-----------+-----------------+
+| l_partkey | line_rows | distinct_prices |
++-----------+-----------+-----------------+
+|         1 |        38 |              24 |
+|         2 |        20 |              15 |
+|         3 |        29 |              23 |
+|         4 |        32 |              23 |
+|         5 |        16 |              15 |
+|         6 |        34 |              23 |
+|         7 |        40 |              27 |
+|         8 |        29 |              22 |
+|         9 |        24 |              20 |
+|        10 |        24 |              19 |
++-----------+-----------+-----------------+
+10 rows in set (2.509 sec)
+
+--------------
+--      导致不成立的元组（以零件 1 为例，自连接找出"同一零件、价格不同"的元组对，前 10 对）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT T1.l_orderkey, T1.l_linenumber, T1.l_quantity, T1.l_extendedprice,
+       T2.l_orderkey AS o2, T2.l_linenumber AS ln2, T2.l_quantity AS q2, T2.l_extendedprice AS price2
+  FROM lineitem T1 JOIN lineitem T2 ON T1.l_partkey = T2.l_partkey AND T1.l_extendedprice < T2.l_extendedprice
+ WHERE T1.l_partkey = 1
+ ORDER BY T1.l_extendedprice, T2.l_extendedprice, T1.l_orderkey, T2.l_orderkey LIMIT 10
+--------------
+
++------------+--------------+------------+-----------------+---------+-----+------+---------+
+| l_orderkey | l_linenumber | l_quantity | l_extendedprice | o2      | ln2 | q2   | price2  |
++------------+--------------+------------+-----------------+---------+-----+------+---------+
+|     737060 |            4 |       1.00 |          901.00 |   20480 |   3 | 4.00 | 3604.00 |
+|    1048800 |            2 |       1.00 |          901.00 |   20480 |   3 | 4.00 | 3604.00 |
+|     737060 |            4 |       1.00 |          901.00 |  805472 |   5 | 5.00 | 4505.00 |
+|    1048800 |            2 |       1.00 |          901.00 |  805472 |   5 | 5.00 | 4505.00 |
+|     737060 |            4 |       1.00 |          901.00 |  661955 |   3 | 7.00 | 6307.00 |
+|     737060 |            4 |       1.00 |          901.00 |  906720 |   3 | 7.00 | 6307.00 |
+|    1048800 |            2 |       1.00 |          901.00 |  661955 |   3 | 7.00 | 6307.00 |
+|    1048800 |            2 |       1.00 |          901.00 |  906720 |   3 | 7.00 | 6307.00 |
+|     737060 |            4 |       1.00 |          901.00 |  234214 |   2 | 8.00 | 7208.00 |
+|     737060 |            4 |       1.00 |          901.00 | 1023492 |   1 | 8.00 | 7208.00 |
++------------+--------------+------------+-----------------+---------+-----+------+---------+
+10 rows in set (0.172 sec)
+
+--------------
+-- ③-b s_nationkey → s_acctbal（同国供应商余额各不相同，25 国全部违例）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS violating_nations FROM (
+  SELECT s_nationkey FROM supplier GROUP BY s_nationkey HAVING COUNT(DISTINCT s_acctbal) > 1) v
+--------------
+
++-------------------+
+| violating_nations |
++-------------------+
+|                25 |
++-------------------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT s_suppkey, s_nationkey, s_acctbal FROM supplier WHERE s_nationkey = 0 ORDER BY s_acctbal LIMIT 5
+--------------
+
++-----------+-------------+-----------+
+| s_suppkey | s_nationkey | s_acctbal |
++-----------+-------------+-----------+
+|      1859 |           0 |   -937.11 |
+|        28 |           0 |   -891.99 |
+|       491 |           0 |   -836.47 |
+|      1311 |           0 |   -805.77 |
+|       261 |           0 |   -466.40 |
++-----------+-------------+-----------+
+5 rows in set (0.005 sec)
+
+--------------
+-- ===== ④ 反面例子：数据上"成立"却没有意义的 FD（右侧是常数）=====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   全部客户都在 nation 0（A4），所以任何 X → c_nationkey 都平凡成立；不能当作业务规则
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS mktsegment_to_nation_violations FROM (
+  SELECT c_mktsegment FROM customer GROUP BY c_mktsegment HAVING COUNT(DISTINCT c_nationkey) > 1) v
+--------------
+
++---------------------------------+
+| mktsegment_to_nation_violations |
++---------------------------------+
+|                               0 |
++---------------------------------+
+1 row in set (0.027 sec)
+
+--------------
+SELECT COUNT(DISTINCT c_nationkey) AS distinct_c_nationkey, COUNT(DISTINCT c_mktsegment) AS distinct_segments FROM customer
+--------------
+
++----------------------+-------------------+
+| distinct_c_nationkey | distinct_segments |
++----------------------+-------------------+
+|                    1 |                 5 |
++----------------------+-------------------+
+1 row in set (0.032 sec)
+
+--------------
+--   同理 s_address 全表只有一个值 '0000000000'（新发现的单值列）：Y = s_address 时任何 X → Y 都"成立"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(DISTINCT s_address) AS distinct_s_address, MIN(s_address) AS the_only_value FROM supplier
+--------------
+
++--------------------+----------------+
+| distinct_s_address | the_only_value |
++--------------------+----------------+
+|                  1 | 0000000000     |
++--------------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ===== ⑤ 候选键素材（键 → 全部属性）：数据上唯一的列 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'supplier' AS t, COUNT(*) AS n, COUNT(DISTINCT s_name) AS d_name, COUNT(DISTINCT s_phone) AS d_phone FROM supplier
+UNION ALL
+SELECT 'customer', COUNT(*), COUNT(DISTINCT c_name), COUNT(DISTINCT c_phone) FROM customer
+UNION ALL
+SELECT 'part', COUNT(*), COUNT(DISTINCT p_name), COUNT(DISTINCT p_container) FROM part
+--------------
+
++----------+-------+--------+---------+
+| t        | n     | d_name | d_phone |
++----------+-------+--------+---------+
+| supplier |  2000 |   2000 |    2000 |
+| customer | 30000 |  30000 |   30000 |
+| part     | 40000 |      1 |      40 |
++----------+-------+--------+---------+
+3 rows in set (0.242 sec)
+
+--------------
+-- ===== ⑥ DBMS 如何对待"键 → 其余属性"这类依赖 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   s_suppkey 是 supplier 的主键：按主键分组检查 s_suppkey → s_name，优化器直接判空（利用依赖做优化，E10）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM supplier GROUP BY s_suppkey HAVING COUNT(DISTINCT s_name) > 1
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                   |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                   |
+| ---------------------------------------------------                                                                   |
+| |0 |TABLE FULL SCAN|supplier|667     |77          |                                                                   |
+| ===================================================                                                                   |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([supplier.s_suppkey]), filter([CASE WHEN supplier.s_name IS NOT NULL THEN 1 ELSE 0 END > 1]), rowset=256 |
+|       access([supplier.s_suppkey], [supplier.s_name]), partitions(p0)                                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                                    |
++-----------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.028 sec)
+
+--------------
+--   s_name 无唯一约束（金表）：同样的检查要真正分组
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s_name FROM supplier GROUP BY s_name HAVING COUNT(DISTINCT s_suppkey) > 1
+--------------
+
++--------------------------------------------------------------------------------------------+
+| Query Plan                                                                                 |
++--------------------------------------------------------------------------------------------+
+| =====================================================                                      |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                      |
+| -----------------------------------------------------                                      |
+| |0 |HASH GROUP BY    |        |5       |305         |                                      |
+| |1 |└─TABLE FULL SCAN|supplier|2000    |86          |                                      |
+| =====================================================                                      |
+| Outputs & filters:                                                                         |
+| -------------------------------------                                                      |
+|   0 - output([supplier.s_name]), filter([T_FUN_COUNT(supplier.s_suppkey) > 1]), rowset=256 |
+|       group([supplier.s_name]), agg_func([T_FUN_COUNT(supplier.s_suppkey)])                |
+|   1 - output([supplier.s_suppkey], [supplier.s_name]), filter(nil), rowset=256             |
+|       access([supplier.s_suppkey], [supplier.s_name]), partitions(p0)                      |
+|       is_index_back=false, is_global_index=false,                                          |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                         |
++--------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS name_to_suppkey_violations FROM (
+  SELECT s_name FROM supplier GROUP BY s_name HAVING COUNT(DISTINCT s_suppkey) > 1) v
+--------------
+
++----------------------------+
+| name_to_suppkey_violations |
++----------------------------+
+|                          0 |
++----------------------------+
+1 row in set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:52:35 +0800 | exit=0 | wall=24s | log=logs/exp04/t4_fd.log

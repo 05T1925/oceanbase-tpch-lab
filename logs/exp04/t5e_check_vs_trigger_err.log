@@ -1,0 +1,225 @@
+-- run_sql.sh | start=2026-11-17 11:57:57 +0800 | sql=sql/exp04/t5e_check_vs_trigger_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T5-2c CHECK 与触发器对照：同一条日期规则能否声明成 CHECK？（基线 §9 E15 ①，A8）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① 在已有存量违规的 e04_lineitem 上 ADD CHECK → 预期 ERROR 3819，约束不建立（CHECK 会校验全部存量）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ② 只取合法行建一张"已清洗"的副本 e04_lineitem_clean，再 ADD CHECK → 应成功；之后非法插入报 3819（不是 1644）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t5e_check_vs_trigger_err.sql（前置：t5d_lineitem_err；-f：① 预期报错）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:57:58 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 存量违规时加 CHECK
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS rows_now, SUM(NOT (l_shipdate <= l_commitdate AND l_shipdate <= l_receiptdate)) AS violating_rows FROM e04_lineitem
+--------------
+
++----------+----------------+
+| rows_now | violating_rows |
++----------+----------------+
+|     3031 |           2277 |
++----------+----------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT 'C01 ADD CHECK on e04_lineitem with violating stock' AS case_id
+--------------
+
++----------------------------------------------------+
+| case_id                                            |
++----------------------------------------------------+
+| C01 ADD CHECK on e04_lineitem with violating stock |
++----------------------------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+ALTER TABLE e04_lineitem ADD CONSTRAINT ck_e04_lineitem_dates CHECK (l_shipdate <= l_commitdate AND l_shipdate <= l_receiptdate)
+--------------
+
+ERROR 3819 (HY000) at line 10: check constraint violated
+--------------
+SELECT COUNT(*) AS ck_created FROM information_schema.CHECK_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND constraint_name = 'ck_e04_lineitem_dates'
+--------------
+
++------------+
+| ck_created |
++------------+
+|          0 |
++------------+
+1 row in set (0.051 sec)
+
+--------------
+SELECT trigger_name FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE() AND event_object_table = 'e04_lineitem' ORDER BY trigger_name
+--------------
+
++---------------------------+
+| trigger_name              |
++---------------------------+
+| trg_e04_lineitem_bi_dates |
+| trg_e04_lineitem_bu_dates |
++---------------------------+
+2 rows in set (0.031 sec)
+
+--------------
+-- ② 先清洗存量（这里只保留合法行），CHECK 才能加上
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_lineitem_clean
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.032 sec)
+
+--------------
+CREATE TABLE e04_lineitem_clean LIKE lineitem
+--------------
+
+Query OK, 0 rows affected (0.112 sec)
+
+--------------
+INSERT INTO e04_lineitem_clean SELECT * FROM e04_lineitem WHERE l_shipdate <= l_commitdate AND l_shipdate <= l_receiptdate
+--------------
+
+Query OK, 754 rows affected (0.105 sec)
+Records: 754  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT COUNT(*) AS clean_rows FROM e04_lineitem_clean
+--------------
+
++------------+
+| clean_rows |
++------------+
+|        754 |
++------------+
+1 row in set (0.009 sec)
+
+--------------
+--   LIKE 不复制触发器
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS triggers_on_clean FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE() AND event_object_table = 'e04_lineitem_clean'
+--------------
+
++-------------------+
+| triggers_on_clean |
++-------------------+
+|                 0 |
++-------------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT 'C02 ADD CHECK on cleaned copy' AS case_id
+--------------
+
++-------------------------------+
+| case_id                       |
++-------------------------------+
+| C02 ADD CHECK on cleaned copy |
++-------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+ALTER TABLE e04_lineitem_clean ADD CONSTRAINT ck_e04_lineitem_clean_dates CHECK (l_shipdate <= l_commitdate AND l_shipdate <= l_receiptdate)
+--------------
+
+Query OK, 0 rows affected (0.368 sec)
+
+--------------
+SELECT constraint_name, check_clause FROM information_schema.CHECK_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND constraint_name = 'ck_e04_lineitem_clean_dates'
+--------------
+
++-----------------------------+--------------------------------------------------------------------------+
+| constraint_name             | check_clause                                                             |
++-----------------------------+--------------------------------------------------------------------------+
+| ck_e04_lineitem_clean_dates | ((`l_shipdate` <= `l_commitdate`) and (`l_shipdate` <= `l_receiptdate`)) |
++-----------------------------+--------------------------------------------------------------------------+
+1 row in set (0.013 sec)
+
+--------------
+SELECT 'C03 invalid INSERT into cleaned copy (CHECK, not trigger)' AS case_id
+--------------
+
++-----------------------------------------------------------+
+| case_id                                                   |
++-----------------------------------------------------------+
+| C03 invalid INSERT into cleaned copy (CHECK, not trigger) |
++-----------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_lineitem_clean (l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus,
+                                l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment)
+VALUES (3001, 1, 2, 2, 1.00, 901.00, 0.00, 0.00, 'N', 'O', '2020-01-02', '2020-01-01', '2020-01-01', 'DELIVER IN PERSON', 'TRUCK', 'c03')
+--------------
+
+ERROR 3819 (HY000) at line 28: check constraint violated
+--------------
+SELECT 'C04 valid INSERT into cleaned copy' AS case_id
+--------------
+
++------------------------------------+
+| case_id                            |
++------------------------------------+
+| C04 valid INSERT into cleaned copy |
++------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_lineitem_clean (l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus,
+                                l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment)
+VALUES (3001, 1, 2, 2, 1.00, 901.00, 0.00, 0.00, 'N', 'O', '2020-01-02', '2020-01-03', '2020-01-04', 'DELIVER IN PERSON', 'TRUCK', 'c04')
+--------------
+
+Query OK, 1 row affected (0.009 sec)
+
+--------------
+SELECT COUNT(*) AS clean_rows_after FROM e04_lineitem_clean
+--------------
+
++------------------+
+| clean_rows_after |
++------------------+
+|              755 |
++------------------+
+1 row in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:58:00 +0800 | exit=0 | wall=3s | log=logs/exp04/t5e_check_vs_trigger_err.log

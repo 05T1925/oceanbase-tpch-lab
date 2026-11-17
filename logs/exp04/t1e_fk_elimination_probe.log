@@ -1,0 +1,453 @@
+-- run_sql.sh | start=2026-11-17 11:46:26 +0800 | sql=sql/exp04/t1e_fk_elimination_probe.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T1 附：外键消除反连接（基线 §9 E3）在 e04_supplier1/2 上为什么没有发生？——对照探针
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   现象（t1c ⑤）：e04_supplier2 加了外键后，NOT EXISTS 反连接仍是 HASH RIGHT ANTI JOIN，没有像金表那样退化为 startup_filter([0])
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   做法：建 6 张只有几列的空探针表，外键都指向 e04_nation1，只改变 CHECK 约束，逐一 EXPLAIN 同一形式的反连接
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--   探针表在文件末尾删除；只看计划，不涉及数据
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t1e_fk_elimination_probe.sql（前置：t1b、t1c）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:46:27 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_none
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.047 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_plain
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.050 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_plain_fkcol
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.042 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_func_other
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.042 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_func_fkcol
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.036 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_fkp_cast_fkcol
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.089 sec)
+
+--------------
+-- P0 无 CHECK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e04_fkp_none (k INT PRIMARY KEY, nk INT NOT NULL, ph CHAR(15) NOT NULL,
+  CONSTRAINT fk_e04_fkp_none FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.343 sec)
+
+--------------
+-- P1 普通 CHECK，不涉及外键列
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+CREATE TABLE e04_fkp_plain (k INT PRIMARY KEY, nk INT NOT NULL, ph CHAR(15) NOT NULL, bal INT NOT NULL,
+  CONSTRAINT ck_e04_fkp_plain CHECK (bal >= -1000),
+  CONSTRAINT fk_e04_fkp_plain FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.329 sec)
+
+--------------
+-- P2 普通 CHECK，引用外键列（无函数）
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+CREATE TABLE e04_fkp_plain_fkcol (k INT PRIMARY KEY, nk INT NOT NULL, ph INT NOT NULL,
+  CONSTRAINT ck_e04_fkp_plain_fkcol CHECK (ph = nk + 10),
+  CONSTRAINT fk_e04_fkp_plain_fkcol FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.302 sec)
+
+--------------
+-- P3 含函数的 CHECK，不引用外键列
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e04_fkp_func_other (k INT PRIMARY KEY, nk INT NOT NULL, ph CHAR(15) NOT NULL,
+  CONSTRAINT ck_e04_fkp_func_other CHECK (CAST(LEFT(ph, 2) AS UNSIGNED) >= 10),
+  CONSTRAINT fk_e04_fkp_func_other FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.234 sec)
+
+--------------
+-- P4 含函数的 CHECK，引用外键列（= e04_supplier1/2 的 phone_cc 约束）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE TABLE e04_fkp_func_fkcol (k INT PRIMARY KEY, nk INT NOT NULL, ph CHAR(15) NOT NULL,
+  CONSTRAINT ck_e04_fkp_func_fkcol CHECK (CAST(LEFT(ph, 2) AS UNSIGNED) = nk + 10),
+  CONSTRAINT fk_e04_fkp_func_fkcol FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.290 sec)
+
+--------------
+-- P5 只有类型转换、无字符串函数，引用外键列
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+CREATE TABLE e04_fkp_cast_fkcol (k INT PRIMARY KEY, nk INT NOT NULL, ph CHAR(15) NOT NULL,
+  CONSTRAINT ck_e04_fkp_cast_fkcol CHECK (CAST(ph AS UNSIGNED) = nk + 10),
+  CONSTRAINT fk_e04_fkp_cast_fkcol FOREIGN KEY (nk) REFERENCES e04_nation1 (n_nationkey))
+--------------
+
+Query OK, 0 rows affected (0.254 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_none s        WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++-----------------------------------------------------------------------------+
+| Query Plan                                                                  |
++-----------------------------------------------------------------------------+
+| =================================================                           |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------                           |
+| |0 |SCALAR GROUP BY  |    |1       |4           |                           |
+| |1 |└─TABLE FULL SCAN|s   |1       |4           |                           |
+| =================================================                           |
+| Outputs & filters:                                                          |
+| -------------------------------------                                       |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=16     |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])               |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), startup_filter([0]), rowset=16 |
+|       access(nil), partitions(p0)                                           |
+|       is_index_back=false, is_global_index=false,                           |
+|       range_key([s.k]), range(MIN ; MAX)always true                         |
++-----------------------------------------------------------------------------+
+14 rows in set (0.062 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_plain s       WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++-----------------------------------------------------------------------------+
+| Query Plan                                                                  |
++-----------------------------------------------------------------------------+
+| =================================================                           |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------                           |
+| |0 |SCALAR GROUP BY  |    |1       |4           |                           |
+| |1 |└─TABLE FULL SCAN|s   |1       |4           |                           |
+| =================================================                           |
+| Outputs & filters:                                                          |
+| -------------------------------------                                       |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=16     |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])               |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), startup_filter([0]), rowset=16 |
+|       access(nil), partitions(p0)                                           |
+|       is_index_back=false, is_global_index=false,                           |
+|       range_key([s.k]), range(MIN ; MAX)always true                         |
++-----------------------------------------------------------------------------+
+14 rows in set (0.021 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_plain_fkcol s WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++-----------------------------------------------------------------------------+
+| Query Plan                                                                  |
++-----------------------------------------------------------------------------+
+| =================================================                           |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                           |
+| -------------------------------------------------                           |
+| |0 |SCALAR GROUP BY  |    |1       |4           |                           |
+| |1 |└─TABLE FULL SCAN|s   |1       |4           |                           |
+| =================================================                           |
+| Outputs & filters:                                                          |
+| -------------------------------------                                       |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=16     |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])               |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), startup_filter([0]), rowset=16 |
+|       access(nil), partitions(p0)                                           |
+|       is_index_back=false, is_global_index=false,                           |
+|       range_key([s.k]), range(MIN ; MAX)always true                         |
++-----------------------------------------------------------------------------+
+14 rows in set (0.024 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_func_other s  WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++---------------------------------------------------------------+
+| Query Plan                                                    |
++---------------------------------------------------------------+
+| ===================================================           |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|           |
+| ---------------------------------------------------           |
+| |0 |SCALAR GROUP BY    |    |1       |11          |           |
+| |1 |└─HASH ANTI JOIN   |    |1       |11          |           |
+| |2 |  ├─TABLE FULL SCAN|s   |1       |4           |           |
+| |3 |  └─TABLE FULL SCAN|n   |25      |5           |           |
+| ===================================================           |
+| Outputs & filters:                                            |
+| -------------------------------------                         |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256       |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                  |
+|   1 - output(nil), filter(nil), rowset=256                    |
+|       equal_conds([n.n_nationkey = s.nk]), other_conds(nil)   |
+|   2 - output([s.nk]), filter(nil), rowset=256                 |
+|       access([s.nk]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([s.k]), range(MIN ; MAX)always true           |
+|   3 - output([n.n_nationkey]), filter(nil), rowset=256        |
+|       access([n.n_nationkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true |
++---------------------------------------------------------------+
+22 rows in set (0.042 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_func_fkcol s  WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++---------------------------------------------------------------+
+| Query Plan                                                    |
++---------------------------------------------------------------+
+| ===================================================           |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|           |
+| ---------------------------------------------------           |
+| |0 |SCALAR GROUP BY    |    |1       |11          |           |
+| |1 |└─HASH ANTI JOIN   |    |1       |11          |           |
+| |2 |  ├─TABLE FULL SCAN|s   |1       |4           |           |
+| |3 |  └─TABLE FULL SCAN|n   |25      |5           |           |
+| ===================================================           |
+| Outputs & filters:                                            |
+| -------------------------------------                         |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256       |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                  |
+|   1 - output(nil), filter(nil), rowset=256                    |
+|       equal_conds([n.n_nationkey = s.nk]), other_conds(nil)   |
+|   2 - output([s.nk]), filter(nil), rowset=256                 |
+|       access([s.nk]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([s.k]), range(MIN ; MAX)always true           |
+|   3 - output([n.n_nationkey]), filter(nil), rowset=256        |
+|       access([n.n_nationkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true |
++---------------------------------------------------------------+
+22 rows in set (0.024 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_fkp_cast_fkcol s  WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.nk)
+--------------
+
++---------------------------------------------------------------+
+| Query Plan                                                    |
++---------------------------------------------------------------+
+| ===================================================           |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|           |
+| ---------------------------------------------------           |
+| |0 |SCALAR GROUP BY    |    |1       |11          |           |
+| |1 |└─HASH ANTI JOIN   |    |1       |11          |           |
+| |2 |  ├─TABLE FULL SCAN|s   |1       |4           |           |
+| |3 |  └─TABLE FULL SCAN|n   |25      |5           |           |
+| ===================================================           |
+| Outputs & filters:                                            |
+| -------------------------------------                         |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256       |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                  |
+|   1 - output(nil), filter(nil), rowset=256                    |
+|       equal_conds([n.n_nationkey = s.nk]), other_conds(nil)   |
+|   2 - output([s.nk]), filter(nil), rowset=256                 |
+|       access([s.nk]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([s.k]), range(MIN ; MAX)always true           |
+|   3 - output([n.n_nationkey]), filter(nil), rowset=256        |
+|       access([n.n_nationkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,             |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true |
++---------------------------------------------------------------+
+22 rows in set (0.062 sec)
+
+--------------
+-- 对照：本章两张正式表（都带 P4 那种 CHECK）与金表 supplier（无 CHECK）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_supplier1 s WHERE NOT EXISTS (SELECT 1 FROM e04_nation1 n WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++----------------------------------------------------------------------+
+| Query Plan                                                           |
++----------------------------------------------------------------------+
+| =======================================================              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|              |
+| -------------------------------------------------------              |
+| |0 |SCALAR GROUP BY        |    |1       |249         |              |
+| |1 |└─HASH RIGHT ANTI JOIN |    |20      |249         |              |
+| |2 |  ├─TABLE FULL SCAN    |n   |25      |5           |              |
+| |3 |  └─TABLE FULL SCAN    |s   |2000    |72          |              |
+| =======================================================              |
+| Outputs & filters:                                                   |
+| -------------------------------------                                |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256              |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                         |
+|   1 - output(nil), filter(nil), rowset=256                           |
+|       equal_conds([n.n_nationkey = s.s_nationkey]), other_conds(nil) |
+|   2 - output([n.n_nationkey]), filter(nil), rowset=256               |
+|       access([n.n_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true        |
+|   3 - output([s.s_nationkey]), filter(nil), rowset=256               |
+|       access([s.s_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true          |
++----------------------------------------------------------------------+
+22 rows in set (0.049 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM supplier s      WHERE NOT EXISTS (SELECT 1 FROM nation n      WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++------------------------------------------------------------------------------+
+| Query Plan                                                                   |
++------------------------------------------------------------------------------+
+| =================================================                            |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |    |1       |62          |                            |
+| |1 |└─TABLE FULL SCAN|s   |2000    |26          |                            |
+| =================================================                            |
+| Outputs & filters:                                                           |
+| -------------------------------------                                        |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256     |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                |
+|   1 - output([T_FUN_COUNT(*)]), filter(nil), startup_filter([0]), rowset=256 |
+|       access(nil), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false,                            |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                  |
++------------------------------------------------------------------------------+
+14 rows in set (0.037 sec)
+
+--------------
+-- 外键元数据完全相同（enable / validate / rely 标志），差别不在外键本身
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT foreign_key_name, enable_flag, validate_flag, rely_flag, update_action, delete_action
+  FROM oceanbase.__all_foreign_key
+ WHERE foreign_key_name IN ('fk_supplier_nation', 'fk_e04_supplier1_nation', 'fk_e04_supplier2_nation', 'fk_e04_fkp_none', 'fk_e04_fkp_func_fkcol')
+ ORDER BY foreign_key_name
+--------------
+
++-------------------------+-------------+---------------+-----------+---------------+---------------+
+| foreign_key_name        | enable_flag | validate_flag | rely_flag | update_action | delete_action |
++-------------------------+-------------+---------------+-----------+---------------+---------------+
+| fk_e04_fkp_func_fkcol   |           1 |             1 |         0 |             1 |             1 |
+| fk_e04_fkp_none         |           1 |             1 |         0 |             1 |             1 |
+| fk_e04_supplier1_nation |           1 |             1 |         0 |             1 |             1 |
+| fk_e04_supplier2_nation |           1 |             1 |         0 |             1 |             1 |
+| fk_supplier_nation      |           1 |             1 |         0 |             1 |             1 |
++-------------------------+-------------+---------------+-----------+---------------+---------------+
+5 rows in set (0.009 sec)
+
+--------------
+DROP TABLE e04_fkp_none
+--------------
+
+Query OK, 0 rows affected (0.280 sec)
+
+--------------
+DROP TABLE e04_fkp_plain
+--------------
+
+Query OK, 0 rows affected (0.146 sec)
+
+--------------
+DROP TABLE e04_fkp_plain_fkcol
+--------------
+
+Query OK, 0 rows affected (0.127 sec)
+
+--------------
+DROP TABLE e04_fkp_func_other
+--------------
+
+Query OK, 0 rows affected (0.185 sec)
+
+--------------
+DROP TABLE e04_fkp_func_fkcol
+--------------
+
+Query OK, 0 rows affected (0.180 sec)
+
+--------------
+DROP TABLE e04_fkp_cast_fkcol
+--------------
+
+Query OK, 0 rows affected (0.203 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:46:31 +0800 | exit=0 | wall=6s | log=logs/exp04/t1e_fk_elimination_probe.log

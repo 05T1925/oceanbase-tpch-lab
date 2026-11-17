@@ -1,0 +1,164 @@
+-- run_sql.sh | start=2026-11-17 11:42:39 +0800 | sql=sql/exp04/t1a_analysis.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T1-1 约束分析：SUPPLIER 每列的类型、可空性、现有约束，以及设计 CHECK / DEFAULT / 候选键所需的数据事实
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   只读金表 supplier / nation。表分配理由见 notes/exp04.md §3（指导书示例用 LINEITEM，本章用 SUPPLIER）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t1a_analysis.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:42:40 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ① 金表 supplier 的列定义（类型、可空、默认值）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT ordinal_position AS pos, column_name, column_type, is_nullable, column_default
+  FROM information_schema.COLUMNS
+ WHERE table_schema = DATABASE() AND table_name = 'supplier' ORDER BY ordinal_position
+--------------
+
++-----+-------------+---------------+-------------+----------------+
+| pos | column_name | column_type   | is_nullable | column_default |
++-----+-------------+---------------+-------------+----------------+
+|   1 | s_suppkey   | int(11)       | NO          | NULL           |
+|   2 | s_name      | char(25)      | NO          | NULL           |
+|   3 | s_address   | varchar(40)   | NO          | NULL           |
+|   4 | s_nationkey | int(11)       | NO          | NULL           |
+|   5 | s_phone     | char(15)      | NO          | NULL           |
+|   6 | s_acctbal   | decimal(15,2) | NO          | NULL           |
+|   7 | s_comment   | varchar(101)  | NO          | NULL           |
++-----+-------------+---------------+-------------+----------------+
+7 rows in set (0.059 sec)
+
+--------------
+-- ② 金表 supplier 上已有的约束（P1 建的 1 个 PK + 1 个 FK）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT constraint_name, constraint_type FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE() AND table_name = 'supplier' ORDER BY constraint_type
+--------------
+
++--------------------+-----------------+
+| constraint_name    | constraint_type |
++--------------------+-----------------+
+| fk_supplier_nation | FOREIGN KEY     |
+| PRIMARY            | PRIMARY KEY     |
++--------------------+-----------------+
+2 rows in set (0.230 sec)
+
+--------------
+-- ③ 候选键候选：哪些列在数据上唯一（s_name / s_phone 应 2000/2000；s_address 也看一眼）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS suppliers, COUNT(DISTINCT s_suppkey) AS d_suppkey, COUNT(DISTINCT s_name) AS d_name,
+       COUNT(DISTINCT s_phone) AS d_phone, COUNT(DISTINCT s_address) AS d_address, COUNT(DISTINCT s_acctbal) AS d_acctbal
+  FROM supplier
+--------------
+
++-----------+-----------+--------+---------+-----------+-----------+
+| suppliers | d_suppkey | d_name | d_phone | d_address | d_acctbal |
++-----------+-----------+--------+---------+-----------+-----------+
+|      2000 |      2000 |   2000 |    2000 |         1 |      1997 |
++-----------+-----------+--------+---------+-----------+-----------+
+1 row in set (0.022 sec)
+
+--------------
+-- ④ CHECK 设计依据：余额的取值范围与负余额分布（最小 -990.13；< 0 共 198、< -900 共 21）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MIN(s_acctbal) AS min_bal, MAX(s_acctbal) AS max_bal, SUM(s_acctbal < 0) AS neg_rows,
+       SUM(s_acctbal < -900) AS below_minus900, SUM(s_acctbal < -1000) AS below_minus1000
+  FROM supplier
+--------------
+
++---------+---------+----------+----------------+-----------------+
+| min_bal | max_bal | neg_rows | below_minus900 | below_minus1000 |
++---------+---------+----------+----------------+-----------------+
+| -990.13 | 9993.46 |      198 |             21 |               0 |
++---------+---------+----------+----------------+-----------------+
+1 row in set (0.072 sec)
+
+--------------
+-- ⑤ 第二个 CHECK 的依据：电话国家码 = s_nationkey + 10（TPC-H 规则，P1b 已验证 2000/2000 成立）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS suppliers, SUM(CAST(LEFT(s_phone, 2) AS UNSIGNED) = s_nationkey + 10) AS phone_cc_ok,
+       SUM(s_phone LIKE '__-___-___-____') AS phone_format_ok
+  FROM supplier
+--------------
+
++-----------+-------------+-----------------+
+| suppliers | phone_cc_ok | phone_format_ok |
++-----------+-------------+-----------------+
+|      2000 |        2000 |            2000 |
++-----------+-------------+-----------------+
+1 row in set (0.016 sec)
+
+--------------
+-- ⑥ 外键依据：s_nationkey 都能在 nation 中找到；可空列现状（全部 NOT NULL，均无 NULL 值）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS orphan_nationkey FROM supplier s
+ WHERE NOT EXISTS (SELECT 1 FROM nation n WHERE n.n_nationkey = s.s_nationkey + 0)
+--------------
+
++------------------+
+| orphan_nationkey |
++------------------+
+|                0 |
++------------------+
+1 row in set (0.015 sec)
+
+--------------
+SELECT SUM(s_name IS NULL) AS null_name, SUM(s_address IS NULL) AS null_addr, SUM(s_phone IS NULL) AS null_phone,
+       SUM(s_comment IS NULL) AS null_comment, SUM(s_comment = '') AS empty_comment, MAX(CHAR_LENGTH(s_comment)) AS max_comment_len
+  FROM supplier
+--------------
+
++-----------+-----------+------------+--------------+---------------+-----------------+
+| null_name | null_addr | null_phone | null_comment | empty_comment | max_comment_len |
++-----------+-----------+------------+--------------+---------------+-----------------+
+|         0 |         0 |          0 |            0 |             0 |             100 |
++-----------+-----------+------------+--------------+---------------+-----------------+
+1 row in set (0.005 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:42:41 +0800 | exit=0 | wall=2s | log=logs/exp04/t1a_analysis.log

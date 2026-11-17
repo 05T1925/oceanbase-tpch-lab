@@ -1,0 +1,235 @@
+-- run_sql.sh | start=2026-11-17 11:49:32 +0800 | sql=sql/exp04/t3a_setup_detect.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T3-1/2 参照完整性：建无外键的 e04_supplier → 制造悬空数据 → 在加外键之前查出违例 —— 指导书 04 §2.3.1 步骤 1
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+--   用表：SUPPLIER(s_nationkey) → NATION(n_nationkey)（指导书示例用 ORDERS → CUSTOMER；本数据客户全在 nation 0，不适合做级联，基线 A4）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   父表 e04_nation、子表 e04_supplier 都是副本；e04_supplier 由 LIKE 建成，只有主键、没有外键（E14）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t3a_setup_detect.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:49:33 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_supplier
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.027 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_nation
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.036 sec)
+
+--------------
+CREATE TABLE e04_nation   LIKE nation
+--------------
+
+Query OK, 0 rows affected (0.185 sec)
+
+--------------
+CREATE TABLE e04_supplier LIKE supplier
+--------------
+
+Query OK, 0 rows affected (0.105 sec)
+
+--------------
+INSERT INTO e04_nation   SELECT * FROM nation
+--------------
+
+Query OK, 25 rows affected (0.038 sec)
+Records: 25  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO e04_supplier SELECT * FROM supplier
+--------------
+
+Query OK, 2000 rows affected (0.110 sec)
+Records: 2000  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT table_name, constraint_type, constraint_name FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE() AND table_name IN ('e04_supplier', 'e04_nation') ORDER BY table_name, constraint_type
+--------------
+
++--------------+-----------------+-----------------+
+| table_name   | constraint_type | constraint_name |
++--------------+-----------------+-----------------+
+| e04_nation   | PRIMARY KEY     | PRIMARY         |
+| e04_supplier | PRIMARY KEY     | PRIMARY         |
++--------------+-----------------+-----------------+
+2 rows in set (0.144 sec)
+
+--------------
+-- 每国供应商数（后面级联实验要用：nation 19 = 60 家、nation 13 = 67 家、nation 1 = 72 家）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_nationkey, COUNT(*) AS suppliers FROM e04_supplier GROUP BY s_nationkey ORDER BY suppliers, s_nationkey
+--------------
+
++-------------+-----------+
+| s_nationkey | suppliers |
++-------------+-----------+
+|          19 |        60 |
+|          13 |        67 |
+|           1 |        72 |
+|           3 |        72 |
+|           5 |        72 |
+|          14 |        73 |
+|          15 |        73 |
+|          17 |        75 |
+|          24 |        76 |
+|           6 |        78 |
+|          22 |        78 |
+|          23 |        78 |
+|          16 |        81 |
+|          21 |        82 |
+|           0 |        83 |
+|           2 |        83 |
+|          11 |        83 |
+|          10 |        84 |
+|           4 |        86 |
+|           7 |        86 |
+|           8 |        87 |
+|          12 |        89 |
+|          20 |        91 |
+|           9 |        95 |
+|          18 |        96 |
++-------------+-----------+
+25 rows in set (0.006 sec)
+
+--------------
+-- 制造 2 行悬空数据：国家 99 与 30 在 e04_nation 中不存在（此时没有外键，插入成功）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier VALUES (2001, 'Supplier#000002001', '0000000000', 99, '99-111-222-3333', 100.00, 'dangling nation 99')
+--------------
+
+Query OK, 1 row affected (0.023 sec)
+
+--------------
+INSERT INTO e04_supplier VALUES (2002, 'Supplier#000002002', '0000000000', 30, '40-111-222-3333', 200.00, 'dangling nation 30')
+--------------
+
+Query OK, 1 row affected (0.062 sec)
+
+--------------
+-- 判断参照完整性是否满足：两种写法都应查出这 2 行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s.s_suppkey, s.s_nationkey FROM e04_supplier s
+ WHERE NOT EXISTS (SELECT 1 FROM e04_nation n WHERE n.n_nationkey = s.s_nationkey) ORDER BY s.s_suppkey
+--------------
+
++-----------+-------------+
+| s_suppkey | s_nationkey |
++-----------+-------------+
+|      2001 |          99 |
+|      2002 |          30 |
++-----------+-------------+
+2 rows in set (0.028 sec)
+
+--------------
+SELECT s.s_suppkey, s.s_nationkey FROM e04_supplier s LEFT JOIN e04_nation n ON n.n_nationkey = s.s_nationkey
+ WHERE n.n_nationkey IS NULL ORDER BY s.s_suppkey
+--------------
+
++-----------+-------------+
+| s_suppkey | s_nationkey |
++-----------+-------------+
+|      2001 |          99 |
+|      2002 |          30 |
++-----------+-------------+
+2 rows in set (0.006 sec)
+
+--------------
+--   指导书的 NOT IN 写法（子查询列无 NULL 时与 NOT EXISTS 等价）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(s_nationkey) AS not_in_count FROM e04_supplier WHERE s_nationkey NOT IN (SELECT n_nationkey FROM e04_nation)
+--------------
+
++--------------+
+| not_in_count |
++--------------+
+|            2 |
++--------------+
+1 row in set (0.021 sec)
+
+--------------
+--   此时没有外键，计划是真正的反连接
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e04_supplier s WHERE NOT EXISTS (SELECT 1 FROM e04_nation n WHERE n.n_nationkey = s.s_nationkey)
+--------------
+
++----------------------------------------------------------------------+
+| Query Plan                                                           |
++----------------------------------------------------------------------+
+| =======================================================              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|              |
+| -------------------------------------------------------              |
+| |0 |SCALAR GROUP BY        |    |1       |257         |              |
+| |1 |└─HASH RIGHT ANTI JOIN |    |167     |254         |              |
+| |2 |  ├─TABLE FULL SCAN    |n   |25      |5           |              |
+| |3 |  └─TABLE FULL SCAN    |s   |2001    |72          |              |
+| =======================================================              |
+| Outputs & filters:                                                   |
+| -------------------------------------                                |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256              |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                         |
+|   1 - output(nil), filter(nil), rowset=256                           |
+|       equal_conds([n.n_nationkey = s.s_nationkey]), other_conds(nil) |
+|   2 - output([n.n_nationkey]), filter(nil), rowset=256               |
+|       access([n.n_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true        |
+|   3 - output([s.s_nationkey]), filter(nil), rowset=256               |
+|       access([s.s_nationkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                    |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true          |
++----------------------------------------------------------------------+
+22 rows in set (0.007 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:49:34 +0800 | exit=0 | wall=2s | log=logs/exp04/t3a_setup_detect.log

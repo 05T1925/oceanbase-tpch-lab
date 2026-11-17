@@ -1,0 +1,278 @@
+-- run_sql.sh | start=2026-11-17 11:50:47 +0800 | sql=sql/exp04/t3d_restrict_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T3-4 非级联（RESTRICT）外键下的增删改矩阵 —— 指导书 04 §2.3.2"非级联"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   子表 e04_supplier（参照关系 r1），父表 e04_nation（被参照关系 r2）；每种操作分"违反 / 不违反"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   每个用例前 SELECT 'Rnn …' 作标记，后跟两表的相关计数（另一张表是否被连带改变）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t3d_restrict_err.sql（前置：t3c；-f 下以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:50:48 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_nation) AS nation_rows,
+       (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey = 1) AS suppliers_in_nation1
+--------------
+
++---------------+-------------+----------------------+
+| supplier_rows | nation_rows | suppliers_in_nation1 |
++---------------+-------------+----------------------+
+|          2000 |          25 |                   72 |
++---------------+-------------+----------------------+
+1 row in set (0.027 sec)
+
+--------------
+-- ===== 子表上的操作 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'R01 child INSERT, nation 5 exists (valid)' AS case_id
+--------------
+
++-------------------------------------------+
+| case_id                                   |
++-------------------------------------------+
+| R01 child INSERT, nation 5 exists (valid) |
++-------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier VALUES (2101, 'Supplier#000002101', '0000000000', 5, '15-111-222-3333', 100.00, 'r01')
+--------------
+
+Query OK, 1 row affected (0.017 sec)
+
+--------------
+SELECT 'R02 child INSERT, nation 99 missing (violates)' AS case_id
+--------------
+
++------------------------------------------------+
+| case_id                                        |
++------------------------------------------------+
+| R02 child INSERT, nation 99 missing (violates) |
++------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_supplier VALUES (2102, 'Supplier#000002102', '0000000000', 99, '99-111-222-3333', 100.00, 'r02')
+--------------
+
+ERROR 1452 (23000) at line 14: Cannot add or update a child row: a foreign key constraint fails
+--------------
+SELECT 'R03 child UPDATE fk column 5 -> 6 (valid)' AS case_id
+--------------
+
++-------------------------------------------+
+| case_id                                   |
++-------------------------------------------+
+| R03 child UPDATE fk column 5 -> 6 (valid) |
++-------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_supplier SET s_nationkey = 6 WHERE s_suppkey = 2101
+--------------
+
+Query OK, 1 row affected (0.013 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'R04 child UPDATE fk column 6 -> 99 (violates)' AS case_id
+--------------
+
++-----------------------------------------------+
+| case_id                                       |
++-----------------------------------------------+
+| R04 child UPDATE fk column 6 -> 99 (violates) |
++-----------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1452 (23000) at line 18: Cannot add or update a child row: a foreign key constraint fails
+--------------
+UPDATE e04_supplier SET s_nationkey = 99 WHERE s_suppkey = 2101
+--------------
+
+--------------
+SELECT 'R05 child DELETE (never violates)' AS case_id
+--------------
+
++-----------------------------------+
+| case_id                           |
++-----------------------------------+
+| R05 child DELETE (never violates) |
++-----------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+DELETE FROM e04_supplier WHERE s_suppkey = 2101
+--------------
+
+Query OK, 1 row affected (0.019 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_nation) AS nation_rows
+--------------
+
++---------------+-------------+
+| supplier_rows | nation_rows |
++---------------+-------------+
+|          2000 |          25 |
++---------------+-------------+
+1 row in set (0.014 sec)
+
+--------------
+-- ===== 父表上的操作 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'R06 parent INSERT new nation 25 (valid)' AS case_id
+--------------
+
++-----------------------------------------+
+| case_id                                 |
++-----------------------------------------+
+| R06 parent INSERT new nation 25 (valid) |
++-----------------------------------------+
+1 row in set (0.001 sec)
+
+--------------
+INSERT INTO e04_nation VALUES (25, 'NEWLAND', 0, 'r06')
+--------------
+
+Query OK, 1 row affected (0.015 sec)
+
+--------------
+SELECT 'R07 parent UPDATE pk 25 -> 26, no child references it (valid)' AS case_id
+--------------
+
++---------------------------------------------------------------+
+| case_id                                                       |
++---------------------------------------------------------------+
+| R07 parent UPDATE pk 25 -> 26, no child references it (valid) |
++---------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_nation SET n_nationkey = 26 WHERE n_nationkey = 25
+--------------
+
+Query OK, 1 row affected (0.023 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'R08 parent UPDATE pk 1 -> 31, 72 suppliers reference it (violates)' AS case_id
+--------------
+
++--------------------------------------------------------------------+
+| case_id                                                            |
++--------------------------------------------------------------------+
+| R08 parent UPDATE pk 1 -> 31, 72 suppliers reference it (violates) |
++--------------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1451 (23000) at line 29: Cannot delete or update a parent row: a foreign key constraint fails
+--------------
+UPDATE e04_nation SET n_nationkey = 31 WHERE n_nationkey = 1
+--------------
+
+--------------
+SELECT 'R09 parent UPDATE non-key column of nation 1 (valid)' AS case_id
+--------------
+
++------------------------------------------------------+
+| case_id                                              |
++------------------------------------------------------+
+| R09 parent UPDATE non-key column of nation 1 (valid) |
++------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_nation SET n_comment = 'r09 comment changed' WHERE n_nationkey = 1
+--------------
+
+Query OK, 1 row affected (0.010 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT 'R10 parent DELETE nation 26, no child (valid)' AS case_id
+--------------
+
++-----------------------------------------------+
+| case_id                                       |
++-----------------------------------------------+
+| R10 parent DELETE nation 26, no child (valid) |
++-----------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+DELETE FROM e04_nation WHERE n_nationkey = 26
+--------------
+
+Query OK, 1 row affected (0.011 sec)
+
+--------------
+SELECT 'R11 parent DELETE nation 1, 72 children (violates)' AS case_id
+--------------
+
++----------------------------------------------------+
+| case_id                                            |
++----------------------------------------------------+
+| R11 parent DELETE nation 1, 72 children (violates) |
++----------------------------------------------------+
+1 row in set (0.000 sec)
+
+ERROR 1451 (23000) at line 35: Cannot delete or update a parent row: a foreign key constraint fails
+--------------
+DELETE FROM e04_nation WHERE n_nationkey = 1
+--------------
+
+--------------
+-- 结束：两表计数与 nation 1 的子行都未被连带改变
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_nation) AS nation_rows,
+       (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey = 1) AS suppliers_in_nation1,
+       (SELECT n_comment FROM e04_nation WHERE n_nationkey = 1) AS nation1_comment
+--------------
+
++---------------+-------------+----------------------+---------------------+
+| supplier_rows | nation_rows | suppliers_in_nation1 | nation1_comment     |
++---------------+-------------+----------------------+---------------------+
+|          2000 |          25 |                   72 | r09 comment changed |
++---------------+-------------+----------------------+---------------------+
+1 row in set (0.019 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:50:49 +0800 | exit=0 | wall=2s | log=logs/exp04/t3d_restrict_err.log

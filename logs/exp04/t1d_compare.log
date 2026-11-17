@@ -1,0 +1,223 @@
+-- run_sql.sh | start=2026-11-17 11:47:03 +0800 | sql=sql/exp04/t1d_compare.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · T1-4 两种建约束方式的结果对比：结构是否等价（列定义、约束清单、CHECK 子句、外键规则）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t1d_compare.sql（前置：t1b、t1c、t1_err）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:47:05 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+-- ① 列定义逐列对比（类型 / 可空 / 默认值）：不一致的列数应为 0
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT a.column_name, a.column_type, a.is_nullable, a.column_default,
+       b.column_type AS type2, b.is_nullable AS null2, b.column_default AS default2,
+       (a.column_type = b.column_type AND a.is_nullable = b.is_nullable AND a.column_default <=> b.column_default) AS same
+  FROM information_schema.COLUMNS a
+  JOIN information_schema.COLUMNS b ON b.table_schema = a.table_schema AND b.table_name = 'e04_supplier2' AND b.column_name = a.column_name
+ WHERE a.table_schema = DATABASE() AND a.table_name = 'e04_supplier1'
+ ORDER BY a.ordinal_position
+--------------
+
++-------------+---------------+-------------+----------------+---------------+-------+----------+------+
+| column_name | column_type   | is_nullable | column_default | type2         | null2 | default2 | same |
++-------------+---------------+-------------+----------------+---------------+-------+----------+------+
+| s_suppkey   | int(11)       | NO          | NULL           | int(11)       | NO    | NULL     |    1 |
+| s_name      | char(25)      | YES         | NULL           | char(25)      | YES   | NULL     |    1 |
+| s_address   | varchar(40)   | NO          | NULL           | varchar(40)   | NO    | NULL     |    1 |
+| s_nationkey | int(11)       | NO          | NULL           | int(11)       | NO    | NULL     |    1 |
+| s_phone     | char(15)      | NO          | NULL           | char(15)      | NO    | NULL     |    1 |
+| s_acctbal   | decimal(15,2) | NO          | 0.00           | decimal(15,2) | NO    | 0.00     |    1 |
+| s_comment   | varchar(101)  | NO          |                | varchar(101)  | NO    |          |    1 |
++-------------+---------------+-------------+----------------+---------------+-------+----------+------+
+7 rows in set (0.084 sec)
+
+--------------
+-- ② 约束清单（名字不同、类型与数量应相同：PRIMARY KEY 1、UNIQUE 1、CHECK 2、FOREIGN KEY 1）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, constraint_type, COUNT(*) AS n, GROUP_CONCAT(constraint_name ORDER BY constraint_name) AS names
+  FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE() AND table_name IN ('e04_supplier1', 'e04_supplier2')
+ GROUP BY table_name, constraint_type ORDER BY constraint_type, table_name
+--------------
+
++---------------+-----------------+------+----------------------------------------------------+
+| table_name    | constraint_type | n    | names                                              |
++---------------+-----------------+------+----------------------------------------------------+
+| e04_supplier1 | CHECK           |    2 | ck_e04_supplier1_acctbal,ck_e04_supplier1_phone_cc |
+| e04_supplier2 | CHECK           |    2 | ck_e04_supplier2_acctbal,ck_e04_supplier2_phone_cc |
+| e04_supplier1 | FOREIGN KEY     |    1 | fk_e04_supplier1_nation                            |
+| e04_supplier2 | FOREIGN KEY     |    1 | fk_e04_supplier2_nation                            |
+| e04_supplier1 | PRIMARY KEY     |    1 | PRIMARY                                            |
+| e04_supplier2 | PRIMARY KEY     |    1 | PRIMARY                                            |
+| e04_supplier1 | UNIQUE          |    1 | uk_e04_supplier1_name                              |
+| e04_supplier2 | UNIQUE          |    1 | uk_e04_supplier2_name                              |
++---------------+-----------------+------+----------------------------------------------------+
+8 rows in set (0.570 sec)
+
+--------------
+-- ③ CHECK 子句（information_schema.CHECK_CONSTRAINTS 在 OB 4.2.1 中存在）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT constraint_name, check_clause FROM information_schema.CHECK_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND constraint_name LIKE 'ck_e04_supplier%' ORDER BY constraint_name
+--------------
+
++---------------------------+--------------------------------------------------------------+
+| constraint_name           | check_clause                                                 |
++---------------------------+--------------------------------------------------------------+
+| ck_e04_supplier1_acctbal  | (`s_acctbal` >= -1000)                                       |
+| ck_e04_supplier1_phone_cc | (cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)) |
+| ck_e04_supplier2_acctbal  | (`s_acctbal` >= -1000)                                       |
+| ck_e04_supplier2_phone_cc | (cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)) |
++---------------------------+--------------------------------------------------------------+
+4 rows in set (0.094 sec)
+
+--------------
+-- ④ 键所含的列（PK / UK / FK）
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT table_name, constraint_name, GROUP_CONCAT(column_name ORDER BY ordinal_position) AS cols,
+       MAX(referenced_table_name) AS ref_table, MAX(referenced_column_name) AS ref_col
+  FROM information_schema.KEY_COLUMN_USAGE
+ WHERE table_schema = DATABASE() AND table_name IN ('e04_supplier1', 'e04_supplier2')
+ GROUP BY table_name, constraint_name ORDER BY constraint_name, table_name
+--------------
+
++---------------+-------------------------+-------------+-------------+-------------+
+| table_name    | constraint_name         | cols        | ref_table   | ref_col     |
++---------------+-------------------------+-------------+-------------+-------------+
+| e04_supplier1 | fk_e04_supplier1_nation | s_nationkey | e04_nation1 | n_nationkey |
+| e04_supplier2 | fk_e04_supplier2_nation | s_nationkey | e04_nation1 | n_nationkey |
+| e04_supplier1 | PRIMARY                 | s_suppkey   | NULL        | NULL        |
+| e04_supplier2 | PRIMARY                 | s_suppkey   | NULL        | NULL        |
+| e04_supplier1 | uk_e04_supplier1_name   | s_name      | NULL        | NULL        |
+| e04_supplier2 | uk_e04_supplier2_name   | s_name      | NULL        | NULL        |
++---------------+-------------------------+-------------+-------------+-------------+
+6 rows in set (2.797 sec)
+
+--------------
+-- ⑤ 外键的更新 / 删除规则（默认 RESTRICT）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT constraint_name, table_name, referenced_table_name, update_rule, delete_rule
+  FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name IN ('e04_supplier1', 'e04_supplier2')
+--------------
+
++-------------------------+---------------+-----------------------+-------------+-------------+
+| constraint_name         | table_name    | referenced_table_name | update_rule | delete_rule |
++-------------------------+---------------+-----------------------+-------------+-------------+
+| fk_e04_supplier1_nation | e04_supplier1 | e04_nation1           | RESTRICT    | RESTRICT    |
+| fk_e04_supplier2_nation | e04_supplier2 | e04_nation1           | RESTRICT    | RESTRICT    |
++-------------------------+---------------+-----------------------+-------------+-------------+
+2 rows in set (0.199 sec)
+
+--------------
+-- ⑥ 数据相同
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'e04_supplier1' AS t, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_address, s_nationkey, s_phone, s_acctbal, s_comment))) AS crc FROM e04_supplier1
+UNION ALL
+SELECT 'e04_supplier2', COUNT(*), SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_address, s_nationkey, s_phone, s_acctbal, s_comment))) FROM e04_supplier2
+--------------
+
++---------------+------+---------------+
+| t             | n    | crc           |
++---------------+------+---------------+
+| e04_supplier1 | 2000 | 4264789146345 |
+| e04_supplier2 | 2000 | 4264789146345 |
++---------------+------+---------------+
+2 rows in set (0.113 sec)
+
+--------------
+-- ⑦ 两张表的建表语句（并排留证）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW CREATE TABLE e04_supplier1
+--------------
+
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e04_supplier1 | CREATE TABLE `e04_supplier1` (
+  `s_suppkey` int(11) NOT NULL,
+  `s_name` char(25) DEFAULT NULL,
+  `s_address` varchar(40) NOT NULL,
+  `s_nationkey` int(11) NOT NULL,
+  `s_phone` char(15) NOT NULL,
+  `s_acctbal` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `s_comment` varchar(101) NOT NULL DEFAULT '',
+  PRIMARY KEY (`s_suppkey`),
+  CONSTRAINT `fk_e04_supplier1_nation` FOREIGN KEY (`s_nationkey`) REFERENCES `tpch_2024212936`.`e04_nation1`(`n_nationkey`) ON UPDATE RESTRICT ON DELETE RESTRICT ,
+  UNIQUE KEY `uk_e04_supplier1_name` (`s_name`) BLOCK_SIZE 16384 LOCAL,
+  CONSTRAINT `ck_e04_supplier1_acctbal` CHECK ((`s_acctbal` >= -1000)),
+  CONSTRAINT `ck_e04_supplier1_phone_cc` CHECK ((cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)))
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.018 sec)
+
+--------------
+SHOW CREATE TABLE e04_supplier2
+--------------
+
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table         | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e04_supplier2 | CREATE TABLE `e04_supplier2` (
+  `s_suppkey` int(11) NOT NULL,
+  `s_name` char(25) DEFAULT NULL,
+  `s_address` varchar(40) NOT NULL,
+  `s_nationkey` int(11) NOT NULL,
+  `s_phone` char(15) NOT NULL,
+  `s_acctbal` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `s_comment` varchar(101) NOT NULL DEFAULT '',
+  PRIMARY KEY (`s_suppkey`),
+  CONSTRAINT `fk_e04_supplier2_nation` FOREIGN KEY (`s_nationkey`) REFERENCES `tpch_2024212936`.`e04_nation1`(`n_nationkey`) ON UPDATE RESTRICT ON DELETE RESTRICT ,
+  UNIQUE KEY `uk_e04_supplier2_name` (`s_name`) BLOCK_SIZE 16384 LOCAL,
+  CONSTRAINT `ck_e04_supplier2_acctbal` CHECK ((`s_acctbal` >= -1000)),
+  CONSTRAINT `ck_e04_supplier2_phone_cc` CHECK ((cast(left(`s_phone`,2) as unsigned) = (`s_nationkey` + 10)))
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++---------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.014 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:47:09 +0800 | exit=0 | wall=6s | log=logs/exp04/t1d_compare.log

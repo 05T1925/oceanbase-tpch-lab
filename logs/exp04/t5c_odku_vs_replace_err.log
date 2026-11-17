@@ -1,0 +1,380 @@
+-- run_sql.sh | start=2026-11-17 11:55:12 +0800 | sql=sql/exp04/t5c_odku_vs_replace_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T5-1c 原生"插入查重"语句对照：INSERT … ON DUPLICATE KEY UPDATE（改已有行）vs REPLACE INTO（先删后插）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   用 e04_part 上的三个审计触发器（AFTER INSERT / UPDATE / DELETE → e04_part_audit）看每条语句实际做了什么；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   再用两张引用 e04_part 的子表看外键的反应：e04_part_child_r（RESTRICT）、e04_part_child_c（ON DELETE CASCADE）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t5c_odku_vs_replace_err.sql（前置：t5b；-f：R03 预期报 1451）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:55:13 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_part_child_r
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.041 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_part_child_c
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.040 sec)
+
+--------------
+DROP TABLE IF EXISTS e04_part_audit
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.041 sec)
+
+--------------
+CREATE TABLE e04_part_audit (audit_id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, op CHAR(1) NOT NULL, p_partkey INT NOT NULL, note VARCHAR(30))
+--------------
+
+Query OK, 0 rows affected (0.164 sec)
+
+--------------
+CREATE TABLE e04_part_child_r (id INT PRIMARY KEY, p_partkey INT NOT NULL,
+  CONSTRAINT fk_e04_part_child_r FOREIGN KEY (p_partkey) REFERENCES e04_part (p_partkey))
+--------------
+
+Query OK, 0 rows affected (0.225 sec)
+
+--------------
+CREATE TABLE e04_part_child_c (id INT PRIMARY KEY, p_partkey INT NOT NULL,
+  CONSTRAINT fk_e04_part_child_c FOREIGN KEY (p_partkey) REFERENCES e04_part (p_partkey) ON DELETE CASCADE)
+--------------
+
+Query OK, 0 rows affected (0.153 sec)
+
+--------------
+INSERT INTO e04_part_child_r VALUES (1, 5)
+--------------
+
+Query OK, 1 row affected (0.019 sec)
+
+--------------
+INSERT INTO e04_part_child_c VALUES (1, 6), (2, 6)
+--------------
+
+Query OK, 2 rows affected (0.014 sec)
+Records: 2  Duplicates: 0  Warnings: 0
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_ai
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.003 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_au
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.001 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_ad
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.001 sec)
+
+--------------
+CREATE TRIGGER trg_e04_part_audit_ai AFTER INSERT ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('I', NEW.p_partkey, NEW.p_comment);
+END
+--------------
+
+Query OK, 0 rows affected (0.216 sec)
+
+--------------
+CREATE TRIGGER trg_e04_part_audit_au AFTER UPDATE ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('U', NEW.p_partkey, NEW.p_comment);
+END
+--------------
+
+Query OK, 0 rows affected (0.099 sec)
+
+--------------
+CREATE TRIGGER trg_e04_part_audit_ad AFTER DELETE ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('D', OLD.p_partkey, OLD.p_comment);
+END
+--------------
+
+Query OK, 0 rows affected (0.101 sec)
+
+--------------
+SHOW TRIGGERS LIKE 'e04_part'
+--------------
+
++-----------------------+--------+----------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+| Trigger               | Event  | Table    | Statement                                                                                                                                                                    | Timing | Created                | sql_mode                                              | Definer | character_set_client | collation_connection | Database Collation |
++-----------------------+--------+----------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+| trg_e04_part_audit_ad | DELETE | e04_part | TRIGGER trg_e04_part_audit_ad AFTER DELETE ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('D', OLD.p_partkey, OLD.p_comment);
+END | AFTER  | 2026-11-17 11:55:14.50 | STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER | root@%  | utf8mb4              | utf8mb4_general_ci   | utf8mb4_general_ci |
+| trg_e04_part_audit_au | UPDATE | e04_part | TRIGGER trg_e04_part_audit_au AFTER UPDATE ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('U', NEW.p_partkey, NEW.p_comment);
+END | AFTER  | 2026-11-17 11:55:14.40 | STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER | root@%  | utf8mb4              | utf8mb4_general_ci   | utf8mb4_general_ci |
+| trg_e04_part_audit_ai | INSERT | e04_part | TRIGGER trg_e04_part_audit_ai AFTER INSERT ON e04_part FOR EACH ROW
+BEGIN
+  INSERT INTO e04_part_audit (op, p_partkey, note) VALUES ('I', NEW.p_partkey, NEW.p_comment);
+END | AFTER  | 2026-11-17 11:55:14.21 | STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER | root@%  | utf8mb4              | utf8mb4_general_ci   | utf8mb4_general_ci |
++-----------------------+--------+----------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------+------------------------+-------------------------------------------------------+---------+----------------------+----------------------+--------------------+
+3 rows in set (0.042 sec)
+
+--------------
+-- ===== INSERT … ON DUPLICATE KEY UPDATE =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'O01 ODKU existing key 3 (update in place)' AS case_id
+--------------
+
++-------------------------------------------+
+| case_id                                   |
++-------------------------------------------+
+| O01 ODKU existing key 3 (update in place) |
++-------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_part VALUES (3, 'odku name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 3, 'SM BOX', 903.00, 'o01')
+  ON DUPLICATE KEY UPDATE p_retailprice = VALUES(p_retailprice), p_comment = VALUES(p_comment)
+--------------
+
+Query OK, 2 rows affected (0.085 sec)
+
+--------------
+SELECT 'O02 ODKU new key 40003 (plain insert)' AS case_id
+--------------
+
++---------------------------------------+
+| case_id                               |
++---------------------------------------+
+| O02 ODKU new key 40003 (plain insert) |
++---------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_part VALUES (40003, 'odku new', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 3, 'SM BOX', 903.00, 'o02')
+  ON DUPLICATE KEY UPDATE p_retailprice = VALUES(p_retailprice), p_comment = VALUES(p_comment)
+--------------
+
+Query OK, 1 row affected (0.049 sec)
+
+--------------
+SELECT 'O03 ODKU existing key 3 with identical values (no change)' AS case_id
+--------------
+
++-----------------------------------------------------------+
+| case_id                                                   |
++-----------------------------------------------------------+
+| O03 ODKU existing key 3 with identical values (no change) |
++-----------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_part VALUES (3, 'odku name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 3, 'SM BOX', 903.00, 'o01')
+  ON DUPLICATE KEY UPDATE p_retailprice = VALUES(p_retailprice), p_comment = VALUES(p_comment)
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+SELECT 'O04 ODKU on key 5 referenced by RESTRICT child (update in place, allowed)' AS case_id
+--------------
+
++---------------------------------------------------------------------------+
+| case_id                                                                   |
++---------------------------------------------------------------------------+
+| O04 ODKU on key 5 referenced by RESTRICT child (update in place, allowed) |
++---------------------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+INSERT INTO e04_part VALUES (5, 'odku name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 3, 'SM BOX', 905.00, 'o04')
+  ON DUPLICATE KEY UPDATE p_retailprice = VALUES(p_retailprice), p_comment = VALUES(p_comment)
+--------------
+
+Query OK, 2 rows affected (0.008 sec)
+
+--------------
+-- ===== REPLACE INTO =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'R01 REPLACE existing key 4 (delete + insert)' AS case_id
+--------------
+
++----------------------------------------------+
+| case_id                                      |
++----------------------------------------------+
+| R01 REPLACE existing key 4 (delete + insert) |
++----------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+REPLACE INTO e04_part VALUES (4, 'replace name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 4, 'SM BOX', 904.00, 'r01')
+--------------
+
+Query OK, 2 rows affected (0.051 sec)
+
+--------------
+SELECT 'R02 REPLACE new key 40004 (plain insert)' AS case_id
+--------------
+
++------------------------------------------+
+| case_id                                  |
++------------------------------------------+
+| R02 REPLACE new key 40004 (plain insert) |
++------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+REPLACE INTO e04_part VALUES (40004, 'replace new', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 4, 'SM BOX', 904.00, 'r02')
+--------------
+
+Query OK, 1 row affected (0.027 sec)
+
+--------------
+SELECT 'R03 REPLACE key 5 referenced by RESTRICT child (delete part is blocked)' AS case_id
+--------------
+
++-------------------------------------------------------------------------+
+| case_id                                                                 |
++-------------------------------------------------------------------------+
+| R03 REPLACE key 5 referenced by RESTRICT child (delete part is blocked) |
++-------------------------------------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+REPLACE INTO e04_part VALUES (5, 'replace name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 5, 'SM BOX', 905.00, 'r03')
+--------------
+
+ERROR 1451 (23000) at line 57: Cannot delete or update a parent row: a foreign key constraint fails
+--------------
+SELECT 'R04 REPLACE key 6 referenced by CASCADE child (child rows silently deleted)' AS case_id
+--------------
+
++-----------------------------------------------------------------------------+
+| case_id                                                                     |
++-----------------------------------------------------------------------------+
+| R04 REPLACE key 6 referenced by CASCADE child (child rows silently deleted) |
++-----------------------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS child_c_rows_before FROM e04_part_child_c WHERE p_partkey = 6
+--------------
+
++---------------------+
+| child_c_rows_before |
++---------------------+
+|                   2 |
++---------------------+
+1 row in set (0.002 sec)
+
+--------------
+REPLACE INTO e04_part VALUES (6, 'replace name', 'Manufacturer#1', 'Brand#11', 'STANDARD ANODIZED TIN', 6, 'SM BOX', 906.00, 'r04')
+--------------
+
+Query OK, 2 rows affected (0.018 sec)
+
+--------------
+SELECT COUNT(*) AS child_c_rows_after FROM e04_part_child_c WHERE p_partkey = 6
+--------------
+
++--------------------+
+| child_c_rows_after |
++--------------------+
+|                  0 |
++--------------------+
+1 row in set (0.004 sec)
+
+--------------
+-- 审计记录：每条语句实际执行的是插入、更新，还是删除 + 插入
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT audit_id, op, p_partkey, note FROM e04_part_audit ORDER BY audit_id
+--------------
+
++----------+----+-----------+---------------+
+| audit_id | op | p_partkey | note          |
++----------+----+-----------+---------------+
+|        1 | U  |         3 | o01           |
+|        2 | I  |     40003 | o02           |
+|        3 | U  |         5 | o04           |
+|        4 | D  |         4 | p furiously r |
+|        5 | I  |         4 | r01           |
+|        6 | I  |     40004 | r02           |
+|        7 | D  |         6 | sual a        |
+|        8 | I  |         6 | r04           |
++----------+----+-----------+---------------+
+8 rows in set (0.007 sec)
+
+--------------
+SELECT p_partkey, p_retailprice, p_comment FROM e04_part WHERE p_partkey IN (3, 4, 5, 6, 40003, 40004) ORDER BY p_partkey
+--------------
+
++-----------+---------------+-----------+
+| p_partkey | p_retailprice | p_comment |
++-----------+---------------+-----------+
+|         3 |        903.00 | o01       |
+|         4 |        904.00 | r01       |
+|         5 |        905.00 | o04       |
+|         6 |        906.00 | r04       |
+|     40003 |        903.00 | o02       |
+|     40004 |        904.00 | r02       |
++-----------+---------------+-----------+
+6 rows in set (0.004 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_part_child_r) AS child_r_rows, (SELECT COUNT(*) FROM e04_part_child_c) AS child_c_rows
+--------------
+
++--------------+--------------+
+| child_r_rows | child_c_rows |
++--------------+--------------+
+|            1 |            0 |
++--------------+--------------+
+1 row in set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:55:15 +0800 | exit=0 | wall=3s | log=logs/exp04/t5c_odku_vs_replace_err.log

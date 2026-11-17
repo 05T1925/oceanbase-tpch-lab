@@ -1,0 +1,32 @@
+-- run_sql.sh | start=2026-11-17 11:52:36 +0800 | sql=sql/exp04/t4_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T4（故意报错）：指导书 §2.4.1.1 E.g. 原句——SELECT 列表中的 P_BRAND 没有指明来自 T1 还是 T2
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t4_err.sql（-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:52:37 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+select P_BRAND, T1. P_MFGR, T2. P_MFGR
+from part as T1, part as T2 where T1. P_BRAND = T2. P_BRAND and T1. P_MFGR <> T2. P_MFGR
+--------------
+
+Bye
+ERROR 1052 (23000) at line 5: Column 'P_BRAND' in field list is ambiguous
+-- run_sql.sh | end=2026-11-17 11:52:37 +0800 | exit=0 | wall=1s | log=logs/exp04/t4_err.log

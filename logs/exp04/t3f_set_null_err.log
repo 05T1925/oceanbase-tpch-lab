@@ -1,0 +1,246 @@
+-- run_sql.sh | start=2026-11-17 11:50:53 +0800 | sql=sql/exp04/t3f_set_null_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T3-6 ON DELETE / ON UPDATE SET NULL（任务卡要求两种都做）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   预期：外键列 NOT NULL 时，SET NULL 外键要么建不起来、要么执行时报错；改成可空后，删除 nation 13（67 家）→ 67 行外键列变 NULL；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--         更新 nation 1 的主键（72 家）→ 72 行外键列变 NULL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t3f_set_null_err.sql（前置：t3e）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:50:53 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+ALTER TABLE e04_supplier DROP FOREIGN KEY fk_e04_supplier_nation_cascade
+--------------
+
+Query OK, 0 rows affected (0.102 sec)
+
+--------------
+-- ① 外键列仍是 NOT NULL 时建 SET NULL 外键
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'N01 SET NULL FK on a NOT NULL column' AS case_id
+--------------
+
++--------------------------------------+
+| case_id                              |
++--------------------------------------+
+| N01 SET NULL FK on a NOT NULL column |
++--------------------------------------+
+1 row in set (0.004 sec)
+
+ERROR 1830 (HY000) at line 11: Column 's_nationkey' cannot be NOT NULL: needed in a foreign key constraint 'fk_e04_supplier_nation_setnull' SET NULL
+--------------
+ALTER TABLE e04_supplier ADD CONSTRAINT fk_e04_supplier_nation_setnull FOREIGN KEY (s_nationkey)
+  REFERENCES e04_nation (n_nationkey) ON DELETE SET NULL ON UPDATE SET NULL
+--------------
+
+--------------
+SELECT constraint_name, update_rule, delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name = 'e04_supplier'
+--------------
+
+Empty set (0.025 sec)
+
+--------------
+--   若上句建成了，看删除父行时会怎样（放进事务、事后回滚，不留改动）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT 'N02 DELETE parent 13 while child column is NOT NULL' AS case_id
+--------------
+
++-----------------------------------------------------+
+| case_id                                             |
++-----------------------------------------------------+
+| N02 DELETE parent 13 while child column is NOT NULL |
++-----------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+DELETE FROM e04_nation WHERE n_nationkey = 13
+--------------
+
+Query OK, 1 row affected (0.003 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_nation WHERE n_nationkey = 13) AS nation13_exists, (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey = 13) AS in_13
+--------------
+
++-----------------+-------+
+| nation13_exists | in_13 |
++-----------------+-------+
+|               0 |    67 |
++-----------------+-------+
+1 row in set (0.011 sec)
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 1091 (42000) at line 21: Can't DROP 'fk_e04_supplier_nation_setnull'; check that column/key exists
+--------------
+ALTER TABLE e04_supplier DROP FOREIGN KEY fk_e04_supplier_nation_setnull
+--------------
+
+--------------
+-- ② 外键列改为可空，再建 SET NULL 外键
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier MODIFY s_nationkey INTEGER NULL
+--------------
+
+Query OK, 0 rows affected (0.091 sec)
+
+--------------
+ALTER TABLE e04_supplier ADD CONSTRAINT fk_e04_supplier_nation_setnull FOREIGN KEY (s_nationkey)
+  REFERENCES e04_nation (n_nationkey) ON DELETE SET NULL ON UPDATE SET NULL
+--------------
+
+Query OK, 0 rows affected (0.495 sec)
+
+--------------
+SELECT constraint_name, update_rule, delete_rule FROM information_schema.REFERENTIAL_CONSTRAINTS
+ WHERE constraint_schema = DATABASE() AND table_name = 'e04_supplier'
+--------------
+
++--------------------------------+-------------+-------------+
+| constraint_name                | update_rule | delete_rule |
++--------------------------------+-------------+-------------+
+| fk_e04_supplier_nation_setnull | SET_NULL    | SET_NULL    |
++--------------------------------+-------------+-------------+
+1 row in set (0.111 sec)
+
+--------------
+SELECT 'N03 SET NULL on DELETE parent 13 (expect 67 child rows -> NULL)' AS case_id
+--------------
+
++-----------------------------------------------------------------+
+| case_id                                                         |
++-----------------------------------------------------------------+
+| N03 SET NULL on DELETE parent 13 (expect 67 child rows -> NULL) |
++-----------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey = 13) AS in_13,
+       (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey IS NULL) AS null_nation
+--------------
+
++---------------+-------+-------------+
+| supplier_rows | in_13 | null_nation |
++---------------+-------+-------------+
+|          1940 |    67 |           0 |
++---------------+-------+-------------+
+1 row in set (0.043 sec)
+
+--------------
+DELETE FROM e04_nation WHERE n_nationkey = 13
+--------------
+
+Query OK, 1 row affected (0.132 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey = 13) AS in_13,
+       (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey IS NULL) AS null_nation
+--------------
+
++---------------+-------+-------------+
+| supplier_rows | in_13 | null_nation |
++---------------+-------+-------------+
+|          1940 |     0 |          67 |
++---------------+-------+-------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT 'N04 SET NULL on UPDATE parent pk 1 -> 101 (expect 72 more child rows -> NULL)' AS case_id
+--------------
+
++-------------------------------------------------------------------------------+
+| case_id                                                                       |
++-------------------------------------------------------------------------------+
+| N04 SET NULL on UPDATE parent pk 1 -> 101 (expect 72 more child rows -> NULL) |
++-------------------------------------------------------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+UPDATE e04_nation SET n_nationkey = 101 WHERE n_nationkey = 1
+--------------
+
+Query OK, 1 row affected (0.093 sec)
+Rows matched: 1  Changed: 1  Warnings: 0
+
+--------------
+SELECT (SELECT COUNT(*) FROM e04_supplier) AS supplier_rows, (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey IN (1, 101)) AS in_1_or_101,
+       (SELECT COUNT(*) FROM e04_supplier WHERE s_nationkey IS NULL) AS null_nation
+--------------
+
++---------------+-------------+-------------+
+| supplier_rows | in_1_or_101 | null_nation |
++---------------+-------------+-------------+
+|          1940 |           0 |         139 |
++---------------+-------------+-------------+
+1 row in set (0.025 sec)
+
+--------------
+--   变成 NULL 的正好是金表中 nation 13 与 nation 1 的供应商
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT g.s_nationkey AS gold_nation, COUNT(*) AS now_null FROM e04_supplier e JOIN supplier g ON g.s_suppkey = e.s_suppkey
+ WHERE e.s_nationkey IS NULL GROUP BY g.s_nationkey ORDER BY g.s_nationkey
+--------------
+
++-------------+----------+
+| gold_nation | now_null |
++-------------+----------+
+|           1 |       72 |
+|          13 |       67 |
++-------------+----------+
+2 rows in set (0.049 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:50:55 +0800 | exit=0 | wall=2s | log=logs/exp04/t3f_set_null_err.log

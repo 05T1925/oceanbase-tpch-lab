@@ -1,0 +1,68 @@
+-- run_sql.sh | start=2026-11-17 11:46:59 +0800 | sql=sql/exp04/t1_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 4 章 · T1（故意报错）：指导书 §2.1 步骤 2 给出的非空约束语法 "alter table 表名 alter column 字段名 set not null"
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   这是 PostgreSQL / openGauss 的语法，MySQL 模式下预期语法错误；MySQL 用 MODIFY（见 t1c）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp04/t1_err.sql（-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:47:00 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ALTER COLUMN s_address SET NOT NULL
+--------------
+
+ERROR 1064 (42000) at line 6: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'NOT NULL' at line 1
+--------------
+-- MySQL 的 ALTER COLUMN 只能设置/删除默认值：这两句应成功（随后恢复原默认值，不改变 t1c 的最终结构）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ALTER COLUMN s_comment DROP DEFAULT
+--------------
+
+Query OK, 0 rows affected (0.267 sec)
+
+--------------
+ALTER TABLE e04_supplier2 ALTER COLUMN s_comment SET DEFAULT ''
+--------------
+
+Query OK, 0 rows affected (0.153 sec)
+
+--------------
+SELECT column_name, is_nullable, column_default FROM information_schema.COLUMNS
+ WHERE table_schema = DATABASE() AND table_name = 'e04_supplier2' AND column_name IN ('s_address', 's_comment')
+--------------
+
++-------------+-------------+----------------+
+| column_name | is_nullable | column_default |
++-------------+-------------+----------------+
+| s_address   | NO          | NULL           |
+| s_comment   | NO          |                |
++-------------+-------------+----------------+
+2 rows in set (0.059 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:47:01 +0800 | exit=0 | wall=2s | log=logs/exp04/t1_err.log
