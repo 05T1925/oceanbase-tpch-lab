@@ -1,0 +1,25 @@
+-- t1_env | 2026-11-17 14:43:07 +0800
+$ java -version
+openjdk version "21.0.10" 2026-01-20 LTS
+OpenJDK Runtime Environment Microsoft-13106404 (build 21.0.10+7-LTS)
+OpenJDK 64-Bit Server VM Microsoft-13106404 (build 21.0.10+7-LTS, mixed mode, sharing)
+$ javac -version
+javac 21.0.10
+JAVA_HOME=C:\Users\28641\.jdk\jdk-21.0.10
+java  → /c/Users/28641/.jdk/jdk-21.0.10/bin/java
+javac → /c/Users/28641/.jdk/jdk-21.0.10/bin/javac
+$ mvn -v（未使用，仅记录）
+Apache Maven 3.9.16 (2bdd9fddda4b155ebf8000e807eb73fd829a51d5)
+Maven home: C:\Users\28641\AppData\Local\Programs\Apache\Maven\apache-maven-3.9.16
+Java version: 21.0.10, vendor: Microsoft, runtime: C:\Users\28641\.jdk\jdk-21.0.10
+$ uname -a
+MINGW64_NT-10.0-26200 05T-1925 3.6.9-b4195d69.x86_64 2026-06-06 17:49 UTC x86_64 Msys
+$ grep -E "MemTotal|MemFree" /proc/meminfo（宿主内存，Git Bash 的 /proc 映射）
+MemTotal:       16386584 kB
+MemFree:          750520 kB
+$ sha1sum lib/*.jar（由 fetch_driver.sh 下载并校验）
+b1bc0f47bcad26ad5f9bceefb63fcb920d868fca *lib/mysql-connector-j-8.4.0.jar
+ff471325103e1413c4296f46ce6da9973d15fe68 *lib/oceanbase-client-2.4.19.jar
+$ unzip -l <jar>：本地库（.dll/.so/.dylib/.jnilib）与 class 文件个数（判断是否纯 Java 的 Type 4 驱动）
+lib/mysql-connector-j-8.4.0.jar  native_libs=0  classes=1078  services=com.mysql.cj.jdbc.Driver
+lib/oceanbase-client-2.4.19.jar  native_libs=0  classes=423  services=com.oceanbase.jdbc.Driver

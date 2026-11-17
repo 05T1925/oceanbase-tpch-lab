@@ -1,0 +1,21 @@
+
+-- build | 2026-11-17 14:43:11 +0800
+$ javac -encoding UTF-8 --release 21 -Xlint:all -d out/main src/exp05/Db.java src/exp05/Out.java src/exp05/SqlErrors.java src/exp05/TpchJdbcDemo.java
+src\exp05\TpchJdbcDemo.java:199: ¾¯¸æ: [try] ²»ÄÜÔÚÏàÓ¦µÄ try Óï¾äµÄÕıÎÄÖĞÒıÓÃ¿É×Ô¶¯½áÊøµÄ×ÊÔ´s
+        try (Connection s = db.openAs(db.database, "root", db.password())) {
+                        ^
+1 ¸ö¾¯¸æ
+javac exit=0
+ç”Ÿæˆçš„ classï¼š
+out/main/exp05/Db.class
+out/main/exp05/Out$RowFn.class
+out/main/exp05/Out.class
+out/main/exp05/SqlErrors$Action.class
+out/main/exp05/SqlErrors$Info.class
+out/main/exp05/SqlErrors$Scope.class
+out/main/exp05/SqlErrors.class
+out/main/exp05/TpchJdbcDemo$Body.class
+out/main/exp05/TpchJdbcDemo$Handling.class
+out/main/exp05/TpchJdbcDemo$TxBody.class
+out/main/exp05/TpchJdbcDemo.class
+-- end 2026-11-17 14:43:15 +0800 rc=0

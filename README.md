@@ -78,3 +78,25 @@ bash scripts/clean_copies.sh                                   # 收尾：删除
 - harness 每个场景输出 `logs/exp09/<场景>.md`（时序表 + 人工复现步骤）、`.log`（原始结果）和 `sql/exp09/<场景>_session1.sql` 等（两三个终端人工复现用）；场景开头按金表重置用到的 e09_ 行，结束时所有会话 ROLLBACK 并断开。
 - 连接一律 `autocommit=True`，事务显式 `START TRANSACTION`；持锁方先 `SET ob_query_timeout = 120000000`。
 - `t7_global_isolation` 会临时修改租户级 `GLOBAL transaction_isolation` 并在场景内恢复（teardown 再兜底一次）。
+
+## 第 5 章 JDBC 实验（P5）复现
+
+前提：JDK 21（`java`、`javac` 在 PATH 中）；能访问 Maven Central。JVM 固定 `-Xmx256m` 与 UTF-8 输出参数（见 `java/run.sh`）。
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+
+bash java/fetch_driver.sh            # 下载 MySQL Connector/J 8.4.0 与 OceanBase Connector/J 2.4.19 到 java/lib/，比对 SHA-1（jar 不入库）
+bash java/build.sh                   # javac → java/out/main/；同时写 logs/exp05/t1_env.log、build.log
+bash java/run.sh mysql --keep        # 主驱动完整演示 5.0～5.10，日志 logs/exp05/run_mysql_<时间>.log；--keep 保留 e05_ 表
+bash scripts/run_sql.sh sql/exp05/verify_after_run.sql   # obclient 复核副本状态与 SQL 审计（需紧接 --keep 运行）
+bash scripts/run_sql.sh sql/exp05/verify_queries.sql     # obclient 复核查询与注入对照（只读金表）
+bash java/run.sh oceanbase           # 对照驱动（同一程序，只换 URL 前缀）；结束时删除 e05_ 表
+python scripts/exp05_compare.py      # 两份日志 → logs/exp05/driver_compare.md
+bash java/guide/run_guide.sh         # 指导书示例程序原样实测 → logs/exp05/guide_example.log
+bash scripts/clean_copies.sh --dry-run && bash scripts/check_gold.sh
+```
+
+- 连接参数只在 `java/db.properties`（`root@test`，密码沿用 ENV.md）；`run.sh` 的日志首行对密码打码。
+- `run.sh mysql --steps=5.1,5.7` 可只跑部分步骤；`run.sh` 的 classpath 用 `;` 分隔（Windows 版 java）。
+- 程序只写 `e05_` 副本：`e05_customer`、`e05_batch`、`e05_fk_parent`、`e05_fk_child`（`run_guide.sh` 另用 `e05_customer_t1` 并自行删除）；会话级 `SET` 均在用例结束时改回，不改 GLOBAL。

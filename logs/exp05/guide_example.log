@@ -1,0 +1,97 @@
+-- run_guide.sh | 2026-11-17 14:18:23 +0800 | 驱动 mysql-connector-j-8.4.0.jar | 工作目录 java/out/guide
+
+==== [G1] 按指导书：源文件所在目录 javac，然后 java OceanBase ====
+$ cd java/out/guide/OceanBase
+$ export CLASSPATH="<mysql-connector-j-8.4.0.jar>;."     # 指导书用 ':' 分隔（Linux），Windows 版 java 用 ';'
+$ javac -encoding UTF-8 OceanBase.java
+javac exit=0
+$ ls
+OceanBase.class
+OceanBase.java
+$ java OceanBase
+错误: 找不到或无法加载主类 OceanBase
+原因: java.lang.NoClassDefFoundError: OceanBase (wrong name: OceanBase/OceanBase)
+java exit=1
+
+==== [G2] 回到包的上级目录，用全限定类名运行（连接参数仍是指导书原值 root / 12345678 / 库 tpc） ====
+$ cd java/out/guide && java OceanBase.OceanBase
+Loading class `com.mysql.jdbc.Driver'. This is deprecated. The new driver class is `com.mysql.cj.jdbc.Driver'. The driver is automatically registered via the SPI and manual loading of the driver class is generally unnecessary.
+java.sql.SQLSyntaxErrorException: Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+	at com.mysql.cj.jdbc.exceptions.SQLError.createSQLException(SQLError.java:112)
+	at com.mysql.cj.jdbc.exceptions.SQLExceptionsMapping.translateException(SQLExceptionsMapping.java:113)
+	at com.mysql.cj.jdbc.ConnectionImpl.createNewIO(ConnectionImpl.java:861)
+	at com.mysql.cj.jdbc.ConnectionImpl.<init>(ConnectionImpl.java:449)
+	at com.mysql.cj.jdbc.ConnectionImpl.getInstance(ConnectionImpl.java:234)
+	at com.mysql.cj.jdbc.NonRegisteringDriver.connect(NonRegisteringDriver.java:180)
+	at java.sql/java.sql.DriverManager.getConnection(DriverManager.java:683)
+	at java.sql/java.sql.DriverManager.getConnection(DriverManager.java:230)
+	at OceanBase.OceanBase.GetConnection(OceanBase.java:23)
+	at OceanBase.OceanBase.main(OceanBase.java:88)
+java.lang.NullPointerException: Cannot invoke "java.sql.Connection.createStatement()" because "<parameter1>" is null
+	at OceanBase.OceanBase.newStatement(OceanBase.java:78)
+	at OceanBase.OceanBase.main(OceanBase.java:89)
+java.lang.NullPointerException: Cannot invoke "java.sql.Statement.executeUpdate(String)" because "<parameter2>" is null
+	at OceanBase.OceanBase.CreateTable(OceanBase.java:36)
+	at OceanBase.OceanBase.main(OceanBase.java:91)
+java.lang.NullPointerException: Cannot invoke "java.sql.Statement.executeUpdate(String)" because "<parameter2>" is null
+	at OceanBase.OceanBase.InsertData(OceanBase.java:46)
+	at OceanBase.OceanBase.main(OceanBase.java:93)
+java.lang.NullPointerException: Cannot invoke "java.sql.Statement.executeUpdate(String)" because "<parameter2>" is null
+	at OceanBase.OceanBase.UpdateData(OceanBase.java:55)
+	at OceanBase.OceanBase.main(OceanBase.java:95)
+java.lang.NullPointerException: Cannot invoke "java.sql.Statement.executeQuery(String)" because "<parameter2>" is null
+	at OceanBase.OceanBase.PrintData(OceanBase.java:65)
+	at OceanBase.OceanBase.main(OceanBase.java:97)
+java.lang.NullPointerException: Cannot invoke "java.sql.Connection.close()" because "<local1>" is null
+	at OceanBase.OceanBase.main(OceanBase.java:99)
+java exit=0
+
+==== [G3] 指向本实验环境，第 1 次运行 ====
+$ obclient: DROP TABLE IF EXISTS e05_customer_t1   # 保证从空库开始
+exit=0
+$ java -Dob.url=jdbc:mysql://127.0.0.1:2881/tpch_2024212936 -Dob.user=root@test -Dob.password=****** -Dob.table=e05_customer_t1 OceanBase.OceanBase
+Loading class `com.mysql.jdbc.Driver'. This is deprecated. The new driver class is `com.mysql.cj.jdbc.Driver'. The driver is automatically registered via the SPI and manual loading of the driver class is generally unnecessary.
+true
+name: new data id: 1
+java exit=0
+
+==== [G4] 原样第 2 次运行（不幂等） ====
+$ java -Dob.url=jdbc:mysql://127.0.0.1:2881/tpch_2024212936 -Dob.user=root@test -Dob.password=****** -Dob.table=e05_customer_t1 OceanBase.OceanBase
+Loading class `com.mysql.jdbc.Driver'. This is deprecated. The new driver class is `com.mysql.cj.jdbc.Driver'. The driver is automatically registered via the SPI and manual loading of the driver class is generally unnecessary.
+true
+java.sql.SQLSyntaxErrorException: Table 'e05_customer_t1' already exists
+	at com.mysql.cj.jdbc.exceptions.SQLError.createSQLException(SQLError.java:112)
+	at com.mysql.cj.jdbc.exceptions.SQLExceptionsMapping.translateException(SQLExceptionsMapping.java:113)
+	at com.mysql.cj.jdbc.StatementImpl.executeUpdateInternal(StatementImpl.java:1454)
+	at com.mysql.cj.jdbc.StatementImpl.executeLargeUpdate(StatementImpl.java:2185)
+	at com.mysql.cj.jdbc.StatementImpl.executeUpdate(StatementImpl.java:1331)
+	at OceanBase.OceanBase.CreateTable(OceanBase.java:36)
+	at OceanBase.OceanBase.main(OceanBase.java:91)
+name: new data id: 1
+name: new data id: 1
+java exit=0
+
+==== [G5] obclient 侧查看表结构与内容 ====
+*************************** 1. row ***************************
+       Table: e05_customer_t1
+Create Table: CREATE TABLE `e05_customer_t1` (
+  `c_customer_sk` int(11) DEFAULT NULL,
+  `c_customer_name` varchar(32) DEFAULT NULL
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0
++---------------+-----------------+
+| c_customer_sk | c_customer_name |
++---------------+-----------------+
+|             1 | new data        |
+|             1 | new data        |
++---------------+-----------------+
++------+-------------+
+| cnt  | distinct_sk |
++------+-------------+
+|    2 |           1 |
++------+-------------+
+exit=0
+
+==== [G6] 清理 ====
+exit=0
+
+-- end 2026-11-17 14:18:29 +0800

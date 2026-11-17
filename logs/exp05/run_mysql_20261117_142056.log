@@ -1,0 +1,763 @@
+-- run.sh | 2026-11-17 14:20:56 +0800 | driver=mysql (lib/mysql-connector-j-8.4.0.jar) | url=jdbc:mysql://127.0.0.1:2881/tpch_2024212936?characterEncoding=utf8 | user=root@test | password=****** | main=exp05.TpchJdbcDemo | args=--keep
+-- cmd: java -Xmx256m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dexp05.props=db.properties -cp "out/main;lib/mysql-connector-j-8.4.0.jar" exp05.TpchJdbcDemo mysql --keep
+
+==== [5.0] 运行环境 ====
+时间        : 2026-11-17T14:20:56.980188+08:00[Asia/Shanghai]
+Java        : 21.0.10（OpenJDK 64-Bit Server VM，Microsoft）
+操作系统    : Windows 11 10.0
+编码        : file.encoding=UTF-8 stdout.encoding=UTF-8 native.encoding=GBK defaultCharset=UTF-8
+JVM 时区    : Asia/Shanghai
+最大堆      : 256 MiB（run.sh 固定 -Xmx256m）
+宿主空闲内存: 1.01 GiB / 共 15.63 GiB
+驱动参数    : mysql；--keep=true
+DriverManager 已自动注册的驱动（ServiceLoader 读取 META-INF/services/java.sql.Driver）：
+  com.mysql.cj.jdbc.Driver 8.4  jar=file:/C:/Users/28641/Desktop/%e5%a4%a7%e4%b8%89%e4%b8%8a/%e6%95%b0%e6%8d%ae%e5%ba%93%e7%b3%bb%e7%bb%9f%e5%8e%9f%e7%90%86/Experiment/lab/java/lib/mysql-connector-j-8.4.0.jar
+SUMMARY|env.java|21.0.10
+SUMMARY|env.drivers|[com.mysql.cj.jdbc.Driver]
+
+==== [5.1] 连接与元数据 ====
+
+---- DriverManager.getConnection(url, user, password)，未调用 Class.forName
+URL : jdbc:mysql://127.0.0.1:2881/tpch_2024212936?characterEncoding=utf8
+用户: root@test；密码: ******（10 位，见 db.properties）
+建立主会话耗时: 541.652 ms（另建一个独立会话 v 用于回查和制造并发）
+主会话 CONNECTION_ID = 3221505959；回查会话 CONNECTION_ID = 3221505960
+
+---- DatabaseMetaData（驱动视角）
+getDatabaseProductName    = MySQL
+getDatabaseProductVersion = 5.7.25（major.minor = 5.7）
+getDriverName / Version   = MySQL Connector/J / mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4)
+JDBC 规范版本             = 4.2
+getURL                    = jdbc:mysql://127.0.0.1:2881/tpch_2024212936?characterEncoding=utf8
+getUserName               = root@172.17.0.1
+supportsBatchUpdates      = true；supportsTransactions = true
+getDefaultTransactionIsolation = REPEATABLE_READ
+supportsTransactionIsolationLevel：RU=true RC=true RR=true SER=true
+SUMMARY|meta.product|MySQL 5.7.25
+SUMMARY|meta.driver|MySQL Connector/J mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4)
+SUMMARY|meta.user|root@172.17.0.1
+SUMMARY|meta.supportsRU|true
+SUMMARY|meta.defaultIsolation|REPEATABLE_READ
+
+---- 服务端视角
+SQL : SELECT VERSION() AS version, CURRENT_USER() AS cur_user, USER() AS login_user, DATABASE() AS db, CONNECTION_ID() AS conn_id
+| version | cur_user | login_user | db | conn_id |
+| 5.7.25-OceanBase_CE-v4.2.1.7 | root@% | root@172.17.0.1 | tpch_2024212936 | 3221505959 |
+行数: 1
+耗时: 4.064 ms
+SQL : SHOW TENANT
+| Current_tenant_name |
+| test |
+行数: 1
+耗时: 9.712 ms
+SQL : SELECT @@autocommit AS ac, @@transaction_isolation AS iso, @@ob_query_timeout AS qt, @@character_set_client AS cs_client, @@character_set_results AS cs_results, @@collation_connection AS coll, @@time_zone AS tz, @@system_time_zone AS sys_tz
+| ac | iso | qt | cs_client | cs_results | coll | tz | sys_tz |
+| 1 | READ-COMMITTED | 10000000 | utf8mb4 | null | utf8mb4_general_ci | +08:00 | +00:00 |
+行数: 1
+耗时: 8.405 ms
+SUMMARY|server.version|5.7.25-OceanBase_CE-v4.2.1.7
+SUMMARY|server.user|root@172.17.0.1
+
+---- 默认事务设置
+getAutoCommit() = true；@@autocommit = 1
+getTransactionIsolation() = READ_COMMITTED；@@transaction_isolation = READ-COMMITTED
+SUMMARY|default.autocommit|true
+SUMMARY|default.isolation|READ_COMMITTED
+
+---- 对照：用户名只写 root（不带 @租户），即指导书示例的写法——直连 OBServer 时进入 sys 租户（只读查询）
+root / 空密码 / 库 oceanbase → 连接成功（sys 租户 root 为空密码，见 ENV.md §3）
+SQL : SHOW TENANT
+| Current_tenant_name |
+| sys |
+行数: 1
+耗时: 8.155 ms
+SQL : SELECT CURRENT_USER() AS cur_user, USER() AS login_user, DATABASE() AS db
+| cur_user | login_user | db |
+| root@% | root@172.17.0.1 | oceanbase |
+行数: 1
+耗时: 5.893 ms
+SUMMARY|user_without_tenant|tenant=sys
+root / test 租户的密码 / 库 tpch_2024212936 → 异常类=java.sql.SQLSyntaxErrorException | SQLState=42000 | ErrorCode=1045 | 分类=认证失败 | 范围=CONNECTION | 建议=连接/认证问题：检查连接参数后重连
+      Message=Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+SUMMARY|user_without_tenant.test_pwd|42000/1045
+
+---- setTransactionIsolation 逐级尝试（先设 SERIALIZABLE 再设 READ_UNCOMMITTED，区分"拒绝"与"映射为 RC"）
+set SERIALIZABLE     → 成功
+      之后 getTransactionIsolation() = SERIALIZABLE，@@transaction_isolation = SERIALIZABLE
+SUMMARY|iso.ru|SQLException 0A000/1235
+set READ_UNCOMMITTED → 失败：异常类=java.sql.SQLException | SQLState=0A000 | ErrorCode=1235 | 分类=服务端不支持 | 范围=STATEMENT | 建议=服务端不支持该功能：换用支持的写法
+      Message=isolation level is not supported
+      之后 getTransactionIsolation() = SERIALIZABLE，@@transaction_isolation = SERIALIZABLE
+SUMMARY|iso.after_ru|SERIALIZABLE
+set REPEATABLE_READ  → 成功
+      之后 getTransactionIsolation() = REPEATABLE_READ，@@transaction_isolation = REPEATABLE-READ
+set READ_COMMITTED   → 成功
+      之后 getTransactionIsolation() = READ_COMMITTED，@@transaction_isolation = READ-COMMITTED
+SQL : SET ob_query_timeout = 60000000  → 成功，2.931 ms
+SQL : SET ob_query_timeout = 60000000  → 成功，1.976 ms
+
+==== [5.2] 参数化查询（PreparedStatement）与 ResultSetMetaData ====
+
+---- Q1 某国家、余额高于给定值的供应商（同一个 PreparedStatement 换参数执行两次）
+SQL : SELECT s.s_suppkey, s.s_name, n.n_name, s.s_acctbal FROM supplier s JOIN nation n ON s.s_nationkey = n.n_nationkey WHERE n.n_name = ? AND s.s_acctbal > ? ORDER BY s.s_acctbal DESC, s.s_suppkey
+参数: [JAPAN, 5000.00]
+ResultSetMetaData（列标签 | 数据库类型 | JDBC 类型 | 精度,小数位 | Java 类）：
+  s_suppkey      | INT        | INTEGER   | 10,0 | java.lang.Integer
+  s_name         | CHAR       | CHAR      | 25,0 | java.lang.String
+  n_name         | CHAR       | CHAR      | 25,0 | java.lang.String
+  s_acctbal      | DECIMAL    | DECIMAL   | 15,2 | java.math.BigDecimal
+| s_suppkey | s_name | n_name | s_acctbal |
+| 1614 | Supplier#000001614 | JAPAN | 9896.02 |
+| 175 | Supplier#000000175 | JAPAN | 9845.98 |
+| 143 | Supplier#000000143 | JAPAN | 9658.99 |
+| 173 | Supplier#000000173 | JAPAN | 9583.11 |
+| 1271 | Supplier#000001271 | JAPAN | 9480.47 |
+| …（只显示前 5 行） |
+行数: 42
+耗时 18.301 ms；Java 端校验：行数=42，Σs_suppkey=44039，Σs_acctbal=317128.81（obclient 复核见 verify_queries.sql）
+SUMMARY|q1.JAPAN|42 rows, sumkey=44039, sumbal=317128.81
+SQL : SELECT s.s_suppkey, s.s_name, n.n_name, s.s_acctbal FROM supplier s JOIN nation n ON s.s_nationkey = n.n_nationkey WHERE n.n_name = ? AND s.s_acctbal > ? ORDER BY s.s_acctbal DESC, s.s_suppkey
+参数: [GERMANY, 5000.00]
+| s_suppkey | s_name | n_name | s_acctbal |
+| 896 | Supplier#000000896 | GERMANY | 9880.72 |
+| 1286 | Supplier#000001286 | GERMANY | 9870.78 |
+| 437 | Supplier#000000437 | GERMANY | 9807.53 |
+| 135 | Supplier#000000135 | GERMANY | 9767.99 |
+| 44 | Supplier#000000044 | GERMANY | 9759.38 |
+| …（只显示前 5 行） |
+行数: 34
+耗时 5.391 ms；Java 端校验：行数=34，Σs_suppkey=24290，Σs_acctbal=246941.34（obclient 复核见 verify_queries.sql）
+SUMMARY|q1.GERMANY|34 rows, sumkey=24290, sumbal=246941.34
+
+---- Q2 某客户的订单总数，以及最近 N 笔订单各有几条明细
+客户 10 的订单数 = 22（基线 07-2.3.4：22 单）
+SUMMARY|q2.orders_of_10|22
+SQL : SELECT o.o_orderkey, o.o_orderdate, o.o_orderstatus, o.o_totalprice, COUNT(*) AS line_cnt, SUM(l.l_quantity) AS qty FROM orders o JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE o.o_custkey = ? GROUP BY o.o_orderkey, o.o_orderdate, o.o_orderstatus, o.o_totalprice ORDER BY o.o_orderdate DESC, o.o_orderkey DESC LIMIT ?
+参数: [10, 5]
+ResultSetMetaData（列标签 | 数据库类型 | JDBC 类型 | 精度,小数位 | Java 类）：
+  o_orderkey     | INT        | INTEGER   | 10,0 | java.lang.Integer
+  o_orderdate    | DATE       | DATE      | 10,0 | java.sql.Date
+  o_orderstatus  | CHAR       | CHAR      | 1,0 | java.lang.String
+  o_totalprice   | DECIMAL    | DECIMAL   | 15,2 | java.math.BigDecimal
+  line_cnt       | BIGINT     | BIGINT    | 19,0 | java.lang.Long
+  qty            | DECIMAL    | DECIMAL   | 15,2 | java.math.BigDecimal
+| o_orderkey | o_orderdate | o_orderstatus | o_totalprice | line_cnt | qty |
+| 66695 | 2021-06-26 | O | 63855.46 | 2 | 51.00 |
+| 324740 | 2020-10-05 | O | 69177.75 | 3 | 54.00 |
+| 1127620 | 2020-05-10 | O | 198140.04 | 6 | 133.00 |
+| 68579 | 2020-03-19 | O | 219758.81 | 6 | 152.00 |
+| 440964 | 2020-01-06 | O | 153973.83 | 4 | 117.00 |
+行数: 5
+耗时: 33.158 ms
+
+---- Q3 某零件的全部供应商与供应成本
+SQL : SELECT ps.ps_partkey, ps.ps_suppkey, s.s_name, ps.ps_supplycost, ps.ps_availqty FROM partsupp ps JOIN supplier s ON s.s_suppkey = ps.ps_suppkey WHERE ps.ps_partkey = ? ORDER BY ps.ps_supplycost
+参数: [32]
+| ps_partkey | ps_suppkey | s_name | ps_supplycost | ps_availqty |
+| 32 | 533 | Supplier#000000533 | 109.34 | 1 |
+| 32 | 33 | Supplier#000000033 | 406.03 | 1 |
+| 32 | 1033 | Supplier#000001033 | 747.14 | 1 |
+| 32 | 1533 | Supplier#000001533 | 856.09 | 1 |
+行数: 4
+耗时: 5.278 ms
+
+---- DATE 列：订单 1 的 o_orderdate 用多种 getter 读取，检查有无时区偏移
+SQL : SELECT o_orderdate, CAST(o_orderdate AS CHAR) AS as_text FROM orders WHERE o_orderkey = ?
+参数: [1]
+getString        = 2019-01-02
+getDate          = 2019-01-02（epoch ms = 1546358400000，即 JVM 时区 Asia/Shanghai 的当天零点）
+getObject        = 2019-01-02（java.sql.Date）
+getObject(LocalDate) = 2019-01-02
+getTimestamp     = 2019-01-02 00:00:00.0
+服务端 CAST AS CHAR = 2019-01-02；服务端 @@time_zone = +08:00
+SUMMARY|date.order1|2019-01-02 / getDate=2019-01-02 / LocalDate=2019-01-02
+
+==== [5.3] 增删改（只在副本 e05_customer 上） ====
+
+---- 幂等准备副本：DROP IF EXISTS → CREATE … LIKE → INSERT … SELECT → 加 CHECK
+SQL : DROP TABLE IF EXISTS e05_customer  → 成功，34.409 ms
+SQL : CREATE TABLE e05_customer LIKE customer  → 成功，153.709 ms
+SQL : INSERT INTO e05_customer SELECT * FROM customer
+影响行数: 30000 | 耗时: 665.402 ms
+SQL : ALTER TABLE e05_customer ADD CONSTRAINT ck_e05_customer_acctbal CHECK (c_acctbal BETWEEN -1000 AND 10000)  → 成功，503.016 ms
+副本上的约束（E14：LIKE 复制主键、不复制外键；CHECK 为本步新加，业务含义"余额在 [-1000, 10000] 内"）：
+SQL : SELECT constraint_name, constraint_type FROM information_schema.TABLE_CONSTRAINTS WHERE table_schema = DATABASE() AND table_name = 'e05_customer' ORDER BY constraint_type
+| constraint_name | constraint_type |
+| ck_e05_customer_acctbal | CHECK |
+| PRIMARY | PRIMARY KEY |
+行数: 2
+耗时: 20.252 ms
+SQL : SELECT COUNT(*) AS cnt, SUM(c_acctbal) AS sum_bal FROM e05_customer
+| cnt | sum_bal |
+| 30000 | 133753560.27 |
+行数: 1
+耗时: 18.742 ms
+（金表 customer 基线：30000 行，Σc_acctbal = 133753560.27）
+
+---- INSERT：同一个 PreparedStatement 插入 3 个新客户（含中文）
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [30001, Customer#000030001, JDBC 测试地址 30001, 0, 10-555-000-0001, 100.00, BUILDING, JDBC 插入的中文备注：客户30001]
+影响行数: 1 | 耗时: 29.996 ms
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [30002, Customer#000030002, JDBC 测试地址 30002, 0, 10-555-000-0002, 100.00, BUILDING, JDBC 插入的中文备注：客户30002]
+影响行数: 1 | 耗时: 19.501 ms
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [30003, Customer#000030003, JDBC 测试地址 30003, 0, 10-555-000-0003, 100.00, BUILDING, JDBC 插入的中文备注：客户30003]
+影响行数: 1 | 耗时: 26.063 ms
+回查（独立会话 v）：
+SQL : SELECT c_custkey, c_name, c_phone, c_acctbal, c_comment, CHAR_LENGTH(c_comment) AS chars, LENGTH(c_comment) AS bytes FROM e05_customer WHERE c_custkey > 30000 ORDER BY c_custkey
+| c_custkey | c_name | c_phone | c_acctbal | c_comment | chars | bytes |
+| 30001 | Customer#000030001 | 10-555-000-0001 | 100.00 | JDBC 插入的中文备注：客户30001 | 20 | 40 |
+| 30002 | Customer#000030002 | 10-555-000-0002 | 100.00 | JDBC 插入的中文备注：客户30002 | 20 | 40 |
+| 30003 | Customer#000030003 | 10-555-000-0003 | 100.00 | JDBC 插入的中文备注：客户30003 | 20 | 40 |
+行数: 3
+耗时: 20.264 ms
+SUMMARY|crud.insert|3
+
+---- UPDATE ①：单行（改余额与备注）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ?, c_comment = ? WHERE c_custkey = ?
+参数: [250.50, 已更新：JDBC 单行 UPDATE, 30001]
+影响行数: 1 | 耗时: 22.481 ms
+SQL : SELECT c_custkey, c_acctbal, c_comment FROM e05_customer WHERE c_custkey = ?
+参数: [30001]
+| c_custkey | c_acctbal | c_comment |
+| 30001 | 350.50 | 已更新：JDBC 单行 UPDATE |
+行数: 1
+耗时: 11.435 ms
+
+---- UPDATE ②：多行——BUILDING 细分市场中余额为负的客户每人补贴 50.00
+执行前：符合条件 617 行，余额合计 -297248.65（金表同条件：617 行，-297248.65）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ? WHERE c_mktsegment = ? AND c_acctbal < 0
+参数: [50.00, BUILDING]
+影响行数: 617 | 耗时: 103.657 ms
+全表余额合计 133754110.77 → 133784960.77，增量 30850.00（应为 50.00 × 617 = 30850.00）
+SUMMARY|crud.update_multi|617 rows, delta=30850.00
+
+---- UPDATE ③：值不变的更新——JDBC 返回的是"匹配行数"还是"实际改变行数"
+SQL : UPDATE e05_customer SET c_mktsegment = c_mktsegment WHERE c_custkey BETWEEN ? AND ?
+参数: [1, 10]
+影响行数: 10 | 耗时: 29.026 ms
+executeUpdate 返回 10（10 行匹配、0 行实际改变；obclient 对同一语句显示 Rows matched: 10  Changed: 0）
+SUMMARY|crud.update_noop_returns|10
+
+---- DELETE ①：删除刚插入的 30002、30003
+SQL : DELETE FROM e05_customer WHERE c_custkey BETWEEN ? AND ?
+参数: [30002, 30003]
+影响行数: 2 | 耗时: 24.748 ms
+
+---- DELETE ②：删除从未下过单、且余额低于 -900 的客户（子查询读金表 orders，只读）
+执行前用同一条件计数：84 行
+SQL : DELETE FROM e05_customer WHERE c_acctbal < ? AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.o_custkey = e05_customer.c_custkey)
+参数: [-900]
+影响行数: 84 | 耗时: 58.705 ms
+回查：
+SQL : SELECT COUNT(*) AS cnt, SUM(c_acctbal) AS sum_bal, SUM(c_custkey > 30000) AS new_rows FROM e05_customer
+| cnt | sum_bal | new_rows |
+| 29917 | 133864213.42 | 1 |
+行数: 1
+耗时: 32.070 ms
+预期行数 = 30000 + 3 - 2 - 84 = 29917
+SUMMARY|crud.delete|2 + 84 (expect 84)
+SUMMARY|crud.final_rows|29917
+（副本初始合计 133753560.27）
+
+==== [5.4] 事务：两个客户之间转账（同一事务内一扣一加） ====
+副本上的 CHECK：c_acctbal BETWEEN -1000 AND 10000。客户 45 的余额 9983.38，再转入 500 会越过上限。
+
+---- (a) 正常：3 → 2 转 500.00，commit
+转账前（v 回查）：3 = 7498.12，2 = 121.65，合计 = 7619.77
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal - ? WHERE c_custkey = ?
+参数: [500.00, 3]
+影响行数: 1 | 耗时: 13.445 ms
+扣款后服务端事务状态：tx_id=1067399 state=IMPLICIT_ACTIVE isolation=READ COMMITTED
+此刻独立会话 v 读到 3 的余额 = 7498.12（未提交的扣款对其他会话不可见）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ? WHERE c_custkey = ?
+参数: [500.00, 2]
+影响行数: 1 | 耗时: 14.370 ms
+commit() 成功
+转账后（v 回查）：3 = 6998.12，2 = 621.65，合计 = 7619.77；合计变化 0.00
+SUMMARY|txn.(a)|3:7498.12->6998.12, 2:121.65->621.65, sumDelta=0.00
+
+---- (b) 出错：3 → 45 转 500.00，第二条 UPDATE 违反 CHECK（3819）→ catch 中 rollback()
+转账前（v 回查）：3 = 6998.12，45 = 9983.38，合计 = 16981.50
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal - ? WHERE c_custkey = ?
+参数: [500.00, 3]
+影响行数: 1 | 耗时: 2.946 ms
+扣款后服务端事务状态：tx_id=1067400 state=IMPLICIT_ACTIVE isolation=READ COMMITTED
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ? WHERE c_custkey = ?
+参数: [500.00, 45]
+捕获异常：异常类=java.sql.SQLException | SQLState=HY000 | ErrorCode=3819 | 分类=CHECK 约束违例 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=check constraint violated
+出错后、处理前的服务端事务状态：tx_id=1067400 state=IMPLICIT_ACTIVE isolation=READ COMMITTED（扣款那条语句的修改仍在这个事务里）
+→ catch 中 rollback()
+转账后（v 回查）：3 = 6998.12，45 = 9983.38，合计 = 16981.50；合计变化 0.00
+SUMMARY|txn.(b)|3:6998.12->6998.12, 45:9983.38->9983.38, sumDelta=0.00
+
+---- (b') 出错：3 → 99999（不存在）转 500.00，影响行数 0 → 应用主动抛错 → rollback()
+转账前（v 回查）：3 = 6998.12，99999 = null，合计 = 6998.12
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal - ? WHERE c_custkey = ?
+参数: [500.00, 3]
+影响行数: 1 | 耗时: 2.985 ms
+扣款后服务端事务状态：tx_id=1067401 state=IMPLICIT_ACTIVE isolation=READ COMMITTED
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ? WHERE c_custkey = ?
+参数: [500.00, 99999]
+影响行数: 0 | 耗时: 2.399 ms
+捕获异常：异常类=java.sql.SQLException | SQLState=02000 | ErrorCode=0 | 分类=应用层检查失败（影响行数为 0） | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=转入账户 99999 不存在（影响行数 0）
+出错后、处理前的服务端事务状态：tx_id=1067401 state=IMPLICIT_ACTIVE isolation=READ COMMITTED（扣款那条语句的修改仍在这个事务里）
+→ catch 中 rollback()
+转账后（v 回查）：3 = 6998.12，99999 = null，合计 = 6998.12；合计变化 0.00
+SUMMARY|txn.(b')|3:6998.12->6998.12, 99999:null->null, sumDelta=0.00
+
+---- (c) 反例：同 (b)，但 catch 里吞掉异常后直接 commit()
+转账前（v 回查）：3 = 6998.12，45 = 9983.38，合计 = 16981.50
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal - ? WHERE c_custkey = ?
+参数: [500.00, 3]
+影响行数: 1 | 耗时: 3.590 ms
+扣款后服务端事务状态：tx_id=1067402 state=IMPLICIT_ACTIVE isolation=READ COMMITTED
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + ? WHERE c_custkey = ?
+参数: [500.00, 45]
+捕获异常：异常类=java.sql.SQLException | SQLState=HY000 | ErrorCode=3819 | 分类=CHECK 约束违例 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=check constraint violated
+出错后、处理前的服务端事务状态：tx_id=1067402 state=IMPLICIT_ACTIVE isolation=READ COMMITTED（扣款那条语句的修改仍在这个事务里）
+→ 反例：吞掉异常，继续 commit()
+commit() 成功，没有任何报错
+转账后（v 回查）：3 = 6498.12，45 = 9983.38，合计 = 16481.50；合计变化 -500.00
+SUMMARY|txn.(c)|3:6998.12->6498.12, 45:9983.38->9983.38, sumDelta=-500.00
+
+---- 三个账户的最终余额（独立会话 v）
+SQL : SELECT c_custkey, c_acctbal FROM e05_customer WHERE c_custkey IN (2, 3, 45) ORDER BY c_custkey
+| c_custkey | c_acctbal |
+| 2 | 621.65 |
+| 3 | 6498.12 |
+| 45 | 9983.38 |
+行数: 3
+耗时: 12.141 ms
+初值（金表）：2 = 121.65，3 = 7498.12，45 = 9983.38。预期：2 = 621.65（a）；3 = 6498.12（a 与 c 各扣 500）；45 不变。
+
+==== [5.5] 批处理：同一张空表 e05_batch，每档 1000 行，各 3 次取中位数 ====
+宿主空闲内存: 0.52 GiB / 共 15.63 GiB
+SQL : DROP TABLE IF EXISTS e05_batch  → 成功，37.136 ms
+SQL : CREATE TABLE e05_batch (id INT PRIMARY KEY, k INT NOT NULL, v VARCHAR(64) NOT NULL, amt DECIMAL(12,2) NOT NULL, d DATE NOT NULL)  → 成功，220.745 ms
+插入语句：INSERT INTO e05_batch (id, k, v, amt, d) VALUES (?, ?, ?, ?, ?)
+口径：客户端 System.nanoTime() 计时，从第一条语句发出到 commit/executeBatch 返回；每次运行前由会话 v 清空表；5 档轮流执行（第 1 轮 ①②③④④'，第 2 轮 …），减少时间漂移的影响；正式运行前每档先预热 100 行（不计时）。
+SQL : SET ob_query_timeout = 60000000  → 成功，3.306 ms
+rewrite 连接 URL：jdbc:mysql://127.0.0.1:2881/tpch_2024212936?characterEncoding=utf8&rewriteBatchedStatements=true，CONNECTION_ID = 3221505981
+
+---- 第 1 轮
+① autocommit=true，逐条 executeUpdate：15067.214 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1000 个，affected 1000，单条平均 602 µs，合计 601693 µs；COMMIT 语句 0 条，耗时 null µs
+② autocommit=false，逐条 executeUpdate，最后 1 次 commit：1352.438 ms（其中 commit() 13.985 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 190 µs，合计 189514 µs；COMMIT 语句 1 条，耗时 495 µs
+    [③] executeBatch 返回数组：长度 1000，取值分布 {1=1000}（-2 = Statement.SUCCESS_NO_INFO）
+SUMMARY|batch.m3.returns|len=1000 {1=1000}
+③ addBatch/executeBatch（不加 rewriteBatchedStatements），autocommit=false + commit：1199.118 ms（其中 commit() 19.591 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 162 µs，合计 162208 µs；COMMIT 语句 1 条，耗时 732 µs
+    [④] executeBatch 返回数组：长度 1000，取值分布 {-2=1000}（-2 = Statement.SUCCESS_NO_INFO）
+SUMMARY|batch.m4.returns|len=1000 {-2=1000}
+④ 同 ③ + rewriteBatchedStatements=true：65.656 ms（其中 commit() 22.654 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 27750 µs，合计 27750 µs；COMMIT 语句 1 条，耗时 329 µs
+    [④'] executeBatch 返回数组：长度 1000，取值分布 {-2=1000}（-2 = Statement.SUCCESS_NO_INFO）
+SUMMARY|batch.m5.returns|len=1000 {-2=1000}
+④' 同 ④ 但 autocommit=true（补充）：42.014 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 12442 µs，合计 12442 µs；COMMIT 语句 0 条，耗时 null µs
+
+---- 第 2 轮
+① autocommit=true，逐条 executeUpdate：11891.827 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1000 个，affected 1000，单条平均 457 µs，合计 456899 µs；COMMIT 语句 0 条，耗时 null µs
+② autocommit=false，逐条 executeUpdate，最后 1 次 commit：1373.091 ms（其中 commit() 23.570 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 216 µs，合计 215704 µs；COMMIT 语句 1 条，耗时 1196 µs
+③ addBatch/executeBatch（不加 rewriteBatchedStatements），autocommit=false + commit：1326.613 ms（其中 commit() 12.484 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 197 µs，合计 197397 µs；COMMIT 语句 1 条，耗时 714 µs
+④ 同 ③ + rewriteBatchedStatements=true：37.647 ms（其中 commit() 20.867 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 7529 µs，合计 7529 µs；COMMIT 语句 1 条，耗时 274 µs
+④' 同 ④ 但 autocommit=true（补充）：47.506 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 11758 µs，合计 11758 µs；COMMIT 语句 0 条，耗时 null µs
+
+---- 第 3 轮
+① autocommit=true，逐条 executeUpdate：15414.636 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1000 个，affected 1000，单条平均 362 µs，合计 361805 µs；COMMIT 语句 0 条，耗时 null µs
+② autocommit=false，逐条 executeUpdate，最后 1 次 commit：1299.803 ms（其中 commit() 31.811 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 199 µs，合计 199270 µs；COMMIT 语句 1 条，耗时 570 µs
+③ addBatch/executeBatch（不加 rewriteBatchedStatements），autocommit=false + commit：1214.748 ms（其中 commit() 14.984 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1000 条，事务 1 个，affected 1000，单条平均 182 µs，合计 181531 µs；COMMIT 语句 1 条，耗时 450 µs
+④ 同 ③ + rewriteBatchedStatements=true：63.220 ms（其中 commit() 16.907 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 34584 µs，合计 34584 µs；COMMIT 语句 1 条，耗时 388 µs
+④' 同 ④ 但 autocommit=true（补充）：44.051 ms（其中 commit() 0.000 ms）  表内行数=1000
+    服务端审计：INSERT 语句 1 条，事务 1 个，affected 1000，单条平均 19388 µs，合计 19388 µs；COMMIT 语句 0 条，耗时 null µs
+
+---- 汇总（耗时取 3 次中位数；服务端列取第 3 轮的审计）
+| 档 | 3 次耗时 (ms) | 中位数 (ms) | 每行 (ms) | 服务端 INSERT 语句数 | 事务数 | COMMIT 语句数 | 服务端单条平均 (µs) |
+| ① autocommit=true，逐条 executeUpdate | 15067.2 / 11891.8 / 15414.6 | 15067.2 | 15.067 | 1000 | 1000 | 0 | 362 |
+SUMMARY|batch.m1|median=15067.2 ms; runs=[15067.2, 11891.8, 15414.6]; stmts=1000; txs=1000; commits=0; avg_us=362
+| ② autocommit=false，逐条 executeUpdate，最后 1 次 commit | 1352.4 / 1373.1 / 1299.8 | 1352.4 | 1.352 | 1000 | 1 | 1 | 199 |
+SUMMARY|batch.m2|median=1352.4 ms; runs=[1352.4, 1373.1, 1299.8]; stmts=1000; txs=1; commits=1; avg_us=199
+| ③ addBatch/executeBatch（不加 rewriteBatchedStatements），autocommit=false + commit | 1199.1 / 1326.6 / 1214.7 | 1214.7 | 1.215 | 1000 | 1 | 1 | 182 |
+SUMMARY|batch.m3|median=1214.7 ms; runs=[1199.1, 1326.6, 1214.7]; stmts=1000; txs=1; commits=1; avg_us=182
+| ④ 同 ③ + rewriteBatchedStatements=true | 65.7 / 37.6 / 63.2 | 63.2 | 0.063 | 1 | 1 | 1 | 34584 |
+SUMMARY|batch.m4|median=63.2 ms; runs=[65.7, 37.6, 63.2]; stmts=1; txs=1; commits=1; avg_us=34584
+| ④' 同 ④ 但 autocommit=true（补充） | 42.0 / 47.5 / 44.1 | 44.1 | 0.044 | 1 | 1 | 0 | 19388 |
+SUMMARY|batch.m5|median=44.1 ms; runs=[42.0, 47.5, 44.1]; stmts=1; txs=1; commits=0; avg_us=19388
+
+==== [5.6] 异常处理：按 ErrorCode + SQLState 分类（SqlErrors.classify） ====
+每个用例：执行 → 打印异常类 / SQLState / ErrorCode / 分类 / 影响范围 / 建议 → 再执行 SELECT 1 检查连接是否仍可用。
+SQL : DROP TABLE IF EXISTS e05_fk_child  → 成功，25.971 ms
+SQL : DROP TABLE IF EXISTS e05_fk_parent  → 成功，24.827 ms
+SQL : CREATE TABLE e05_fk_parent (id INT PRIMARY KEY, name VARCHAR(20) NOT NULL)  → 成功，125.456 ms
+SQL : CREATE TABLE e05_fk_child (id INT PRIMARY KEY, pid INT NOT NULL, CONSTRAINT fk_e05_child_parent FOREIGN KEY (pid) REFERENCES e05_fk_parent (id))  → 成功，173.719 ms
+SQL : INSERT INTO e05_fk_parent VALUES (?, ?)
+参数: [1, p1]
+影响行数: 1 | 耗时: 29.875 ms
+SQL : INSERT INTO e05_fk_child VALUES (?, ?)
+参数: [1, 1]
+影响行数: 1 | 耗时: 23.381 ms
+
+---- E01 主键重复（插入 c_custkey = 1）
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [1, Customer#000000001, JDBC 测试地址 1, 0, 10-555-000-0001, 100.00, BUILDING, JDBC 插入的中文备注：客户1]
+耗时 3.7 ms；异常类=java.sql.SQLIntegrityConstraintViolationException | SQLState=23000 | ErrorCode=1062 | 分类=主键/唯一键重复 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=Duplicate entry '1' for key 'PRIMARY'
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E01|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1062
+
+---- E02 NOT NULL 违例（c_name = NULL）
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [30010, null, JDBC 测试地址 30010, 0, 10-555-000-0010, 100.00, BUILDING, JDBC 插入的中文备注：客户30010]
+耗时 3.0 ms；异常类=java.sql.SQLIntegrityConstraintViolationException | SQLState=23000 | ErrorCode=1048 | 分类=NOT NULL 违例 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=Column 'c_name' cannot be null
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E02|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1048
+
+---- E03 数据过长（c_phone 21 字符 > CHAR(15)）
+SQL : INSERT INTO e05_customer (c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+参数: [30011, Customer#000030011, JDBC 测试地址 30011, 0, 10-555-000-0011-EXTRA, 100.00, BUILDING, JDBC 插入的中文备注：客户30011]
+耗时 3.5 ms；异常类=com.mysql.cj.jdbc.exceptions.MysqlDataTruncation | SQLState=22001 | ErrorCode=1406 | 分类=数据过长 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=Data truncation: Data too long for column 'c_phone' at row 1
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E03|com.mysql.cj.jdbc.exceptions.MysqlDataTruncation / 22001 / 1406
+
+---- E04 CHECK 违例（余额改为 20000）
+SQL : UPDATE e05_customer SET c_acctbal = ? WHERE c_custkey = ?
+参数: [20000, 1]
+耗时 7.4 ms；异常类=java.sql.SQLException | SQLState=HY000 | ErrorCode=3819 | 分类=CHECK 约束违例 | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=check constraint violated
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E04|java.sql.SQLException / HY000 / 3819
+
+---- E05 外键违例：子表引用不存在的父行
+SQL : INSERT INTO e05_fk_child VALUES (?, ?)
+参数: [2, 99]
+耗时 2.1 ms；异常类=java.sql.SQLIntegrityConstraintViolationException | SQLState=23000 | ErrorCode=1452 | 分类=外键违例（子表无父行） | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=Cannot add or update a child row: a foreign key constraint fails
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E05|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1452
+
+---- E06 外键违例：删除仍被引用的父行
+SQL : DELETE FROM e05_fk_parent WHERE id = ?
+参数: [1]
+耗时 8.4 ms；异常类=java.sql.SQLIntegrityConstraintViolationException | SQLState=23000 | ErrorCode=1451 | 分类=外键违例（父行被引用） | 范围=STATEMENT | 建议=数据/约束问题：修正数据，不要原样重试；事务仍在，由应用决定提交还是回滚
+      Message=Cannot delete or update a parent row: a foreign key constraint fails
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E06|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1451
+
+---- E07 服务端语法错误：execute("SELEC 1")
+SQL : SELEC 1（Statement.execute）
+耗时 2.2 ms；异常类=java.sql.SQLSyntaxErrorException | SQLState=42000 | ErrorCode=1064 | 分类=SQL 语法错误（服务端） | 范围=STATEMENT | 建议=程序错误：修改 SQL 或对象名，重试无意义
+      Message=You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'SELEC 1' at line 1
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E07|java.sql.SQLSyntaxErrorException / 42000 / 1064
+
+---- E08 同一错句改用 executeQuery("SELEC 1")
+SQL : SELEC 1（Statement.executeQuery）
+耗时 0.2 ms；异常类=java.sql.SQLException | SQLState=S1009 | ErrorCode=0 | 分类=驱动端拒绝（未发到服务器） | 范围=CLIENT | 建议=程序错误：修改 SQL 或对象名，重试无意义
+      Message=Statement.executeQuery() cannot issue statements that do not produce result sets.
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E08|java.sql.SQLException / S1009 / 0
+
+---- E09 表不存在
+SQL : SELECT * FROM e05_no_such_table
+耗时 2.7 ms；异常类=java.sql.SQLSyntaxErrorException | SQLState=42S02 | ErrorCode=1146 | 分类=表不存在 | 范围=STATEMENT | 建议=程序错误：修改 SQL 或对象名，重试无意义
+      Message=Table 'tpch_2024212936.e05_no_such_table' doesn't exist
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E09|java.sql.SQLSyntaxErrorException / 42S02 / 1146
+
+---- E10 列不存在
+SQL : SELECT no_such_col FROM e05_customer
+耗时 6.9 ms；异常类=java.sql.SQLSyntaxErrorException | SQLState=42S22 | ErrorCode=1054 | 分类=列不存在 | 范围=STATEMENT | 建议=程序错误：修改 SQL 或对象名，重试无意义
+      Message=Unknown column 'no_such_col' in 'field list'
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E10|java.sql.SQLSyntaxErrorException / 42S22 / 1054
+
+---- E11 setTransactionIsolation(READ_UNCOMMITTED)
+耗时 1.5 ms；异常类=java.sql.SQLException | SQLState=0A000 | ErrorCode=1235 | 分类=服务端不支持 | 范围=STATEMENT | 建议=服务端不支持该功能：换用支持的写法
+      Message=isolation level is not supported
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E11|java.sql.SQLException / 0A000 / 1235
+
+---- E12 密码错误
+耗时 16.7 ms；异常类=java.sql.SQLSyntaxErrorException | SQLState=42000 | ErrorCode=1045 | 分类=认证失败 | 范围=CONNECTION | 建议=连接/认证问题：检查连接参数后重连
+      Message=Access denied for user 'root'@'xxx.xxx.xxx.xxx' (using password: YES)
+SUMMARY|err.E12|java.sql.SQLSyntaxErrorException / 42000 / 1045
+
+---- E13 库名写成指导书的 tpc
+耗时 9.5 ms；异常类=java.sql.SQLSyntaxErrorException | SQLState=42000 | ErrorCode=1049 | 分类=库不存在 | 范围=CONNECTION | 建议=连接/认证问题：检查连接参数后重连
+      Message=Unknown database 'tpc'
+SUMMARY|err.E13|java.sql.SQLSyntaxErrorException / 42000 / 1049
+
+E14 另开新连接（保持默认 ob_query_timeout = 10000000 µs）
+
+---- E14 语句超时：SELECT SLEEP(11)，会话默认 10 s
+SQL : SELECT SLEEP(11)
+耗时 10011.0 ms；异常类=java.sql.SQLException | SQLState=HY000 | ErrorCode=4012 | 分类=语句超时（ob_query_timeout） | 范围=STATEMENT | 建议=超时：检查会话超时参数或优化语句；事务仍在
+      Message=Timeout, query has reached the maximum query timeout: 10000000(us), maybe you can adjust the session variable ob_query_timeout or query_timeout hint, and try again.
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E14|java.sql.SQLException / HY000 / 4012
+
+---- E15 驱动超时：setQueryTimeout(1) 后 SELECT SLEEP(3)
+SQL : SELECT SLEEP(3)（setQueryTimeout(1)）
+耗时 1111.8 ms；异常类=com.mysql.cj.jdbc.exceptions.MySQLTimeoutException | SQLState=null | ErrorCode=0 | 分类=驱动端超时取消（setQueryTimeout） | 范围=STATEMENT | 建议=超时：检查会话超时参数或优化语句；事务仍在
+      Message=Statement cancelled due to timeout or client request
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E15|com.mysql.cj.jdbc.exceptions.MySQLTimeoutException / null / 0
+
+---- E16 锁等待超时（两个会话）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 1 WHERE c_custkey = ?
+参数: [5]
+影响行数: 1 | 耗时: 5.425 ms
+会话 v 持有 5 号行锁，未提交。会话 c：ob_trx_lock_timeout = 2 s，ob_query_timeout = 5 s（两者谁先到看哪个生效）
+SQL : SET ob_trx_lock_timeout = 2000000  → 成功，2.034 ms
+SQL : SET ob_query_timeout = 5000000  → 成功，1.235 ms
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 2 WHERE c_custkey = ?
+参数: [6]
+影响行数: 1 | 耗时: 2.532 ms
+c 先成功更新 6 号（事务里有一条已成功的修改）；c 的事务：tx_id=1070796 state=IMPLICIT_ACTIVE isolation=READ COMMITTED
+
+---- E16 锁等待超时（c 更新被 v 锁住的 5 号）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 2 WHERE c_custkey = ?
+参数: [5]
+耗时 2019.4 ms；异常类=com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException | SQLState=40001 | ErrorCode=1205 | 分类=锁等待超时 | 范围=STATEMENT | 建议=语句级：可稍后重试该语句，或回滚整个事务
+      Message=Lock wait timeout exceeded; try restarting transaction
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E16|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40001 / 1205
+1205 之后 c 的事务：tx_id=1070796 state=IMPLICIT_ACTIVE isolation=READ COMMITTED；c 读自己的 6 号 = 7640.57（之前的修改仍在）
+SQL : SET ob_trx_lock_timeout = -1  → 成功，1.551 ms
+SQL : SET ob_query_timeout = 60000000  → 成功，1.181 ms
+
+---- E17/E18 死锁（两个会话交叉加锁）
+SQL : SET ob_query_timeout = 15000000  → 成功，1.050 ms
+SQL : SET ob_query_timeout = 15000000  → 成功，1.106 ms
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 10 WHERE c_custkey = ?
+参数: [6]
+影响行数: 1 | 耗时: 1.162 ms
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 20 WHERE c_custkey = ?
+参数: [7]
+影响行数: 1 | 耗时: 1.623 ms
+SUMMARY|err.E17|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40001 / 1213
+会话 c：OK  UPDATE e05_customer SET c_acctbal = c_acctbal + 10 WHERE c_custkey = 7 → 1 行，0.796 s 时返回
+会话 v：ERR UPDATE e05_customer SET c_acctbal = c_acctbal + 20 WHERE c_custkey = 6 → 0.803 s 时 异常类=com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException | SQLState=40001 | ErrorCode=1213 | 分类=死锁（本事务被选为牺牲者） | 范围=TRANSACTION | 建议=回滚并重试整个事务（需要新快照或事务已被系统回滚）
+      Message=Deadlock
+
+---- E18 牺牲者（会话 v）随后 commit()
+耗时 1.5 ms；异常类=com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException | SQLState=40000 | ErrorCode=6002 | 分类=事务已被回滚 | 范围=TRANSACTION | 建议=回滚并重试整个事务（需要新快照或事务已被系统回滚）
+      Message=Transaction rollbacked
+之后同一连接 SELECT 1 → 1
+SUMMARY|err.E18|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40000 / 6002
+胜者 commit() 成功
+SQL : SET ob_query_timeout = 60000000  → 成功，2.050 ms
+SQL : SET ob_query_timeout = 60000000  → 成功，1.597 ms
+SQL : SELECT c_custkey, c_acctbal FROM e05_customer WHERE c_custkey IN (6, 7) ORDER BY c_custkey
+| c_custkey | c_acctbal |
+| 6 | 7648.57 |
+| 7 | 9571.95 |
+行数: 2
+耗时: 7.222 ms
+金表初值：6 = 7638.57，7 = 9561.95。胜者的两次修改生效（c 胜：各 +10；v 胜：各 +20），牺牲者的修改全部回滚。
+
+==== [5.7] SQL 注入对照：按客户名查询（读金表 customer，只读） ====
+
+---- Statement 字符串拼接，输入：Customer#000000001
+实际发送的 SQL：SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = 'Customer#000000001'
+| c_custkey | c_name | c_acctbal |
+| 1 | Customer#000000001 | 711.56 |
+行数: 1
+SUMMARY|inject.statement.normal|1
+
+---- Statement 字符串拼接，输入：' OR '1'='1
+实际发送的 SQL：SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = '' OR '1'='1'
+| c_custkey | c_name | c_acctbal |
+| 1 | Customer#000000001 | 711.56 |
+| 2 | Customer#000000002 | 121.65 |
+| 3 | Customer#000000003 | 7498.12 |
+| …（只显示前 3 行） |
+行数: 30000
+SUMMARY|inject.statement.bad|30000
+
+---- PreparedStatement 参数绑定，输入：' OR '1'='1
+SQL : SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = ?
+参数: [' OR '1'='1]
+| c_custkey | c_name | c_acctbal |
+行数: 0
+SUMMARY|inject.prepared.bad|0
+驱动对该 PreparedStatement 的 toString()：com.mysql.cj.jdbc.ClientPreparedStatement: SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = '' OR '1'='1'
+
+---- 服务端 SQL 审计：主会话最近收到的 3 条客户名查询（证明服务端实际收到的文本）
+SQL : SELECT query_sql, return_rows, params_value FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = ? AND query_sql LIKE 'SELECT c_custkey, c_name, c_acctbal FROM customer%' ORDER BY request_time DESC LIMIT 3
+参数: [3221505959]
+| query_sql | return_rows | params_value |
+| SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = ''' OR ''1''=''1' | 0 |  |
+| SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = '' OR '1'='1' | 30000 |  |
+| SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = 'Customer#000000001' | 1 |  |
+行数: 3
+耗时: 13.718 ms
+
+---- 对照：服务端预处理（useServerPrepStmts=true），参数与语句分开传输
+| c_custkey | c_name | c_acctbal |
+行数: 0
+SUMMARY|inject.serverps.bad|0
+toString()：com.mysql.cj.jdbc.ServerPreparedStatement[2]: SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = '' OR '1'='1'
+SQL : SELECT query_sql, return_rows, params_value, ps_client_stmt_id FROM oceanbase.GV$OB_SQL_AUDIT WHERE sid = ? AND query_sql LIKE 'SELECT c_custkey, c_name, c_acctbal FROM customer%' ORDER BY request_time DESC LIMIT 3
+参数: [3221506056]
+| query_sql | return_rows | params_value | ps_client_stmt_id |
+| SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = ? | 0 | '\' OR \'1\'=\'1' | 2 |
+| SELECT c_custkey, c_name, c_acctbal FROM customer WHERE c_name = ? | 0 |  | 2 |
+行数: 2
+耗时: 9.573 ms
+
+==== [5.8] （选做）并发"读-改-写"：RC 下丢失修改 vs RR 下 6235 + 重试整个事务 ====
+业务：读出余额，在 Java 里算出新余额（-30），再写回。读与写之间，会话 v 给同一客户 +100 并提交。
+
+---- RC，不重试（9 号客户，金表 8324.07）
+setTransactionIsolation(READ_COMMITTED) 后 @@transaction_isolation = READ-COMMITTED；setAutoCommit(false)
+  第 1 次尝试：c 读到 9 号余额 8324.07（无活动事务）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 100 WHERE c_custkey = ?
+参数: [9]
+影响行数: 1 | 耗时: 9.118 ms
+  会话 v（自动提交）已给 9 号 +100 并提交
+SQL : UPDATE e05_customer SET c_acctbal = ? WHERE c_custkey = ?
+参数: [8294.07, 9]
+影响行数: 1 | 耗时: 2.001 ms
+  commit() 成功
+RC：尝试 1 次后提交，最终 9 号 = 8294.07（正确应为 8324.07 + 100 - 30 = 8394.07；v 的 +100 被覆盖 = 丢失修改）
+SUMMARY|rmw.rc|attempts=1, final=8294.07
+
+---- RR + 遇 6235 回滚并重试整个事务（8 号客户，金表 6819.74）
+setTransactionIsolation(REPEATABLE_READ) 后 @@transaction_isolation = REPEATABLE-READ；setAutoCommit(false)
+  第 1 次尝试：c 读到 8 号余额 6819.74（tx_id=1070813 state=IDLE isolation=REPEATABLE READ）
+SQL : UPDATE e05_customer SET c_acctbal = c_acctbal + 100 WHERE c_custkey = ?
+参数: [8]
+影响行数: 1 | 耗时: 8.648 ms
+  会话 v（自动提交）已给 8 号 +100 并提交
+SQL : UPDATE e05_customer SET c_acctbal = ? WHERE c_custkey = ?
+参数: [6789.74, 8]
+  第 1 次尝试失败：异常类=java.sql.SQLException | SQLState=25000 | ErrorCode=6235 | 分类=RR 写冲突（快照后该行已被他人修改） | 范围=STATEMENT | 建议=回滚并重试整个事务（需要新快照或事务已被系统回滚）
+      Message=can't serialize access for this transaction
+SUMMARY|err.E19|java.sql.SQLException / 25000 / 6235
+  → rollback()，重试整个事务
+  第 2 次尝试：c 读到 8 号余额 6919.74（tx_id=1070815 state=IDLE isolation=REPEATABLE READ）
+SQL : UPDATE e05_customer SET c_acctbal = ? WHERE c_custkey = ?
+参数: [6889.74, 8]
+影响行数: 1 | 耗时: 1.356 ms
+  commit() 成功
+RR：尝试 2 次后提交，最终 8 号 = 6889.74（应为 6819.74 + 100 - 30 = 6889.74）
+SUMMARY|rmw.rr|attempts=2, final=6889.74
+说明：6235 本身只撤销这一条 UPDATE（第 9 章），但事务的快照已经过时，只重试这条语句会一直冲突，所以重试的单位是整个事务：rollback → 重新开始（新快照）→ 重新读 → 重新计算 → 写回 → commit。
+
+==== [5.6b] 异常分类汇总表（5.6 与 5.8 中捕获的全部异常） ====
+| 编号 | 场景 | 异常类 | SQLState | ErrorCode | 分类 | 影响范围 | 之后连接 | 耗时 ms |
+|---|---|---|---|---|---|---|---|---|
+| E01 | 主键重复（插入 c_custkey = 1） | SQLIntegrityConstraintViolationException | 23000 | 1062 | 主键/唯一键重复 | STATEMENT | SELECT 1 → 1 | 4 |
+| E02 | NOT NULL 违例（c_name = NULL） | SQLIntegrityConstraintViolationException | 23000 | 1048 | NOT NULL 违例 | STATEMENT | SELECT 1 → 1 | 3 |
+| E03 | 数据过长（c_phone 21 字符 > CHAR(15)） | MysqlDataTruncation | 22001 | 1406 | 数据过长 | STATEMENT | SELECT 1 → 1 | 4 |
+| E04 | CHECK 违例（余额改为 20000） | SQLException | HY000 | 3819 | CHECK 约束违例 | STATEMENT | SELECT 1 → 1 | 7 |
+| E05 | 外键违例：子表引用不存在的父行 | SQLIntegrityConstraintViolationException | 23000 | 1452 | 外键违例（子表无父行） | STATEMENT | SELECT 1 → 1 | 2 |
+| E06 | 外键违例：删除仍被引用的父行 | SQLIntegrityConstraintViolationException | 23000 | 1451 | 外键违例（父行被引用） | STATEMENT | SELECT 1 → 1 | 8 |
+| E07 | 服务端语法错误：execute("SELEC 1") | SQLSyntaxErrorException | 42000 | 1064 | SQL 语法错误（服务端） | STATEMENT | SELECT 1 → 1 | 2 |
+| E08 | 同一错句改用 executeQuery("SELEC 1") | SQLException | S1009 | 0 | 驱动端拒绝（未发到服务器） | CLIENT | SELECT 1 → 1 | 0 |
+| E09 | 表不存在 | SQLSyntaxErrorException | 42S02 | 1146 | 表不存在 | STATEMENT | SELECT 1 → 1 | 3 |
+| E10 | 列不存在 | SQLSyntaxErrorException | 42S22 | 1054 | 列不存在 | STATEMENT | SELECT 1 → 1 | 7 |
+| E11 | setTransactionIsolation(READ_UNCOMMITTED) | SQLException | 0A000 | 1235 | 服务端不支持 | STATEMENT | SELECT 1 → 1 | 2 |
+| E12 | 密码错误 | SQLSyntaxErrorException | 42000 | 1045 | 认证失败 | CONNECTION | — | 17 |
+| E13 | 库名写成指导书的 tpc | SQLSyntaxErrorException | 42000 | 1049 | 库不存在 | CONNECTION | — | 9 |
+| E14 | 语句超时：SELECT SLEEP(11)，会话默认 10 s | SQLException | HY000 | 4012 | 语句超时（ob_query_timeout） | STATEMENT | SELECT 1 → 1 | 10011 |
+| E15 | 驱动超时：setQueryTimeout(1) 后 SELECT SLEEP(3) | MySQLTimeoutException | null | 0 | 驱动端超时取消（setQueryTimeout） | STATEMENT | SELECT 1 → 1 | 1112 |
+| E16 | 锁等待超时（c 更新被 v 锁住的 5 号） | MySQLTransactionRollbackException | 40001 | 1205 | 锁等待超时 | STATEMENT | SELECT 1 → 1 | 2019 |
+| E17 | 死锁：会话 v 被选为牺牲者 | MySQLTransactionRollbackException | 40001 | 1213 | 死锁（本事务被选为牺牲者） | TRANSACTION | 见下 | 802 |
+| E18 | 牺牲者（会话 v）随后 commit() | MySQLTransactionRollbackException | 40000 | 6002 | 事务已被回滚 | TRANSACTION | SELECT 1 → 1 | 2 |
+| E19 | RR 下更新快照后已被他人修改的行 | SQLException | 25000 | 6235 | RR 写冲突（快照后该行已被他人修改） | STATEMENT | rollback 后重试 | 0 |
+
+==== [5.10] 收尾：删除 e05_ 表 ====
+--keep：保留 e05_ 表，供 obclient 复核（sql/exp05/verify_*.sql），之后执行 bash scripts/clean_copies.sh
+SQL : SELECT table_name FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name LIKE 'e05%' ORDER BY table_name
+| table_name |
+| e05_batch |
+| e05_customer |
+| e05_fk_child |
+| e05_fk_parent |
+行数: 4
+耗时: 9.477 ms
+
+==== [5.9] 机读汇总（驱动对照脚本解析本节） ====
+SUMMARY|env.java|21.0.10
+SUMMARY|env.drivers|[com.mysql.cj.jdbc.Driver]
+SUMMARY|meta.product|MySQL 5.7.25
+SUMMARY|meta.driver|MySQL Connector/J mysql-connector-j-8.4.0 (Revision: 1c3f5c149e0bfe31c7fbeb24e2d260cd890972c4)
+SUMMARY|meta.user|root@172.17.0.1
+SUMMARY|meta.supportsRU|true
+SUMMARY|meta.defaultIsolation|REPEATABLE_READ
+SUMMARY|server.version|5.7.25-OceanBase_CE-v4.2.1.7
+SUMMARY|server.user|root@172.17.0.1
+SUMMARY|default.autocommit|true
+SUMMARY|default.isolation|READ_COMMITTED
+SUMMARY|user_without_tenant|tenant=sys
+SUMMARY|user_without_tenant.test_pwd|42000/1045
+SUMMARY|iso.ru|SQLException 0A000/1235
+SUMMARY|iso.after_ru|SERIALIZABLE
+SUMMARY|q1.JAPAN|42 rows, sumkey=44039, sumbal=317128.81
+SUMMARY|q1.GERMANY|34 rows, sumkey=24290, sumbal=246941.34
+SUMMARY|q2.orders_of_10|22
+SUMMARY|date.order1|2019-01-02 / getDate=2019-01-02 / LocalDate=2019-01-02
+SUMMARY|crud.insert|3
+SUMMARY|crud.update_multi|617 rows, delta=30850.00
+SUMMARY|crud.update_noop_returns|10
+SUMMARY|crud.delete|2 + 84 (expect 84)
+SUMMARY|crud.final_rows|29917
+SUMMARY|txn.(a)|3:7498.12->6998.12, 2:121.65->621.65, sumDelta=0.00
+SUMMARY|txn.(b)|3:6998.12->6998.12, 45:9983.38->9983.38, sumDelta=0.00
+SUMMARY|txn.(b')|3:6998.12->6998.12, 99999:null->null, sumDelta=0.00
+SUMMARY|txn.(c)|3:6998.12->6498.12, 45:9983.38->9983.38, sumDelta=-500.00
+SUMMARY|batch.m3.returns|len=1000 {1=1000}
+SUMMARY|batch.m4.returns|len=1000 {-2=1000}
+SUMMARY|batch.m5.returns|len=1000 {-2=1000}
+SUMMARY|batch.m1|median=15067.2 ms; runs=[15067.2, 11891.8, 15414.6]; stmts=1000; txs=1000; commits=0; avg_us=362
+SUMMARY|batch.m2|median=1352.4 ms; runs=[1352.4, 1373.1, 1299.8]; stmts=1000; txs=1; commits=1; avg_us=199
+SUMMARY|batch.m3|median=1214.7 ms; runs=[1199.1, 1326.6, 1214.7]; stmts=1000; txs=1; commits=1; avg_us=182
+SUMMARY|batch.m4|median=63.2 ms; runs=[65.7, 37.6, 63.2]; stmts=1; txs=1; commits=1; avg_us=34584
+SUMMARY|batch.m5|median=44.1 ms; runs=[42.0, 47.5, 44.1]; stmts=1; txs=1; commits=0; avg_us=19388
+SUMMARY|err.E01|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1062
+SUMMARY|err.E02|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1048
+SUMMARY|err.E03|com.mysql.cj.jdbc.exceptions.MysqlDataTruncation / 22001 / 1406
+SUMMARY|err.E04|java.sql.SQLException / HY000 / 3819
+SUMMARY|err.E05|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1452
+SUMMARY|err.E06|java.sql.SQLIntegrityConstraintViolationException / 23000 / 1451
+SUMMARY|err.E07|java.sql.SQLSyntaxErrorException / 42000 / 1064
+SUMMARY|err.E08|java.sql.SQLException / S1009 / 0
+SUMMARY|err.E09|java.sql.SQLSyntaxErrorException / 42S02 / 1146
+SUMMARY|err.E10|java.sql.SQLSyntaxErrorException / 42S22 / 1054
+SUMMARY|err.E11|java.sql.SQLException / 0A000 / 1235
+SUMMARY|err.E12|java.sql.SQLSyntaxErrorException / 42000 / 1045
+SUMMARY|err.E13|java.sql.SQLSyntaxErrorException / 42000 / 1049
+SUMMARY|err.E14|java.sql.SQLException / HY000 / 4012
+SUMMARY|err.E15|com.mysql.cj.jdbc.exceptions.MySQLTimeoutException / null / 0
+SUMMARY|err.E16|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40001 / 1205
+SUMMARY|err.E17|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40001 / 1213
+SUMMARY|err.E18|com.mysql.cj.jdbc.exceptions.MySQLTransactionRollbackException / 40000 / 6002
+SUMMARY|inject.statement.normal|1
+SUMMARY|inject.statement.bad|30000
+SUMMARY|inject.prepared.bad|0
+SUMMARY|inject.serverps.bad|0
+SUMMARY|rmw.rc|attempts=1, final=8294.07
+SUMMARY|err.E19|java.sql.SQLException / 25000 / 6235
+SUMMARY|rmw.rr|attempts=2, final=6889.74
+
+全部结束，总耗时 79.0 s
+-- end 2026-11-17 14:22:15 +0800 exit=0

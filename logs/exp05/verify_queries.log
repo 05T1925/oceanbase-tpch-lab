@@ -1,0 +1,215 @@
+-- run_sql.sh | start=2026-11-17 14:22:19 +0800 | sql=sql/exp05/verify_queries.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 14:22:20 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 5 章 · obclient 侧复核 JDBC 程序 5.2（参数化查询）与 5.7（注入对照）的结果。只读金表，任何时候都可运行。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 对照对象：logs/exp05/run_mysql_*.log 与 run_oceanbase_*.log 中 [5.2]、[5.7] 两节以及 SUMMARY 行。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- [5.2] Q1：JAPAN / GERMANY 余额 > 5000 的供应商：行数、Σs_suppkey、Σs_acctbal（JDBC 端在 Java 里累加得到同样三个数）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT n.n_name, COUNT(*) AS cnt, SUM(s.s_suppkey) AS sum_key, SUM(s.s_acctbal) AS sum_bal
+FROM supplier s JOIN nation n ON s.s_nationkey = n.n_nationkey
+WHERE n.n_name IN ('JAPAN', 'GERMANY') AND s.s_acctbal > 5000.00
+GROUP BY n.n_name ORDER BY n.n_name
+--------------
+
++---------+------+---------+-----------+
+| n_name  | cnt  | sum_key | sum_bal   |
++---------+------+---------+-----------+
+| GERMANY |   34 |   24290 | 246941.34 |
+| JAPAN   |   42 |   44039 | 317128.81 |
++---------+------+---------+-----------+
+2 rows in set (0.025 sec)
+
+--------------
+SELECT s.s_suppkey, s.s_name, n.n_name, s.s_acctbal FROM supplier s JOIN nation n ON s.s_nationkey = n.n_nationkey
+WHERE n.n_name = 'JAPAN' AND s.s_acctbal > 5000.00 ORDER BY s.s_acctbal DESC, s.s_suppkey LIMIT 5
+--------------
+
++-----------+--------------------+--------+-----------+
+| s_suppkey | s_name             | n_name | s_acctbal |
++-----------+--------------------+--------+-----------+
+|      1614 | Supplier#000001614 | JAPAN  |   9896.02 |
+|       175 | Supplier#000000175 | JAPAN  |   9845.98 |
+|       143 | Supplier#000000143 | JAPAN  |   9658.99 |
+|       173 | Supplier#000000173 | JAPAN  |   9583.11 |
+|      1271 | Supplier#000001271 | JAPAN  |   9480.47 |
++-----------+--------------------+--------+-----------+
+5 rows in set (0.011 sec)
+
+--------------
+-- [5.2] Q2：客户 10 的订单数（基线 07-2.3.4 = 22）与最近 5 笔订单的明细数
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS orders_of_10 FROM orders WHERE o_custkey = 10
+--------------
+
++--------------+
+| orders_of_10 |
++--------------+
+|           22 |
++--------------+
+1 row in set (0.037 sec)
+
+--------------
+SELECT o.o_orderkey, o.o_orderdate, o.o_orderstatus, o.o_totalprice, COUNT(*) AS line_cnt, SUM(l.l_quantity) AS qty
+FROM orders o JOIN lineitem l ON l.l_orderkey = o.o_orderkey
+WHERE o.o_custkey = 10 GROUP BY o.o_orderkey, o.o_orderdate, o.o_orderstatus, o.o_totalprice
+ORDER BY o.o_orderdate DESC, o.o_orderkey DESC LIMIT 5
+--------------
+
++------------+-------------+---------------+--------------+----------+--------+
+| o_orderkey | o_orderdate | o_orderstatus | o_totalprice | line_cnt | qty    |
++------------+-------------+---------------+--------------+----------+--------+
+|      66695 | 2021-06-26  | O             |     63855.46 |        2 |  51.00 |
+|     324740 | 2020-10-05  | O             |     69177.75 |        3 |  54.00 |
+|    1127620 | 2020-05-10  | O             |    198140.04 |        6 | 133.00 |
+|      68579 | 2020-03-19  | O             |    219758.81 |        6 | 152.00 |
+|     440964 | 2020-01-06  | O             |    153973.83 |        4 | 117.00 |
++------------+-------------+---------------+--------------+----------+--------+
+5 rows in set (0.028 sec)
+
+--------------
+-- [5.2] Q3：零件 32 的 4 家供应商
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT ps.ps_partkey, ps.ps_suppkey, s.s_name, ps.ps_supplycost, ps.ps_availqty
+FROM partsupp ps JOIN supplier s ON s.s_suppkey = ps.ps_suppkey WHERE ps.ps_partkey = 32 ORDER BY ps.ps_supplycost
+--------------
+
++------------+------------+--------------------+---------------+-------------+
+| ps_partkey | ps_suppkey | s_name             | ps_supplycost | ps_availqty |
++------------+------------+--------------------+---------------+-------------+
+|         32 |        533 | Supplier#000000533 |        109.34 |           1 |
+|         32 |         33 | Supplier#000000033 |        406.03 |           1 |
+|         32 |       1033 | Supplier#000001033 |        747.14 |           1 |
+|         32 |       1533 | Supplier#000001533 |        856.09 |           1 |
++------------+------------+--------------------+---------------+-------------+
+4 rows in set (0.023 sec)
+
+--------------
+-- [5.2] DATE：订单 1 的下单日期（JDBC 各 getter 都应读到同一天）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_orderkey, o_orderdate, CAST(o_orderdate AS CHAR) AS as_text, @@time_zone AS tz FROM orders WHERE o_orderkey = 1
+--------------
+
++------------+-------------+------------+--------+
+| o_orderkey | o_orderdate | as_text    | tz     |
++------------+-------------+------------+--------+
+|          1 | 2019-01-02  | 2019-01-02 | +08:00 |
++------------+-------------+------------+--------+
+1 row in set (0.016 sec)
+
+--------------
+-- [5.3] 金表上同条件计数（副本在 UPDATE ② 之前与金表相同）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS building_negative, SUM(c_acctbal) AS sum_bal FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal < 0
+--------------
+
++-------------------+------------+
+| building_negative | sum_bal    |
++-------------------+------------+
+|               617 | -297248.65 |
++-------------------+------------+
+1 row in set (0.019 sec)
+
+--------------
+-- [5.4] 转账三个账户在金表中的初值
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT c_custkey, c_acctbal FROM customer WHERE c_custkey IN (2, 3, 45, 6, 7, 8, 9) ORDER BY c_custkey
+--------------
+
++-----------+-----------+
+| c_custkey | c_acctbal |
++-----------+-----------+
+|         2 |    121.65 |
+|         3 |   7498.12 |
+|         6 |   7638.57 |
+|         7 |   9561.95 |
+|         8 |   6819.74 |
+|         9 |   8324.07 |
+|        45 |   9983.38 |
++-----------+-----------+
+7 rows in set (0.005 sec)
+
+--------------
+-- [5.7] 注入对照：拼接后的语句（服务端实际收到的文本）与驱动转义后的语句
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS concat_rows FROM customer WHERE c_name = '' OR '1'='1'
+--------------
+
++-------------+
+| concat_rows |
++-------------+
+|       30000 |
++-------------+
+1 row in set (0.021 sec)
+
+--------------
+SELECT COUNT(*) AS escaped_rows FROM customer WHERE c_name = ''' OR ''1''=''1'
+--------------
+
++--------------+
+| escaped_rows |
++--------------+
+|            0 |
++--------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT COUNT(*) AS normal_rows FROM customer WHERE c_name = 'Customer#000000001'
+--------------
+
++-------------+
+| normal_rows |
++-------------+
+|           1 |
++-------------+
+1 row in set (0.023 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 14:22:20 +0800 | exit=0 | wall=1s | log=logs/exp05/verify_queries.log

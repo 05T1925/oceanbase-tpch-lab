@@ -1,0 +1,23 @@
+-- fetch_driver.sh | 2026-11-17 14:01:47 +0800 | repo=https://repo1.maven.org/maven2 | force=0
+
+== [mysql] mysql-connector-j-8.4.0.jar
+   url    : https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar
+   pinned : b1bc0f47bcad26ad5f9bceefb63fcb920d868fca
+   remote : b1bc0f47bcad26ad5f9bceefb63fcb920d868fca   (https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar.sha1)
+   local  : b1bc0f47bcad26ad5f9bceefb63fcb920d868fca
+   size   : 2533399 bytes
+   结果   : OK（钉死值 = 远端 .sha1 = 本地计算值）→ /c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab/java/lib/mysql-connector-j-8.4.0.jar
+
+== [oceanbase] oceanbase-client-2.4.19.jar
+   url    : https://repo1.maven.org/maven2/com/oceanbase/oceanbase-client/2.4.19/oceanbase-client-2.4.19.jar
+   pinned : ff471325103e1413c4296f46ce6da9973d15fe68
+   remote : ff471325103e1413c4296f46ce6da9973d15fe68   (https://repo1.maven.org/maven2/com/oceanbase/oceanbase-client/2.4.19/oceanbase-client-2.4.19.jar.sha1)
+   local  : ff471325103e1413c4296f46ce6da9973d15fe68
+   size   : 1179679 bytes
+   结果   : OK（钉死值 = 远端 .sha1 = 本地计算值）→ /c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab/java/lib/oceanbase-client-2.4.19.jar
+
+-- java/lib 内容：
+total 3632
+-rw-r--r-- 1 28641 197609 2533399 Nov 17 14:01 mysql-connector-j-8.4.0.jar
+-rw-r--r-- 1 28641 197609 1179679 Nov 17 14:01 oceanbase-client-2.4.19.jar
+-- end 2026-11-17 14:01:53 +0800 rc=0
