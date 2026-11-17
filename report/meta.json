@@ -14,17 +14,17 @@
     ]
   },
   "parts": [
-    {"label": "1", "file": "ch01.md", "exp": "exp01", "title": "第1章 《TPC-H Benchmark》数据库课程实验-数据建模"},
-    {"label": "2", "file": "ch02.md", "exp": "exp02", "title": "第2章 OceanBase安装部署与数据库实例连接和建表数据导入"},
-    {"label": "3", "file": "ch03.md", "exp": "exp03", "title": "第3章 OceanBase数据查询与修改"},
-    {"label": "4", "file": "ch04.md", "exp": "exp04", "title": "第4章 OceanBase完整性约束"},
-    {"label": "5", "file": "ch05.md", "exp": "exp05", "title": "第5章 OceanBase数据库接口"},
-    {"label": "6", "file": "ch06.md", "exp": "exp06", "title": "第6章 OceanBase数据库物理文件"},
-    {"label": "7", "file": "ch07.md", "exp": "exp07", "title": "第7章 OceanBase数据库物理设计"},
-    {"label": "8", "file": "ch08.md", "exp": "exp08", "title": "第8章 OceanBase查询优化"},
-    {"label": "9", "file": "ch09.md", "exp": "exp09", "title": "第9章 OceanBase事务管理"},
-    {"label": "A", "file": "appA.md", "exp": null, "title": "附录A 实验环境与复现说明"},
-    {"label": "B", "file": "appB.md", "exp": null, "title": "附录B 指导书勘误汇总（索引）"}
+    {"label": "1", "file": "ch01.md", "exp": "exp01", "title": "第1章 TPC-H 数据建模"},
+    {"label": "2", "file": "ch02.md", "exp": "exp02", "title": "第2章 OceanBase 安装部署、实例连接与建表数据导入"},
+    {"label": "3", "file": "ch03.md", "exp": "exp03", "title": "第3章 OceanBase 数据查询与修改"},
+    {"label": "4", "file": "ch04.md", "exp": "exp04", "title": "第4章 OceanBase 完整性约束"},
+    {"label": "5", "file": "ch05.md", "exp": "exp05", "title": "第5章 OceanBase 数据库接口"},
+    {"label": "6", "file": "ch06.md", "exp": "exp06", "title": "第6章 OceanBase 数据库物理文件"},
+    {"label": "7", "file": "ch07.md", "exp": "exp07", "title": "第7章 OceanBase 数据库物理设计"},
+    {"label": "8", "file": "ch08.md", "exp": "exp08", "title": "第8章 OceanBase 查询优化"},
+    {"label": "9", "file": "ch09.md", "exp": "exp09", "title": "第9章 OceanBase 事务管理"},
+    {"label": "A", "file": "appA.md", "exp": null, "sources": ["ENV.md", "README.md", "requirements.txt", "notes/*.md"], "title": "附录A 实验环境与复现说明"},
+    {"label": "B", "file": "appB.md", "exp": null, "sources": ["notes/*.md", "report/src/ch*.md"], "title": "附录B 指导书勘误汇总（索引）"}
   ],
   "style": {
     "ff_body": "宋体",
@@ -61,6 +61,7 @@
     "log_excerpt_lines": 15,
     "analysis_chars": 150,
     "analysis_chars_key": 300,
-    "key_analyses_per_chapter": 4
+    "key_analyses_per_chapter": 4,
+    "small_shot_scale": 0.40
   }
 }

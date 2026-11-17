@@ -172,7 +172,12 @@ python report/build_report.py --chapters 3 --out report/out/样章-第3章.docx 
 python report/build_report.py                                                # 全书 → report/out/数据库系统原理实验报告-2024212936-刘文涛.docx
 python report/build_report.py --chapters 3 --html-only                       # 只生成 report/out/report.html
 python report/check_report.py --chapters 3                                   # 自查 → logs/report/check_ch03.log；不带参数查全书
+python report/check_report.py --chapters 1,2,3,A --no-log                    # 只读复核：只打印，不改写已提交的日志
 ```
+
+- 构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < 40%（`meta.json` 的 `limits.small_shot_scale`）的列为"过小截图"；统计与缩放表写入 `report/out/build_stats.json`。
+- 自查的数字溯源：章查 `notes/expNN.md` 与 `logs/expNN/`；附录查 `meta.json` 中该部分的 `sources`；句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字可到被引用章溯源，日志标"跨章：expNN"。
+- 自查的跨章引用：正文中的"见 N.x / 见 N.x.y"、"N.6 第 k 条"、手写的"表 N-k / 图 N-k"必须指向存在的标题、勘误条目或图表；全书模式下无效即失败，只查部分章时指向范围外章节的只告警。
 
 - 管线：`src/*.md` →（`build_report.py` 内置的 Markdown 子集转换器，不依赖 pandoc / python-docx / markdown 库）→ 单个 `report/out/report.html` → WorkBuddy `workbuddy-docx` 插件的 `convert_doc.py`（传 `--require-page-furniture --require-toc`）→ docx。转换依赖 WorkBuddy 桌面端的本地文档服务；脚本默认取插件缓存中版本最新的 `convert_doc.py`，可用环境变量 `DOCX_CONVERTER` 指定。转换脚本会在 `docProps/custom.xml` 写入 AIGC 标识，保持原样。
 - 源文件语法见 `build_report.py` 文件头。要点：`表题：标题 {#标签 w=列宽%…}` 紧接管道表格；截图写 `![图注](shot:S3-1)`，按编号取 `evidence/screenshots/expNN/S3-1.png`（绝对路径嵌入，宽度 ≤ 550 px），文件不存在时生成虚线框占位"【截图待补：编号 目的】"并在构建输出末尾列出缺图；日志节选写 ```` ```text src=logs/… lines=a-b ```` 且块体留空，构建时按行号原样取行并在块下注明来源；图表引用写 `[[图:S3-1]]`、`[[表:标签]]`，编号（图 N-k、表 N-k）由脚本生成。

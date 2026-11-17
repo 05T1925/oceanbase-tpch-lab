@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""报告自查：python report/check_report.py [--chapters 3]
-输出同时写入 logs/report/check_<范围>.log；有硬性失败时退出码 1。
+"""报告自查：python report/check_report.py [--chapters 3] [--no-log]
+输出同时写入 logs/report/check_<范围>.log（--no-log 时只打印、不改写日志，供只读复核）；有硬性失败时退出码 1。
 
 检查项（对应报告整合要求的自查清单）：
   1 数字溯源：src 中所有 ≥3 位整数与小数，须在 notes/expNN.md 或 logs/expNN/ 中找到；
-    找不到的若已在 report/check_allow.tsv 中写明来源（派生数字写算式）记为"已说明"，否则失败
+    附录没有对应的 expNN，按 meta.json 该部分的 "sources"（如 ENV.md、README.md）查找；
+    句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字允许到被引用章的 notes / logs 中溯源，记为"跨章：expNN"；
+    仍找不到的若已在 report/check_allow.tsv 中写明来源（派生数字写算式）记为"已说明"，否则失败
   2 作废说法：按关键词列出命中行，并标注语境（勘误表 / 含"实测""指导书"等）供人工确认
   3 过程用语与敏感信息：必须 0 命中（旧版残留词只允许出现在 N.6 勘误表中）
   4 结构：N.1～N.7 齐全且名称正确；N.4 下每个 h3 五要素齐全；【待本人改写】计数；
     图/表编号连续、引用可解析；不引用 S2-10 乱码版；分析段字数；代码行宽与日志节选行数
   5 引用的截图编号都在 evidence/SCREENSHOTS_TODO.md 登记过
+  6 跨章引用：正文中的"见 N.x / 见 N.x.y"、"N.6 第 k 条"、手写的"表 N-k / 图 N-k"都要指向存在的标题、勘误条目或图表；
+    全书模式下不存在即失败；只查部分章时，指向未纳入本次范围的章的引用只告警（该章可能尚未成文）
 """
 import argparse
 import datetime
@@ -50,15 +54,59 @@ ABOLISHED = [
 CONTEXT_OK = ("实测", "指导书", "推翻", "预期", "估计", "事先", "最初")
 
 
+BINARY_EXT = (".png", ".jpg", ".jpeg", ".docx", ".zip", ".jar", ".class")
+
+
+def _read_files(paths):
+    texts = []
+    for f in paths:
+        if os.path.isdir(f):
+            _sub = [x for x in glob.glob(os.path.join(f, "**", "*"), recursive=True) if os.path.isfile(x)]
+            texts.extend(_read_files(sorted(_sub)))
+        elif os.path.isfile(f) and not f.lower().endswith(BINARY_EXT):
+            texts.append(open(f, encoding="utf-8", errors="replace").read())
+    return texts
+
+
 def corpus_for(exp):
     texts = []
     p = os.path.join(ROOT, "notes", f"{exp}.md")
     if os.path.exists(p):
         texts.append(open(p, encoding="utf-8", errors="replace").read())
-    for f in glob.glob(os.path.join(ROOT, "logs", exp, "**", "*"), recursive=True):
-        if os.path.isfile(f) and not f.lower().endswith((".png", ".jpg", ".jpeg", ".docx", ".zip")):
-            texts.append(open(f, encoding="utf-8", errors="replace").read())
+    texts.extend(_read_files(sorted(glob.glob(os.path.join(ROOT, "logs", exp, "**", "*"), recursive=True))))
     return "\n".join(texts)
+
+
+def corpus_for_part(part):
+    """章：notes/expNN.md + logs/expNN/；附录：meta.json 中该部分的 sources（相对仓库根的文件 / 目录 / 通配符）。"""
+    if part.get("exp"):
+        return corpus_for(part["exp"]), f"notes/{part['exp']}.md 与 logs/{part['exp']}/"
+    srcs = part.get("sources") or []
+    own = os.path.abspath(os.path.join(br.SRC, part["file"]))
+    files = []
+    for pat in srcs:
+        for f in sorted(glob.glob(os.path.join(ROOT, pat))):
+            if os.path.abspath(f) != own:
+                files.append(f)
+    return "\n".join(_read_files(files)), "、".join(srcs) or "（未配置 sources）"
+
+
+RE_CH_MENTION = re.compile(r"第\s*([1-9])\s*章")
+RE_SEE = re.compile(r"见\s*([1-9AB]\.\d+(?:\.\d+)?)(?![\d.])")
+RE_ERRATA = re.compile(r"(?<![\d.])([1-9])\.6\s*第\s*([\d、，,～~\- ]+?)\s*条")
+RE_HAND_NUM = re.compile(r"(?<![\w\[:])(表|图)\s*([1-9AB])-(\d+)(?!\d)")
+
+
+def sentences(line):
+    """按句末标点切句（保留标点），用于"句子明确引用其他章"的判断。"""
+    return [s for s in re.split(r"(?<=[。；！？])", line) if s]
+
+
+def referenced_parts(sent, own_label):
+    labels = set(RE_CH_MENTION.findall(sent))
+    labels.update(m.split(".")[0] for m in RE_SEE.findall(sent))
+    labels.discard(own_label)
+    return labels
 
 
 def load_allow():
@@ -106,6 +154,7 @@ def cjk_len(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--chapters", help="逗号分隔，如 3；默认全书")
+    ap.add_argument("--no-log", action="store_true", help="只打印结果，不改写 logs/report/check_*.log（只读复核用）")
     a = ap.parse_args()
     meta = br.load_meta()
     chapters = [c.strip() for c in a.chapters.split(",")] if a.chapters else None
@@ -131,6 +180,31 @@ def main():
                 m = re.match(r"([\dAB]+(?:\.\d+)+)\s", b["text"])
                 if m:
                     section_nums.add(m.group(1))
+    part_by_label = {p["label"]: p for p in meta["parts"]}
+    # 跨章引用的目标：全部部分的 h2/h3 编号、各章 N.6 勘误表的条数、全部图表编号
+    heads = set(section_nums)
+    errata_rows = {}
+    for p in meta["parts"]:
+        bl = blocks_by[p["label"]]
+        k6 = next((k for k, b in enumerate(bl) if b["t"] == "h" and b["level"] == 2
+                   and b["text"].startswith(f"{p['label']}.6 ")), None)
+        if k6 is not None:
+            for b in bl[k6 + 1:]:
+                if b["t"] == "h" and b["level"] <= 2:
+                    break
+                if b["t"] == "table":
+                    errata_rows[p["label"]] = len(b["rows"])
+                    break
+    fig_tab_nums = {b["num"] for p in meta["parts"] for b in blocks_by[p["label"]] if b["t"] in ("fig", "table")}
+    corpus_cache = {}
+
+    def corpus_of(label):
+        if label not in corpus_cache:
+            corpus_cache[label] = corpus_for_part(part_by_label[label])
+        return corpus_cache[label]
+
+    def found(tok, corpus):
+        return re.search(r"(?<![\d.])" + re.escape(tok) + r"(?![\d])", corpus) is not None
 
     total_mark = 0
     for part in parts:
@@ -142,11 +216,12 @@ def main():
 
         # ---------- 1 数字溯源
         out("\n### 1 数字溯源")
-        corpus = corpus_for(part["exp"]) if part.get("exp") else ""
+        corpus, corpus_desc = corpus_of(L)
         in_fence = False
         fence_from_file = False
         checked = 0
         unmatched = []
+        cross = []
         cache = {}
         for i, ln in enumerate(src_lines, 1):
             st = ln.strip()
@@ -161,13 +236,25 @@ def main():
                 continue
             if st.startswith("<!--"):
                 continue
-            for tok in number_tokens(ln, section_nums):
-                checked += 1
-                if tok not in cache:
-                    cache[tok] = re.search(r"(?<![\d.])" + re.escape(tok) + r"(?![\d])", corpus) is not None
-                if not cache[tok]:
-                    unmatched.append((i, tok, st[:70]))
-        out(f"抽取 {checked} 个数字（{len(cache)} 个不同值）；在 notes/{part.get('exp')}.md 与 logs/{part.get('exp')}/ 中未找到 {len(unmatched)} 处")
+            for sent in sentences(ln):
+                others = None
+                for tok in number_tokens(sent, section_nums):
+                    checked += 1
+                    if tok not in cache:
+                        cache[tok] = found(tok, corpus)
+                    if cache[tok]:
+                        continue
+                    if others is None:
+                        others = sorted(x for x in referenced_parts(sent, L) if x in part_by_label)
+                    hit = next((x for x in others if found(tok, corpus_of(x)[0])), None)
+                    if hit:
+                        cross.append((i, tok, part_by_label[hit].get("exp") or hit, st[:70]))
+                    else:
+                        unmatched.append((i, tok, st[:70]))
+        out(f"抽取 {checked} 个数字（{len(cache)} 个不同值）；在 {corpus_desc} 中未找到 {len(cross) + len(unmatched)} 处"
+            f"（其中跨章溯源 {len(cross)} 处）")
+        for i, tok, where, ctx in cross:
+            out(f"  [跨章：{where}] 第 {i} 行 {tok}：{ctx}")
         for i, tok, ctx in unmatched:
             why = allow.get((L, tok))
             if why:
@@ -297,6 +384,48 @@ def main():
         miss = [f["shot"] for f in figs if not f["path"]]
         out(f"  缺图（将生成占位框）：{miss or '无'}")
 
+        # ---------- 6 跨章引用
+        out("\n### 6 跨章引用（见 N.x / N.6 第 k 条 / 手写的表 N-k、图 N-k）")
+        nref = 0
+        bad_refs = []
+        in_fence = False
+        for i, ln in enumerate(src_lines, 1):
+            st = ln.strip()
+            if st.startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence or st.startswith("<!--"):
+                continue
+            s = re.sub(r"\[\[(图|表):[^\]]+\]\]", " ", ln)
+            for m in RE_SEE.finditer(s):
+                nref += 1
+                tgt = m.group(1)
+                if tgt not in heads:
+                    bad_refs.append((i, f"见 {tgt}", tgt.split(".")[0], "没有这个编号的标题"))
+            for m in RE_ERRATA.finditer(s):
+                nref += 1
+                lab = m.group(1)
+                rows = errata_rows.get(lab, 0)
+                ks = [int(x) for x in re.findall(r"\d+", m.group(2))]
+                over = [k for k in ks if k < 1 or k > rows]
+                if over:
+                    bad_refs.append((i, m.group(0).strip(), lab, f"{lab}.6 勘误表只有 {rows} 条，引用了第 {over} 条"))
+            for m in RE_HAND_NUM.finditer(s):
+                nref += 1
+                key = f"{m.group(1)} {m.group(2)}-{m.group(3)}"
+                if key not in fig_tab_nums:
+                    bad_refs.append((i, key, m.group(2), "没有这个图表编号"))
+        hard = 0
+        for i, what, lab, why in bad_refs:
+            strict = (not chapters) or (lab in chapters)
+            if strict:
+                hard += 1
+                out(f"  [FAIL] 第 {i} 行 “{what}”：{why}")
+                fails.append(f"{part['file']}:{i} 引用“{what}”无效")
+            else:
+                out(f"  [warn] 第 {i} 行 “{what}”：{why}（第 {lab} 部分不在本次范围内，可能尚未成文）")
+        out(f"  引用 {nref} 处；无效 {len(bad_refs)} 处（硬性 {hard} 处）")
+
     if not chapters:
         out(f"\n全书 {MARK} 共 {total_mark} 处（应为 9）")
         if total_mark != 9:
@@ -309,20 +438,32 @@ def main():
     out("\n## 结论：" + ("PASS" if not fails else f"FAIL（{len(fails)} 项）"))
     for f in fails:
         out(f"  - {f}")
-    os.makedirs(os.path.join(ROOT, "logs", "report"), exist_ok=True)
-    logp = os.path.join(ROOT, "logs", "report", f"check_{scope}.log")
-    with open(logp, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines_out) + "\n")
-    print(f"\n日志：{os.path.relpath(logp, ROOT)}")
+    if a.no_log:
+        print("\n（--no-log：未写日志）")
+    else:
+        os.makedirs(os.path.join(ROOT, "logs", "report"), exist_ok=True)
+        logp = os.path.join(ROOT, "logs", "report", f"check_{scope}.log")
+        with open(logp, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines_out) + "\n")
+        print(f"\n日志：{os.path.relpath(logp, ROOT)}")
     sys.exit(1 if fails else 0)
 
 
 def section_range(lines, prefix):
     """返回 (起始行号, 结束行号)：从以 prefix 开头的 h2 到下一个 h1/h2（1 起计）。"""
-    start = next((i for i, ln in enumerate(lines, 1) if ln.startswith(prefix)), None)
+    # 代码块内以 "# " 开头的行（如 bash 注释）不是标题，先标出围栏内的行
+    in_fence, fenced = False, set()
+    for i, ln in enumerate(lines, 1):
+        if ln.strip().startswith("```"):
+            in_fence = not in_fence
+            fenced.add(i)
+        elif in_fence:
+            fenced.add(i)
+    start = next((i for i, ln in enumerate(lines, 1) if i not in fenced and ln.startswith(prefix)), None)
     if start is None:
         return (0, 0)
-    end = next((i for i, ln in enumerate(lines, 1) if i > start and re.match(r"^#{1,2}\s", ln)), len(lines) + 1)
+    end = next((i for i, ln in enumerate(lines, 1)
+                if i > start and i not in fenced and re.match(r"^#{1,2}\s", ln)), len(lines) + 1)
     return (start, end)
 
 

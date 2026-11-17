@@ -6,6 +6,8 @@
     python report/build_report.py --chapters 3 --out report/out/样章-第3章.docx
     python report/build_report.py --chapters 3 --html-only         # 只生成 HTML，不转换
 环境变量 DOCX_CONVERTER 可指定 convert_doc.py 路径（默认取 workbuddy-docx 插件缓存中版本最新者）。
+构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < meta.limits.small_shot_scale 的列为"过小截图"；
+统计与缩放表写入 report/out/build_stats.json（--html-only 时 docx 字段为 null）。
 
 源文件语法（Markdown 子集，自写转换器，不依赖第三方库）：
     # 第N章 标题                    章标题（h1），必须与 meta.json 的 title 逐字一致
@@ -91,7 +93,7 @@ def load_todo():
         for line in f:
             m = re.match(r"^- \[[ xX]\] (S\d+-\d+[a-z]?) \| 目的：([^|]*)\|", line)
             if m:
-                reg[m.group(1)] = m.group(2).strip()
+                reg[m.group(1)] = m.group(2).replace("**", "").strip()   # 占位框是纯文本，去掉清单里的粗体标记
     return reg
 
 
@@ -415,6 +417,9 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
                 out.append(f'<p class="fig"><img src="{html.escape(abs_fwd(b["path"]))}" alt="{b["shot"]}" '
                            f'width="{dw}" height="{dh}"></p>')
                 stats["images"] += 1
+                stats.setdefault("shots", []).append(
+                    {"shot": b["shot"], "fig": b["num"], "width": w, "height": h, "shown": dw,
+                     "scale": round(dw / w, 3)})
             else:
                 purpose = b.get("purpose") or "（清单中未登记目的）"
                 out.append(f'<p class="ph">【截图待补：{b["shot"]} {html.escape(purpose, quote=False)}】</p>')
@@ -679,7 +684,9 @@ def main():
     print(f"HTML：{os.path.relpath(html_path, ROOT)}  {os.path.getsize(html_path)} 字节")
     for w in stats["warn"]:
         print(f"[warn] {w}")
+    small = _print_shots(meta, stats)
     if a.html_only:
+        _write_stats(parts, stats, html_path, small, {"docx": None, "docx_bytes": None, "convert_seconds": None})
         _print_missing(stats)
         return
 
@@ -723,13 +730,40 @@ def main():
               f"{c1_recheck['feats']} 个段落特征，真正缺失 0 段 → 判为误报（该校验未对 docx 文本做 &lt;/&gt;/&amp; 反转义）")
     elif isinstance(v, dict) and v.get("issues"):
         print(f"[verify] issues: {v['issues']}")
-    with open(os.path.join(OUT, "build_stats.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"parts": [p["label"] for p in parts], "docx": out, "docx_bytes": size, "html_bytes": os.path.getsize(html_path),
-                   "convert_seconds": round(dt, 1), **{k: stats[k] for k in ("h2", "h3", "code", "tables", "figs", "images", "toc_entries")},
-                   "missing": stats["missing"], "converter": conv, "aigc_tag": res.get("aigc_tag"),
-                   "verify": res.get("verify"), "c1_recheck": c1_recheck},
-                  f, ensure_ascii=False, indent=1)
+    _write_stats(parts, stats, html_path, small,
+                 {"docx": out, "docx_bytes": size, "convert_seconds": round(dt, 1), "converter": conv,
+                  "aigc_tag": res.get("aigc_tag"), "verify": res.get("verify"), "c1_recheck": c1_recheck})
     _print_missing(stats)
+
+
+def _write_stats(parts, stats, html_path, small, extra):
+    """report/out/build_stats.json：构建统计 + 截图缩放表（--html-only 时 docx 相关字段为 null）。"""
+    with open(os.path.join(OUT, "build_stats.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"parts": [p["label"] for p in parts], "html_bytes": os.path.getsize(html_path),
+                   **{k: stats[k] for k in ("h2", "h3", "code", "tables", "figs", "images", "toc_entries")},
+                   "missing": stats["missing"], **extra,
+                   "shots": stats.get("shots", []), "small_shots": small},
+                  f, ensure_ascii=False, indent=1)
+
+
+def _print_shots(meta, stats):
+    """截图缩放表：编号 / 原宽 px / 缩放比例；缩放 < 阈值的列为过小截图（按缩放升序）。返回过小截图列表。"""
+    shots = stats.get("shots", [])
+    thr = meta["limits"].get("small_shot_scale", 0.40)
+    if not shots:
+        print("截图缩放表：无嵌入截图")
+        return []
+    print(f"截图缩放表（{len(shots)} 张；显示宽 = min(原宽, {meta['style']['image_max_px']} px)）：")
+    print("  编号        图号      原宽 px  缩放")
+    for s in shots:
+        flag = "  过小" if s["scale"] < thr else ""
+        print(f"  {s['shot']:<10}  {s['fig']:<8}  {s['width']:>7}  {s['scale'] * 100:5.1f}%{flag}")
+    scales = sorted(s["scale"] for s in shots)
+    mid = scales[len(scales) // 2] if len(scales) % 2 else (scales[len(scales) // 2 - 1] + scales[len(scales) // 2]) / 2
+    small = sorted((s for s in shots if s["scale"] < thr), key=lambda s: s["scale"])
+    print(f"  缩放中位数 {mid * 100:.1f}%；缩放 < {thr * 100:.0f}% 的过小截图 {len(small)} 张"
+          + ("：" + "、".join(f"{s['shot']}（{s['scale'] * 100:.1f}%）" for s in small) if small else ""))
+    return small
 
 
 def _print_missing(stats):
