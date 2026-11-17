@@ -1,0 +1,851 @@
+-- run_sql.sh | start=2026-11-17 16:55:00 +0800 | sql=sql/exp08/t21_plan_reading.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 16:55:01 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.1 执行计划的查看与分析（金表，T0 之后：8 张金表已有统计信息）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 两条指定查询：
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   ① 零件零售价 < 920 且在 partsupp 中供应商 key 为 5 的零件 key（预期 11 件）
+--------------
+
+Query OK, 0 rows affected (0.020 sec)
+
+--------------
+--   ② 客户余额 < 1000 且国家为 ALGERIA 的客户名与电话（预期 5496 个；全部客户在 ALGERIA，国家条件不过滤任何行，A4）
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+-- 用 EXPLAIN BASIC / EXPLAIN / EXPLAIN EXTENDED / EXPLAIN FORMAT=JSON / EXPLAIN OUTLINE / EXPLAIN PARTITIONS 看同一个计划；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- JSON 另存为 logs/exp08/t21_q1_plan.json、t21_q2_plan.json（sql/exp08/t21_save_json.sh）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 无统计信息时的计划见 t0_stats_before.log ⑥，副本上的前后对照见 t0_stats_compare.log。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ===== ① =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT p.p_partkey
+  FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+ ORDER BY p.p_partkey
+--------------
+
++-----------+
+| p_partkey |
++-----------+
+|         4 |
+|      1004 |
+|      2004 |
+|      3002 |
+|      4004 |
+|      5000 |
+|      6004 |
+|      8004 |
+|     10004 |
+|     12004 |
+|     14004 |
++-----------+
+11 rows in set (0.103 sec)
+
+--------------
+-- 带 DISTINCT 的写法：结果相同；看优化器是否消除 DISTINCT（(ps_partkey, ps_suppkey) 是主键，ps_suppkey 固定为 5 时 ps_partkey 不重复）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS n, SUM(p_partkey) AS s FROM (SELECT DISTINCT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey) t
+--------------
+
++------+-------+
+| n    | s     |
++------+-------+
+|   11 | 65038 |
++------+-------+
+1 row in set (0.047 sec)
+
+--------------
+EXPLAIN BASIC SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =================================                                                             |
+| |ID|OPERATOR               |NAME|                                                             |
+| ---------------------------------                                                             |
+| |0 |NESTED-LOOP JOIN       |    |                                                             |
+| |1 |├─TABLE FULL SCAN      |ps  |                                                             |
+| |2 |└─DISTRIBUTED TABLE GET|p   |                                                             |
+| =================================                                                             |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
++-----------------------------------------------------------------------------------------------+
+20 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =======================================================                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| -------------------------------------------------------                                       |
+| |0 |NESTED-LOOP JOIN       |    |79      |9685        |                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |79      |8249        |                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                       |
+| =======================================================                                       |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
++-----------------------------------------------------------------------------------------------+
+20 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =======================================================                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| -------------------------------------------------------                                       |
+| |0 |NESTED-LOOP JOIN       |    |79      |9685        |                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |79      |8249        |                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                       |
+| =======================================================                                       |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
++-----------------------------------------------------------------------------------------------+
+20 rows in set (0.007 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                    |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                                                                                       |
+| -------------------------------------------------------                                                                                                       |
+| |0 |NESTED-LOOP JOIN       |    |79      |9685        |                                                                                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |79      |8249        |                                                                                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                                                                                       |
+| =======================================================                                                                                                       |
+| Outputs & filters:                                                                                                                                            |
+| -------------------------------------                                                                                                                         |
+|   0 - output([p.p_partkey(0x772f51612a20)]), filter(nil), rowset=256                                                                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(0x772f51612d10)(:1)]), use_batch=true                                                                             |
+|   1 - output([ps.ps_partkey(0x772f51612d10)]), filter([ps.ps_suppkey(0x772f51611740) = 5(0x772f51610ff0)]), rowset=256                                        |
+|       access([ps.ps_partkey(0x772f51612d10)], [ps.ps_suppkey(0x772f51611740)]), partitions(p0)                                                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                             |
+|       range_key([ps.ps_partkey(0x772f51612d10)], [ps.ps_suppkey(0x772f51611740)]), range(MIN,MIN ; MAX,MAX)always true                                        |
+|   2 - output([p.p_partkey(0x772f51612a20)]), filter([p.p_retailprice(0x772f5160f990) < cast(920, DECIMAL(3, 0))(0x772f5160ff00)(0x772f5160f240)]), rowset=256 |
+|       access([GROUP_ID(0x772f516f1a20)], [p.p_partkey(0x772f51612a20)], [p.p_retailprice(0x772f5160f990)]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                             |
+|       range_key([p.p_partkey(0x772f51612a20)]), range(MIN ; MAX),                                                                                             |
+|       range_cond([p.p_partkey(0x772f51612a20) = :1(0x772f516c80a0)])                                                                                          |
+| Used Hint:                                                                                                                                                    |
+| -------------------------------------                                                                                                                         |
+|   /*+                                                                                                                                                         |
+|                                                                                                                                                               |
+|   */                                                                                                                                                          |
+| Qb name trace:                                                                                                                                                |
+| -------------------------------------                                                                                                                         |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                              |
+|   stmt_id:1, SEL$1                                                                                                                                            |
+| Outline Data:                                                                                                                                                 |
+| -------------------------------------                                                                                                                         |
+|   /*+                                                                                                                                                         |
+|       BEGIN_OUTLINE_DATA                                                                                                                                      |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."ps"@"SEL$1" "tpch_2024212936"."p"@"SEL$1"))                                                                        |
+|       USE_NL(@"SEL$1" "tpch_2024212936"."p"@"SEL$1")                                                                                                          |
+|       FULL(@"SEL$1" "ps"@"SEL$1")                                                                                                                             |
+|       FULL(@"SEL$1" "p"@"SEL$1")                                                                                                                              |
+|       USE_DAS(@"SEL$1" "p"@"SEL$1")                                                                                                                           |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                    |
+|       END_OUTLINE_DATA                                                                                                                                        |
+|   */                                                                                                                                                          |
+| Optimization Info:                                                                                                                                            |
+| -------------------------------------                                                                                                                         |
+|   ps:                                                                                                                                                         |
+|       table_rows:160000                                                                                                                                       |
+|       physical_range_rows:160000                                                                                                                              |
+|       logical_range_rows:160000                                                                                                                               |
+|       index_back_rows:0                                                                                                                                       |
+|       output_rows:78                                                                                                                                          |
+|       table_dop:1                                                                                                                                             |
+|       dop_method:Table DOP                                                                                                                                    |
+|       avaiable_index_name:[partsupp]                                                                                                                          |
+|       stats version:1794905335852504                                                                                                                          |
+|       dynamic sampling level:0                                                                                                                                |
+|   p:                                                                                                                                                          |
+|       table_rows:40000                                                                                                                                        |
+|       physical_range_rows:1                                                                                                                                   |
+|       logical_range_rows:1                                                                                                                                    |
+|       index_back_rows:0                                                                                                                                       |
+|       output_rows:0                                                                                                                                           |
+|       table_dop:1                                                                                                                                             |
+|       dop_method:DAS DOP                                                                                                                                      |
+|       avaiable_index_name:[part]                                                                                                                              |
+|       stats version:1794905335488176                                                                                                                          |
+|       dynamic sampling level:0                                                                                                                                |
+|   Plan Type:                                                                                                                                                  |
+|       LOCAL                                                                                                                                                   |
+|   Note:                                                                                                                                                       |
+|       Degree of Parallelisim is 1 because of table property                                                                                                   |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+69 rows in set (0.006 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =======================================================                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| -------------------------------------------------------                                       |
+| |0 |NESTED-LOOP JOIN       |    |79      |9685        |                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |79      |8249        |                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                       |
+| =======================================================                                       |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
+| Outline Data:                                                                                 |
+| -------------------------------------                                                         |
+|   /*+                                                                                         |
+|       BEGIN_OUTLINE_DATA                                                                      |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."ps"@"SEL$1" "tpch_2024212936"."p"@"SEL$1"))        |
+|       USE_NL(@"SEL$1" "tpch_2024212936"."p"@"SEL$1")                                          |
+|       FULL(@"SEL$1" "ps"@"SEL$1")                                                             |
+|       FULL(@"SEL$1" "p"@"SEL$1")                                                              |
+|       USE_DAS(@"SEL$1" "p"@"SEL$1")                                                           |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                    |
+|       END_OUTLINE_DATA                                                                        |
+|   */                                                                                          |
++-----------------------------------------------------------------------------------------------+
+32 rows in set (0.003 sec)
+
+--------------
+EXPLAIN PARTITIONS SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =======================================================                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| -------------------------------------------------------                                       |
+| |0 |NESTED-LOOP JOIN       |    |79      |9685        |                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |79      |8249        |                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                       |
+| =======================================================                                       |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
++-----------------------------------------------------------------------------------------------+
+20 rows in set (0.004 sec)
+
+--------------
+EXPLAIN FORMAT = JSON SELECT p.p_partkey FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------+
+| Query Plan                              |
++-----------------------------------------+
+| {                                       |
+|   "ID":0,                               |
+|   "OPERATOR":"NESTED-LOOP JOIN ",       |
+|   "NAME":"",                            |
+|   "EST.ROWS":79,                        |
+|   "EST.TIME(us)":9685,                  |
+|   "output":"output([p.p_partkey])",     |
+|   "CHILD_1": {                          |
+|     "ID":1,                             |
+|     "OPERATOR":"TABLE FULL SCAN",       |
+|     "NAME":"ps",                        |
+|     "EST.ROWS":79,                      |
+|     "EST.TIME(us)":8249,                |
+|     "output":"output([ps.ps_partkey])"  |
+|   },                                    |
+|   "CHILD_2": {                          |
+|     "ID":2,                             |
+|     "OPERATOR":"DISTRIBUTED TABLE GET", |
+|     "NAME":"p",                         |
+|     "EST.ROWS":1,                       |
+|     "EST.TIME(us)":18,                  |
+|     "output":"output([p.p_partkey])"    |
+|   }                                     |
+| }                                       |
++-----------------------------------------+
+24 rows in set (0.018 sec)
+
+--------------
+-- 真实的选择度：ps_suppkey = 5 的 partsupp 行数、零售价 < 920 的零件数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM partsupp WHERE ps_suppkey = 5) AS ps_supp5,
+       (SELECT COUNT(*) FROM part WHERE p_retailprice < 920) AS part_lt920,
+       (SELECT COUNT(*) FROM part) AS part_all
+--------------
+
++----------+------------+----------+
+| ps_supp5 | part_lt920 | part_all |
++----------+------------+----------+
+|       80 |        209 |    40000 |
++----------+------------+----------+
+1 row in set (0.036 sec)
+
+--------------
+-- ===== ② =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', c.c_name, c.c_phone))) AS crc
+  FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++------+----------------+
+| n    | crc            |
++------+----------------+
+| 5496 | 11826255780991 |
++------+----------------+
+1 row in set (0.023 sec)
+
+--------------
+SELECT c.c_name, c.c_phone
+  FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+ ORDER BY c.c_custkey LIMIT 10
+--------------
+
++--------------------+-----------------+
+| c_name             | c_phone         |
++--------------------+-----------------+
+| Customer#000000001 | 10-989-741-2988 |
+| Customer#000000002 | 10-768-687-3665 |
+| Customer#000000005 | 10-750-942-6364 |
+| Customer#000000011 | 10-464-151-3439 |
+| Customer#000000017 | 10-970-682-3487 |
+| Customer#000000022 | 10-806-545-9701 |
+| Customer#000000033 | 10-375-391-1280 |
+| Customer#000000037 | 10-385-235-7162 |
+| Customer#000000041 | 10-917-711-4011 |
+| Customer#000000047 | 10-427-271-9466 |
++--------------------+-----------------+
+10 rows in set (0.008 sec)
+
+--------------
+EXPLAIN BASIC SELECT c.c_name, c.c_phone FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| ===========================                                                                                           |
+| |ID|OPERATOR         |NAME|                                                                                           |
+| ---------------------------                                                                                           |
+| |0 |HASH JOIN        |    |                                                                                           |
+| |1 |├─TABLE FULL SCAN|n   |                                                                                           |
+| |2 |└─TABLE FULL SCAN|c   |                                                                                           |
+| ===========================                                                                                           |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
++-----------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT c.c_name, c.c_phone FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                     |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                     |
+| -------------------------------------------------                                                                     |
+| |0 |HASH JOIN        |    |219     |2128        |                                                                     |
+| |1 |├─TABLE FULL SCAN|n   |1       |6           |                                                                     |
+| |2 |└─TABLE FULL SCAN|c   |5455    |1659        |                                                                     |
+| =================================================                                                                     |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
++-----------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.006 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT c.c_name, c.c_phone FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                               |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                                                        |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                                                        |
+| -------------------------------------------------                                                                                                        |
+| |0 |HASH JOIN        |    |219     |2128        |                                                                                                        |
+| |1 |├─TABLE FULL SCAN|n   |1       |6           |                                                                                                        |
+| |2 |└─TABLE FULL SCAN|c   |5455    |1659        |                                                                                                        |
+| =================================================                                                                                                        |
+| Outputs & filters:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   0 - output([c.c_name(0x772ef5013c60)], [c.c_phone(0x772ef5036350)]), filter(nil), rowset=256                                                           |
+|       equal_conds([c.c_nationkey(0x772ef50130e0) = n.n_nationkey(0x772ef50133d0)(0x772ef5012990)]), other_conds(nil)                                     |
+|   1 - output([n.n_nationkey(0x772ef50133d0)]), filter([n.n_name(0x772ef5011e00) = 'ALGERIA'(0x772ef50116b0)]), rowset=256                                |
+|       access([n.n_nationkey(0x772ef50133d0)], [n.n_name(0x772ef5011e00)]), partitions(p0)                                                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                        |
+|       range_key([n.n_nationkey(0x772ef50133d0)]), range(MIN ; MAX)always true                                                                            |
+|   2 - output([c.c_nationkey(0x772ef50130e0)], [c.c_name(0x772ef5013c60)], [c.c_phone(0x772ef5036350)]), filter([c.c_acctbal(0x772ef5010050) < cast(1000, |
+|        DECIMAL(4, 0))(0x772ef50105c0)(0x772ef500f900)]), rowset=256                                                                                      |
+|       access([c.c_acctbal(0x772ef5010050)], [c.c_nationkey(0x772ef50130e0)], [c.c_name(0x772ef5013c60)], [c.c_phone(0x772ef5036350)]), partitions(p0)    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                        |
+|       range_key([c.c_custkey(0x772ef5036be0)]), range(MIN ; MAX)always true                                                                              |
+| Used Hint:                                                                                                                                               |
+| -------------------------------------                                                                                                                    |
+|   /*+                                                                                                                                                    |
+|                                                                                                                                                          |
+|   */                                                                                                                                                     |
+| Qb name trace:                                                                                                                                           |
+| -------------------------------------                                                                                                                    |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                         |
+|   stmt_id:1, SEL$1                                                                                                                                       |
+| Outline Data:                                                                                                                                            |
+| -------------------------------------                                                                                                                    |
+|   /*+                                                                                                                                                    |
+|       BEGIN_OUTLINE_DATA                                                                                                                                 |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."n"@"SEL$1" "tpch_2024212936"."c"@"SEL$1"))                                                                    |
+|       USE_HASH(@"SEL$1" "tpch_2024212936"."c"@"SEL$1")                                                                                                   |
+|       FULL(@"SEL$1" "n"@"SEL$1")                                                                                                                         |
+|       FULL(@"SEL$1" "c"@"SEL$1")                                                                                                                         |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                               |
+|       END_OUTLINE_DATA                                                                                                                                   |
+|   */                                                                                                                                                     |
+| Optimization Info:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   n:                                                                                                                                                     |
+|       table_rows:25                                                                                                                                      |
+|       physical_range_rows:25                                                                                                                             |
+|       logical_range_rows:25                                                                                                                              |
+|       index_back_rows:0                                                                                                                                  |
+|       output_rows:1                                                                                                                                      |
+|       table_dop:1                                                                                                                                        |
+|       dop_method:Table DOP                                                                                                                               |
+|       avaiable_index_name:[nation]                                                                                                                       |
+|       stats version:1794905334787761                                                                                                                     |
+|       dynamic sampling level:0                                                                                                                           |
+|   c:                                                                                                                                                     |
+|       table_rows:30000                                                                                                                                   |
+|       physical_range_rows:30000                                                                                                                          |
+|       logical_range_rows:30000                                                                                                                           |
+|       index_back_rows:0                                                                                                                                  |
+|       output_rows:5454                                                                                                                                   |
+|       table_dop:1                                                                                                                                        |
+|       dop_method:Table DOP                                                                                                                               |
+|       avaiable_index_name:[customer]                                                                                                                     |
+|       stats version:1794905335238483                                                                                                                     |
+|       dynamic sampling level:0                                                                                                                           |
+|   Plan Type:                                                                                                                                             |
+|       LOCAL                                                                                                                                              |
+|   Note:                                                                                                                                                  |
+|       Degree of Parallelisim is 1 because of table property                                                                                              |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+68 rows in set (0.003 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT c.c_name, c.c_phone FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                     |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                     |
+| -------------------------------------------------                                                                     |
+| |0 |HASH JOIN        |    |219     |2128        |                                                                     |
+| |1 |├─TABLE FULL SCAN|n   |1       |6           |                                                                     |
+| |2 |└─TABLE FULL SCAN|c   |5455    |1659        |                                                                     |
+| =================================================                                                                     |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
+| Outline Data:                                                                                                         |
+| -------------------------------------                                                                                 |
+|   /*+                                                                                                                 |
+|       BEGIN_OUTLINE_DATA                                                                                              |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."n"@"SEL$1" "tpch_2024212936"."c"@"SEL$1"))                                 |
+|       USE_HASH(@"SEL$1" "tpch_2024212936"."c"@"SEL$1")                                                                |
+|       FULL(@"SEL$1" "n"@"SEL$1")                                                                                      |
+|       FULL(@"SEL$1" "c"@"SEL$1")                                                                                      |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                            |
+|       END_OUTLINE_DATA                                                                                                |
+|   */                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------+
+30 rows in set (0.003 sec)
+
+--------------
+EXPLAIN FORMAT = JSON SELECT c.c_name, c.c_phone FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------+
+| Query Plan                                                      |
++-----------------------------------------------------------------+
+| {                                                               |
+|   "ID":0,                                                       |
+|   "OPERATOR":"HASH JOIN ",                                      |
+|   "NAME":"",                                                    |
+|   "EST.ROWS":219,                                               |
+|   "EST.TIME(us)":2128,                                          |
+|   "output":"output([c.c_name], [c.c_phone])",                   |
+|   "CHILD_1": {                                                  |
+|     "ID":1,                                                     |
+|     "OPERATOR":"TABLE FULL SCAN",                               |
+|     "NAME":"n",                                                 |
+|     "EST.ROWS":1,                                               |
+|     "EST.TIME(us)":6,                                           |
+|     "output":"output([n.n_nationkey])"                          |
+|   },                                                            |
+|   "CHILD_2": {                                                  |
+|     "ID":2,                                                     |
+|     "OPERATOR":"TABLE FULL SCAN",                               |
+|     "NAME":"c",                                                 |
+|     "EST.ROWS":5455,                                            |
+|     "EST.TIME(us)":1659,                                        |
+|     "output":"output([c.c_nationkey], [c.c_name], [c.c_phone])" |
+|   }                                                             |
+| }                                                               |
++-----------------------------------------------------------------+
+24 rows in set (0.003 sec)
+
+--------------
+-- 两个过滤条件各自的真实行数：国家条件不过滤
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM customer WHERE c_acctbal < 1000) AS acctbal_lt1000,
+       (SELECT COUNT(*) FROM customer c JOIN nation n ON c.c_nationkey = n.n_nationkey WHERE n.n_name = 'ALGERIA') AS in_algeria,
+       (SELECT COUNT(*) FROM customer) AS customers
+--------------
+
++----------------+------------+-----------+
+| acctbal_lt1000 | in_algeria | customers |
++----------------+------------+-----------+
+|           5496 |      30000 |     30000 |
++----------------+------------+-----------+
+1 row in set (0.067 sec)
+
+--------------
+-- ===== 指导书 §2.1 的示例：lineitem ⋈ part ⋈ orders，p_partkey = 1（指导书称 MERGE JOIN + 笛卡尔 NESTED-LOOP + MATERIAL） =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS n, SUM(A.l_extendedprice) AS s
+  FROM lineitem AS A, part AS B, orders AS C
+ WHERE A.l_partkey = B.p_partkey AND A.l_orderkey = C.o_orderkey AND B.p_partkey = 1
+--------------
+
++------+-----------+
+| n    | s         |
++------+-----------+
+|   38 | 824415.00 |
++------+-----------+
+1 row in set (0.162 sec)
+
+--------------
+EXPLAIN SELECT A.l_extendedprice, C.o_orderstatus FROM lineitem AS A, part AS B, orders AS C
+ WHERE A.l_partkey = B.p_partkey AND A.l_orderkey = C.o_orderkey AND B.p_partkey = 1
+--------------
+
++------------------------------------------------------------------------------------------+
+| Query Plan                                                                               |
++------------------------------------------------------------------------------------------+
+| =============================================================                            |
+| |ID|OPERATOR                     |NAME|EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------------                            |
+| |0 |NESTED-LOOP JOIN             |    |30      |61298       |                            |
+| |1 |├─NESTED-LOOP JOIN CARTESIAN |    |30      |60766       |                            |
+| |2 |│ ├─TABLE FULL SCAN          |A   |30      |60761       |                            |
+| |3 |│ └─MATERIAL                 |    |1       |5           |                            |
+| |4 |│   └─TABLE GET              |B   |1       |5           |                            |
+| |5 |└─DISTRIBUTED TABLE GET      |C   |1       |18          |                            |
+| =============================================================                            |
+| Outputs & filters:                                                                       |
+| -------------------------------------                                                    |
+|   0 - output([A.l_extendedprice], [C.o_orderstatus]), filter(nil), rowset=256            |
+|       conds(nil), nl_params_([A.l_orderkey(:0)]), use_batch=true                         |
+|   1 - output([A.l_orderkey], [A.l_extendedprice]), filter(nil), rowset=256               |
+|       conds(nil), nl_params_(nil), use_batch=false                                       |
+|   2 - output([A.l_orderkey], [A.l_extendedprice]), filter([A.l_partkey = 1]), rowset=256 |
+|       access([A.l_orderkey], [A.l_partkey], [A.l_extendedprice]), partitions(p0)         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],        |
+|       range_key([A.l_orderkey], [A.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true   |
+|   3 - output(nil), filter(nil), rowset=256                                               |
+|   4 - output(nil), filter(nil), rowset=256                                               |
+|       access(nil), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                        |
+|       range_key([B.p_partkey]), range[1 ; 1],                                            |
+|       range_cond([B.p_partkey = 1])                                                      |
+|   5 - output([C.o_orderstatus]), filter(nil), rowset=256                                 |
+|       access([GROUP_ID], [C.o_orderstatus]), partitions(p0)                              |
+|       is_index_back=false, is_global_index=false,                                        |
+|       range_key([C.o_orderkey]), range(MIN ; MAX),                                       |
+|       range_cond([:0 = C.o_orderkey])                                                    |
++------------------------------------------------------------------------------------------+
+31 rows in set (0.004 sec)
+
+--------------
+-- ===== 实验目的中的 INSERT / UPDATE / DELETE 的计划（在副本上 EXPLAIN；EXPLAIN 不执行语句） =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN UPDATE e08_customer SET c_acctbal = c_acctbal + 1 WHERE c_custkey = 10
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                       |
+| |ID|OPERATOR   |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                       |
+| ---------------------------------------------------                                                                                                                       |
+| |0 |UPDATE     |            |1       |35          |                                                                                                                       |
+| |1 |└─TABLE GET|e08_customer|1       |3           |                                                                                                                       |
+| ===================================================                                                                                                                       |
+| Outputs & filters:                                                                                                                                                        |
+| -------------------------------------                                                                                                                                     |
+|   0 - output(nil), filter(nil)                                                                                                                                            |
+|       table_columns([{e08_customer: ({e08_customer: (e08_customer.c_custkey, e08_customer.c_name, e08_customer.c_address, e08_customer.c_nationkey, e08_customer.c_phone, |
+|        e08_customer.c_acctbal, e08_customer.c_mktsegment, e08_customer.c_comment)})}]),                                                                                   |
+|       update([e08_customer.c_acctbal=column_conv(DECIMAL,PS:(15,2),NOT NULL,e08_customer.c_acctbal + cast(1, DECIMAL(1, 0)))])                                            |
+|   1 - output([e08_customer.c_custkey], [e08_customer.c_acctbal], [e08_customer.c_name], [e08_customer.c_address], [e08_customer.c_nationkey], [e08_customer.c_phone],     |
+|        [e08_customer.c_mktsegment], [e08_customer.c_comment]), filter(nil), rowset=16                                                                                     |
+|       access([e08_customer.c_custkey], [e08_customer.c_acctbal], [e08_customer.c_name], [e08_customer.c_address], [e08_customer.c_nationkey], [e08_customer.c_phone],     |
+|        [e08_customer.c_mktsegment], [e08_customer.c_comment]), partitions(p0)                                                                                             |
+|       is_index_back=false, is_global_index=false,                                                                                                                         |
+|       range_key([e08_customer.c_custkey]), range[10 ; 10],                                                                                                                |
+|       range_cond([e08_customer.c_custkey = 10])                                                                                                                           |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.032 sec)
+
+--------------
+EXPLAIN DELETE FROM e08_customer WHERE c_acctbal < -990
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                                                 |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                 |
+| ---------------------------------------------------------                                                                                                                 |
+| |0 |DELETE           |            |28      |1388        |                                                                                                                 |
+| |1 |└─TABLE FULL SCAN|e08_customer|28      |1245        |                                                                                                                 |
+| =========================================================                                                                                                                 |
+| Outputs & filters:                                                                                                                                                        |
+| -------------------------------------                                                                                                                                     |
+|   0 - output(nil), filter(nil)                                                                                                                                            |
+|       table_columns([{e08_customer: ({e08_customer: (e08_customer.c_custkey, e08_customer.c_name, e08_customer.c_address, e08_customer.c_nationkey, e08_customer.c_phone, |
+|        e08_customer.c_acctbal, e08_customer.c_mktsegment, e08_customer.c_comment)})}])                                                                                    |
+|   1 - output([e08_customer.c_custkey], [e08_customer.c_name], [e08_customer.c_address], [e08_customer.c_nationkey], [e08_customer.c_phone], [e08_customer.c_acctbal],     |
+|        [e08_customer.c_mktsegment], [e08_customer.c_comment]), filter([e08_customer.c_acctbal < cast(-990, DECIMAL(4, 0))]), rowset=256                                   |
+|       access([e08_customer.c_custkey], [e08_customer.c_name], [e08_customer.c_address], [e08_customer.c_nationkey], [e08_customer.c_phone], [e08_customer.c_acctbal],     |
+|        [e08_customer.c_mktsegment], [e08_customer.c_comment]), partitions(p0)                                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                         |
+|       range_key([e08_customer.c_custkey]), range(MIN ; MAX)always true                                                                                                    |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+17 rows in set (0.003 sec)
+
+--------------
+EXPLAIN INSERT INTO e08_nation SELECT * FROM nation WHERE n_regionkey = 0
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                               |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==============================================================                                                                                                           |
+| |ID|OPERATOR           |NAME           |EST.ROWS|EST.TIME(us)|                                                                                                           |
+| --------------------------------------------------------------                                                                                                           |
+| |0 |INSERT             |               |5       |44          |                                                                                                           |
+| |1 |└─SUBPLAN SCAN     |ANONYMOUS_VIEW1|5       |6           |                                                                                                           |
+| |2 |  └─TABLE FULL SCAN|nation         |5       |6           |                                                                                                           |
+| ==============================================================                                                                                                           |
+| Outputs & filters:                                                                                                                                                       |
+| -------------------------------------                                                                                                                                    |
+|   0 - output(nil), filter(nil)                                                                                                                                           |
+|       columns([{e08_nation: ({e08_nation: (e08_nation.n_nationkey, e08_nation.n_name, e08_nation.n_regionkey, e08_nation.n_comment)})}]), partitions(p0),                |
+|                                                                                                                                                                          |
+|       column_values([column_conv(INT,PS:(11,0),NOT NULL,ANONYMOUS_VIEW1.n_nationkey)], [column_conv(CHAR,utf8mb4_general_ci,length:25,NOT NULL,ANONYMOUS_VIEW1.n_name)], |
+|        [column_conv(INT,PS:(11,0),NOT NULL,ANONYMOUS_VIEW1.n_regionkey)], [column_conv(VARCHAR,utf8mb4_general_ci,length:152,NULL,ANONYMOUS_VIEW1.n_comment)])           |
+|   1 - output([ANONYMOUS_VIEW1.n_nationkey], [ANONYMOUS_VIEW1.n_name], [ANONYMOUS_VIEW1.n_regionkey], [ANONYMOUS_VIEW1.n_comment]), filter(nil), rowset=16                |
+|       access([ANONYMOUS_VIEW1.n_nationkey], [ANONYMOUS_VIEW1.n_name], [ANONYMOUS_VIEW1.n_regionkey], [ANONYMOUS_VIEW1.n_comment])                                        |
+|   2 - output([nation.n_nationkey], [nation.n_name], [nation.n_regionkey], [nation.n_comment]), filter([nation.n_regionkey = 0]), rowset=16                               |
+|       access([nation.n_nationkey], [nation.n_regionkey], [nation.n_name], [nation.n_comment]), partitions(p0)                                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                        |
+|       range_key([nation.n_nationkey]), range(MIN ; MAX)always true                                                                                                       |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+20 rows in set (0.011 sec)
+
+--------------
+SELECT NOW() AS t21_end
+--------------
+
++---------------------+
+| t21_end             |
++---------------------+
+| 2026-11-17 16:55:01 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 16:55:01 +0800 | exit=0 | wall=2s | log=logs/exp08/t21_plan_reading.log

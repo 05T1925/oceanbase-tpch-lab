@@ -1,0 +1,663 @@
+-- run_sql.sh | start=2026-11-17 17:23:22 +0800 | sql=sql/exp08/timing/t8341_nested_join.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t8341_nested_join：2.3.4 嵌套 vs 连接：客户 10 的订单总价（22 单）、供应商 1002 的零件（80 件）、一对多（大额订单 > 350000 的客户 2224 个）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- A IN / B JOIN / C EXISTS（三者计划相同）/ D IN + NO_UNNEST（SUBPLAN FILTER 逐行）；E、F 供应商 1002；G IN（半连接）/ H JOIN + DISTINCT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t8341_nested_join.sql
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.012 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:23:23 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.011 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221517122 |
++------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T8341-A r0 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.059 sec)
+
+--------------
+SELECT /* T8341-B r0 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.013 sec)
+
+--------------
+SELECT /* T8341-C r0 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.017 sec)
+
+--------------
+SELECT /* T8341-D r0 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.504 sec)
+
+--------------
+SELECT /* T8341-E r0 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.073 sec)
+
+--------------
+SELECT /* T8341-F r0 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.011 sec)
+
+--------------
+SELECT /* T8341-G r0 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.058 sec)
+
+--------------
+SELECT /* T8341-H r0 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.037 sec)
+
+--------------
+SELECT /* T8341-A r1 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT /* T8341-B r1 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.010 sec)
+
+--------------
+SELECT /* T8341-C r1 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.039 sec)
+
+--------------
+SELECT /* T8341-D r1 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.587 sec)
+
+--------------
+SELECT /* T8341-E r1 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.082 sec)
+
+--------------
+SELECT /* T8341-F r1 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT /* T8341-G r1 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.079 sec)
+
+--------------
+SELECT /* T8341-H r1 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.096 sec)
+
+--------------
+SELECT /* T8341-A r2 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.031 sec)
+
+--------------
+SELECT /* T8341-B r2 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8341-C r2 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.017 sec)
+
+--------------
+SELECT /* T8341-D r2 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.591 sec)
+
+--------------
+SELECT /* T8341-E r2 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.068 sec)
+
+--------------
+SELECT /* T8341-F r2 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.008 sec)
+
+--------------
+SELECT /* T8341-G r2 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.051 sec)
+
+--------------
+SELECT /* T8341-H r2 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.027 sec)
+
+--------------
+SELECT /* T8341-A r3 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.010 sec)
+
+--------------
+SELECT /* T8341-B r3 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT /* T8341-C r3 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.015 sec)
+
+--------------
+SELECT /* T8341-D r3 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.496 sec)
+
+--------------
+SELECT /* T8341-E r3 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.056 sec)
+
+--------------
+SELECT /* T8341-F r3 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT /* T8341-G r3 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.056 sec)
+
+--------------
+SELECT /* T8341-H r3 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.045 sec)
+
+--------------
+SELECT /* T8341-A r4 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT /* T8341-B r4 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /* T8341-C r4 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.011 sec)
+
+--------------
+SELECT /* T8341-D r4 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.614 sec)
+
+--------------
+SELECT /* T8341-E r4 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.093 sec)
+
+--------------
+SELECT /* T8341-F r4 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT /* T8341-G r4 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.086 sec)
+
+--------------
+SELECT /* T8341-H r4 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.050 sec)
+
+--------------
+SELECT /* T8341-A r5 cust10_in */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.026 sec)
+
+--------------
+SELECT /* T8341-B r5 cust10_join */ COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.012 sec)
+
+--------------
+SELECT /* T8341-C r5 cust10_exists */ COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++----------+---------------------+
+| COUNT(*) | SUM(o.o_totalprice) |
++----------+---------------------+
+|       22 |          3432264.57 |
++----------+---------------------+
+1 row in set (0.027 sec)
+
+--------------
+SELECT /* T8341-D r5 cust10_in_nounnest */ COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|       22 |        3432264.57 |
++----------+-------------------+
+1 row in set (0.487 sec)
+
+--------------
+SELECT /* T8341-E r5 supp1002_in */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.073 sec)
+
+--------------
+SELECT /* T8341-F r5 supp1002_join */ COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++----------+--------------------------+
+| COUNT(*) | COUNT(DISTINCT A.p_name) |
++----------+--------------------------+
+|       80 |                        1 |
++----------+--------------------------+
+1 row in set (0.010 sec)
+
+--------------
+SELECT /* T8341-G r5 onemany_in */ COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.046 sec)
+
+--------------
+SELECT /* T8341-H r5 onemany_join_distinct */ COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(c_custkey) |
++----------+----------------+
+|     2224 |       33629080 |
++----------+----------------+
+1 row in set (0.034 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T8341', '-%')
+  ORDER BY request_time
+--------------
+
++----------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                             | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++----------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T8341-A r0 cust10_in             |    7424 |           0 |        58760 |        40110 |           1 |         1 |
+| T8341-B r0 cust10_join           |    7425 |           0 |        12376 |         7978 |           1 |         1 |
+| T8341-C r0 cust10_exists         |    7426 |           0 |        17033 |        10575 |           1 |         1 |
+| T8341-D r0 cust10_in_nounnest    |    7427 |           0 |       503922 |       492602 |           1 |         1 |
+| T8341-E r0 supp1002_in           |    7433 |           0 |        72302 |        67545 |           1 |         1 |
+| T8341-F r0 supp1002_join         |    7435 |           0 |        10630 |         6201 |           1 |         1 |
+| T8341-G r0 onemany_in            |    7436 |           0 |        57279 |        48190 |           1 |         1 |
+| T8341-H r0 onemany_join_distinct |    7437 |           0 |        36831 |        31569 |           1 |         1 |
+| T8341-A r1 cust10_in             |    7424 |           1 |         8012 |         7848 |           1 |         1 |
+| T8341-B r1 cust10_join           |    7425 |           1 |         9191 |         8932 |           1 |         1 |
+| T8341-C r1 cust10_exists         |    7426 |           1 |        38582 |        36905 |           1 |         1 |
+| T8341-D r1 cust10_in_nounnest    |    7427 |           1 |       586146 |       584968 |           1 |         1 |
+| T8341-E r1 supp1002_in           |    7433 |           1 |        81444 |        81143 |           1 |         1 |
+| T8341-F r1 supp1002_join         |    7435 |           1 |         7339 |         6801 |           1 |         1 |
+| T8341-G r1 onemany_in            |    7436 |           1 |        77725 |        77397 |           1 |         1 |
+| T8341-H r1 onemany_join_distinct |    7437 |           1 |        95576 |        95309 |           1 |         1 |
+| T8341-A r2 cust10_in             |    7424 |           1 |        30263 |        29486 |           1 |         1 |
+| T8341-B r2 cust10_join           |    7425 |           1 |        15547 |        15208 |           1 |         1 |
+| T8341-C r2 cust10_exists         |    7426 |           1 |        15901 |        15625 |           1 |         1 |
+| T8341-D r2 cust10_in_nounnest    |    7427 |           1 |       590301 |       590065 |           1 |         1 |
+| T8341-E r2 supp1002_in           |    7433 |           1 |        67554 |        66090 |           1 |         1 |
+| T8341-F r2 supp1002_join         |    7435 |           1 |         7314 |         7143 |           1 |         1 |
+| T8341-G r2 onemany_in            |    7436 |           1 |        50291 |        50076 |           1 |         1 |
+| T8341-H r2 onemany_join_distinct |    7437 |           1 |        26299 |        26138 |           1 |         1 |
+| T8341-A r3 cust10_in             |    7424 |           1 |         9440 |         9158 |           1 |         1 |
+| T8341-B r3 cust10_join           |    7425 |           1 |         8766 |         8503 |           1 |         1 |
+| T8341-C r3 cust10_exists         |    7426 |           1 |        14029 |        11663 |           1 |         1 |
+| T8341-D r3 cust10_in_nounnest    |    7427 |           1 |       495160 |       494240 |           1 |         1 |
+| T8341-E r3 supp1002_in           |    7433 |           1 |        55585 |        55352 |           1 |         1 |
+| T8341-F r3 supp1002_join         |    7435 |           1 |         5503 |         5248 |           1 |         1 |
+| T8341-G r3 onemany_in            |    7436 |           1 |        55632 |        55386 |           1 |         1 |
+| T8341-H r3 onemany_join_distinct |    7437 |           1 |        44945 |        44067 |           1 |         1 |
+| T8341-A r4 cust10_in             |    7424 |           1 |         8476 |         8306 |           1 |         1 |
+| T8341-B r4 cust10_join           |    7425 |           1 |        13068 |        12851 |           1 |         1 |
+| T8341-C r4 cust10_exists         |    7426 |           1 |        10831 |        10589 |           1 |         1 |
+| T8341-D r4 cust10_in_nounnest    |    7427 |           1 |       613379 |       613251 |           1 |         1 |
+| T8341-E r4 supp1002_in           |    7433 |           1 |        92514 |        92363 |           1 |         1 |
+| T8341-F r4 supp1002_join         |    7435 |           1 |         5045 |         4886 |           1 |         1 |
+| T8341-G r4 onemany_in            |    7436 |           1 |        85908 |        85740 |           1 |         1 |
+| T8341-H r4 onemany_join_distinct |    7437 |           1 |        50008 |        49853 |           1 |         1 |
+| T8341-A r5 cust10_in             |    7424 |           1 |        25817 |        25568 |           1 |         1 |
+| T8341-B r5 cust10_join           |    7425 |           1 |        11072 |        10834 |           1 |         1 |
+| T8341-C r5 cust10_exists         |    7426 |           1 |        25849 |        12372 |           1 |         1 |
+| T8341-D r5 cust10_in_nounnest    |    7427 |           1 |       486138 |       485974 |           1 |         1 |
+| T8341-E r5 supp1002_in           |    7433 |           1 |        72971 |        72740 |           1 |         1 |
+| T8341-F r5 supp1002_join         |    7435 |           1 |         9264 |         9129 |           1 |         1 |
+| T8341-G r5 onemany_in            |    7436 |           1 |        45584 |        45414 |           1 |         1 |
+| T8341-H r5 onemany_join_distinct |    7437 |           1 |        33823 |        33535 |           1 |         1 |
++----------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+48 rows in set (0.101 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:23:28 +0800 | exit=0 | wall=6s | log=logs/exp08/timing/t8341_nested_join.log

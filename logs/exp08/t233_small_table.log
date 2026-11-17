@@ -1,0 +1,483 @@
+-- run_sql.sh | start=2026-11-17 17:14:24 +0800 | sql=sql/exp08/t233_small_table.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:14:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 8 章 · 2.3.3 索引对小表查询的作用（supplier，2000 行）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书：supplier_new = supplier 去掉主键（本章 e08_supplier，t0_copies.sql 已建）；比较 supplier（带主键）与 supplier_new（无索引）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 本章再加一档：在 e08_supplier 上建 s_suppkey 二级索引并强制使用；查询分"取整列"（指导书原句）与"按主键点查"两类。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 要点：OB 的表按主键组织（索引组织表），主键表上"按主键查"是 TABLE GET，不需要另建索引；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       无主键表是按隐藏主键 __pk_increment 组织的堆表，按 s_suppkey 查只能全表扫描或借助二级索引 + 回表。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t837_small_table.sql。
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM supplier
+--------------
+
++----------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table    | Non_unique | Key_name | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++----------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| supplier |          0 | PRIMARY  |            1 | s_suppkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++----------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.007 sec)
+
+--------------
+SHOW INDEX FROM e08_supplier
+--------------
+
+Empty set (0.092 sec)
+
+--------------
+-- ① 指导书原句：取整列 s_suppkey
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM supplier
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| ===================================================                |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                |
+| ---------------------------------------------------                |
+| |0 |TABLE FULL SCAN|supplier|2000    |78          |                |
+| ===================================================                |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([supplier.s_suppkey]), filter(nil), rowset=256        |
+|       access([supplier.s_suppkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true |
++--------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM e08_supplier
+--------------
+
++-----------------------------------------------------------------------------+
+| Query Plan                                                                  |
++-----------------------------------------------------------------------------+
+| =======================================================                     |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                     |
+| -------------------------------------------------------                     |
+| |0 |TABLE FULL SCAN|e08_supplier|2000    |78          |                     |
+| =======================================================                     |
+| Outputs & filters:                                                          |
+| -------------------------------------                                       |
+|   0 - output([e08_supplier.s_suppkey]), filter(nil), rowset=256             |
+|       access([e08_supplier.s_suppkey]), partitions(p0)                      |
+|       is_index_back=false, is_global_index=false,                           |
+|       range_key([e08_supplier.__pk_increment]), range(MIN ; MAX)always true |
++-----------------------------------------------------------------------------+
+11 rows in set (0.018 sec)
+
+--------------
+-- ② 按主键点查（s_suppkey = 1002，取电话）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT s_phone FROM supplier WHERE s_suppkey = 1002
+--------------
+
++-------------------------------------------------------------+
+| Query Plan                                                  |
++-------------------------------------------------------------+
+| =============================================               |
+| |ID|OPERATOR |NAME    |EST.ROWS|EST.TIME(us)|               |
+| ---------------------------------------------               |
+| |0 |TABLE GET|supplier|1       |5           |               |
+| =============================================               |
+| Outputs & filters:                                          |
+| -------------------------------------                       |
+|   0 - output([supplier.s_phone]), filter(nil), rowset=16    |
+|       access([supplier.s_phone]), partitions(p0)            |
+|       is_index_back=false, is_global_index=false,           |
+|       range_key([supplier.s_suppkey]), range[1002 ; 1002],  |
+|       range_cond([supplier.s_suppkey = 1002])               |
++-------------------------------------------------------------+
+12 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT s_phone FROM e08_supplier WHERE s_suppkey = 1002
+--------------
+
++------------------------------------------------------------------------------------------+
+| Query Plan                                                                               |
++------------------------------------------------------------------------------------------+
+| =======================================================                                  |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                  |
+| -------------------------------------------------------                                  |
+| |0 |TABLE FULL SCAN|e08_supplier|1       |107         |                                  |
+| =======================================================                                  |
+| Outputs & filters:                                                                       |
+| -------------------------------------                                                    |
+|   0 - output([e08_supplier.s_phone]), filter([e08_supplier.s_suppkey = 1002]), rowset=16 |
+|       access([e08_supplier.s_suppkey], [e08_supplier.s_phone]), partitions(p0)           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],        |
+|       range_key([e08_supplier.__pk_increment]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------------+
+11 rows in set (0.006 sec)
+
+--------------
+-- ③ 在无主键副本上建 s_suppkey 二级索引
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CREATE INDEX idx_e08_s_suppkey ON e08_supplier (s_suppkey)
+--------------
+
+Query OK, 0 rows affected (0.944 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_supplier', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (0.280 sec)
+
+--------------
+SHOW INDEX FROM e08_supplier
+--------------
+
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name          | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_supplier |          1 | idx_e08_s_suppkey |            1 | s_suppkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM e08_supplier
+--------------
+
++---------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                    |
++---------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                    |
+| |ID|OPERATOR       |NAME                           |EST.ROWS|EST.TIME(us)|                                    |
+| --------------------------------------------------------------------------                                    |
+| |0 |TABLE FULL SCAN|e08_supplier(idx_e08_s_suppkey)|2000    |72          |                                    |
+| ==========================================================================                                    |
+| Outputs & filters:                                                                                            |
+| -------------------------------------                                                                         |
+|   0 - output([e08_supplier.s_suppkey]), filter(nil), rowset=256                                               |
+|       access([e08_supplier.s_suppkey]), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                                             |
+|       range_key([e08_supplier.s_suppkey], [e08_supplier.__pk_increment]), range(MIN,MIN ; MAX,MAX)always true |
++---------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_supplier idx_e08_s_suppkey) */ s_suppkey FROM e08_supplier
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                    |
++-----------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                                                    |
+| |ID|OPERATOR       |NAME                           |EST.ROWS|EST.TIME(us)|                                                                    |
+| --------------------------------------------------------------------------                                                                    |
+| |0 |TABLE FULL SCAN|e08_supplier(idx_e08_s_suppkey)|2000    |72          |                                                                    |
+| ==========================================================================                                                                    |
+| Outputs & filters:                                                                                                                            |
+| -------------------------------------                                                                                                         |
+|   0 - output([e08_supplier.s_suppkey(0x772f45c0d860)]), filter(nil), rowset=256                                                               |
+|       access([e08_supplier.s_suppkey(0x772f45c0d860)]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false,                                                                                             |
+|       range_key([e08_supplier.s_suppkey(0x772f45c0d860)], [e08_supplier.__pk_increment(0x772f45c0dcf0)]), range(MIN,MIN ; MAX,MAX)always true |
+| Used Hint:                                                                                                                                    |
+| -------------------------------------                                                                                                         |
+|   /*+                                                                                                                                         |
+|                                                                                                                                               |
+|       INDEX("e08_supplier" "idx_e08_s_suppkey")                                                                                               |
+|   */                                                                                                                                          |
+| Qb name trace:                                                                                                                                |
+| -------------------------------------                                                                                                         |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                              |
+|   stmt_id:1, SEL$1                                                                                                                            |
+| Outline Data:                                                                                                                                 |
+| -------------------------------------                                                                                                         |
+|   /*+                                                                                                                                         |
+|       BEGIN_OUTLINE_DATA                                                                                                                      |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_supplier"@"SEL$1" "idx_e08_s_suppkey")                                                            |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                    |
+|       END_OUTLINE_DATA                                                                                                                        |
+|   */                                                                                                                                          |
+| Optimization Info:                                                                                                                            |
+| -------------------------------------                                                                                                         |
+|   e08_supplier:                                                                                                                               |
+|       table_rows:2000                                                                                                                         |
+|       physical_range_rows:2000                                                                                                                |
+|       logical_range_rows:2000                                                                                                                 |
+|       index_back_rows:0                                                                                                                       |
+|       output_rows:2000                                                                                                                        |
+|       table_dop:1                                                                                                                             |
+|       dop_method:Table DOP                                                                                                                    |
+|       avaiable_index_name:[idx_e08_s_suppkey, e08_supplier]                                                                                   |
+|       pruned_index_name:[e08_supplier]                                                                                                        |
+|       stats version:1794906866870858                                                                                                          |
+|       dynamic sampling level:0                                                                                                                |
+|   Plan Type:                                                                                                                                  |
+|       LOCAL                                                                                                                                   |
+|   Note:                                                                                                                                       |
+|       Degree of Parallelisim is 1 because of table property                                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------------+
+47 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT s_phone FROM e08_supplier WHERE s_suppkey = 1002
+--------------
+
++--------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                             |
++--------------------------------------------------------------------------------------------------------+
+| ===========================================================================                            |
+| |ID|OPERATOR        |NAME                           |EST.ROWS|EST.TIME(us)|                            |
+| ---------------------------------------------------------------------------                            |
+| |0 |TABLE RANGE SCAN|e08_supplier(idx_e08_s_suppkey)|1       |8           |                            |
+| ===========================================================================                            |
+| Outputs & filters:                                                                                     |
+| -------------------------------------                                                                  |
+|   0 - output([e08_supplier.s_phone]), filter(nil), rowset=16                                           |
+|       access([e08_supplier.__pk_increment], [e08_supplier.s_phone]), partitions(p0)                    |
+|       is_index_back=true, is_global_index=false,                                                       |
+|       range_key([e08_supplier.s_suppkey], [e08_supplier.__pk_increment]), range(1002,MIN ; 1002,MAX),  |
+|       range_cond([e08_supplier.s_suppkey = 1002])                                                      |
++--------------------------------------------------------------------------------------------------------+
+12 rows in set (0.005 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ FULL(e08_supplier) */ s_phone FROM e08_supplier WHERE s_suppkey = 1002
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                               |
++------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                  |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                                                  |
+| -------------------------------------------------------                                                                                  |
+| |0 |TABLE FULL SCAN|e08_supplier|1       |107         |                                                                                  |
+| =======================================================                                                                                  |
+| Outputs & filters:                                                                                                                       |
+| -------------------------------------                                                                                                    |
+|   0 - output([e08_supplier.s_phone(0x772f4780ee10)]), filter([e08_supplier.s_suppkey(0x772f4780e580) = 1002(0x772f4780de30)]), rowset=16 |
+|       access([e08_supplier.s_suppkey(0x772f4780e580)], [e08_supplier.s_phone(0x772f4780ee10)]), partitions(p0)                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                        |
+|       range_key([e08_supplier.__pk_increment(0x772f4780f3a0)]), range(MIN ; MAX)always true                                              |
+| Used Hint:                                                                                                                               |
+| -------------------------------------                                                                                                    |
+|   /*+                                                                                                                                    |
+|                                                                                                                                          |
+|       FULL("e08_supplier")                                                                                                               |
+|   */                                                                                                                                     |
+| Qb name trace:                                                                                                                           |
+| -------------------------------------                                                                                                    |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                         |
+|   stmt_id:1, SEL$1                                                                                                                       |
+| Outline Data:                                                                                                                            |
+| -------------------------------------                                                                                                    |
+|   /*+                                                                                                                                    |
+|       BEGIN_OUTLINE_DATA                                                                                                                 |
+|       FULL(@"SEL$1" "tpch_2024212936"."e08_supplier"@"SEL$1")                                                                            |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                               |
+|       END_OUTLINE_DATA                                                                                                                   |
+|   */                                                                                                                                     |
+| Optimization Info:                                                                                                                       |
+| -------------------------------------                                                                                                    |
+|   e08_supplier:                                                                                                                          |
+|       table_rows:2000                                                                                                                    |
+|       physical_range_rows:2000                                                                                                           |
+|       logical_range_rows:2000                                                                                                            |
+|       index_back_rows:0                                                                                                                  |
+|       output_rows:0                                                                                                                      |
+|       table_dop:1                                                                                                                        |
+|       dop_method:Table DOP                                                                                                               |
+|       avaiable_index_name:[idx_e08_s_suppkey, e08_supplier]                                                                              |
+|       pruned_index_name:[idx_e08_s_suppkey]                                                                                              |
+|       stats version:1794906866870858                                                                                                     |
+|       dynamic sampling level:0                                                                                                           |
+|   Plan Type:                                                                                                                             |
+|       LOCAL                                                                                                                              |
+|   Note:                                                                                                                                  |
+|       Degree of Parallelisim is 1 because of table property                                                                              |
++------------------------------------------------------------------------------------------------------------------------------------------+
+47 rows in set (0.007 sec)
+
+--------------
+-- 主键表上强制"全表扫描"：主键表本身就是按 s_suppkey 有序存放的，FULL 也是扫这棵树
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ FULL(supplier) */ s_phone FROM supplier WHERE s_suppkey = 1002
+--------------
+
++-------------------------------------------------------------------------------+
+| Query Plan                                                                    |
++-------------------------------------------------------------------------------+
+| =============================================                                 |
+| |ID|OPERATOR |NAME    |EST.ROWS|EST.TIME(us)|                                 |
+| ---------------------------------------------                                 |
+| |0 |TABLE GET|supplier|1       |5           |                                 |
+| =============================================                                 |
+| Outputs & filters:                                                            |
+| -------------------------------------                                         |
+|   0 - output([supplier.s_phone(0x772eef00edf0)]), filter(nil), rowset=16      |
+|       access([supplier.s_phone(0x772eef00edf0)]), partitions(p0)              |
+|       is_index_back=false, is_global_index=false,                             |
+|       range_key([supplier.s_suppkey(0x772eef00e560)]), range[1002 ; 1002],    |
+|       range_cond([supplier.s_suppkey(0x772eef00e560) = 1002(0x772eef00de10)]) |
+| Used Hint:                                                                    |
+| -------------------------------------                                         |
+|   /*+                                                                         |
+|                                                                               |
+|       FULL("supplier")                                                        |
+|   */                                                                          |
+| Qb name trace:                                                                |
+| -------------------------------------                                         |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                              |
+|   stmt_id:1, SEL$1                                                            |
+| Outline Data:                                                                 |
+| -------------------------------------                                         |
+|   /*+                                                                         |
+|       BEGIN_OUTLINE_DATA                                                      |
+|       FULL(@"SEL$1" "tpch_2024212936"."supplier"@"SEL$1")                     |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                    |
+|       END_OUTLINE_DATA                                                        |
+|   */                                                                          |
+| Optimization Info:                                                            |
+| -------------------------------------                                         |
+|   supplier:                                                                   |
+|       table_rows:2000                                                         |
+|       physical_range_rows:1                                                   |
+|       logical_range_rows:1                                                    |
+|       index_back_rows:0                                                       |
+|       output_rows:1                                                           |
+|       table_dop:1                                                             |
+|       dop_method:Table DOP                                                    |
+|       avaiable_index_name:[supplier]                                          |
+|       stats version:1794905335024161                                          |
+|       dynamic sampling level:0                                                |
+|   Plan Type:                                                                  |
+|       LOCAL                                                                   |
+|   Note:                                                                       |
+|       Degree of Parallelisim is 1 because of table property                   |
++-------------------------------------------------------------------------------+
+47 rows in set (0.002 sec)
+
+--------------
+-- 结果等价
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'supplier' AS t, COUNT(*) AS n, SUM(s_suppkey) AS s FROM supplier
+UNION ALL SELECT 'e08_supplier', COUNT(*), SUM(s_suppkey) FROM e08_supplier
+--------------
+
++--------------+------+---------+
+| t            | n    | s       |
++--------------+------+---------+
+| supplier     | 2000 | 2001000 |
+| e08_supplier | 2000 | 2001000 |
++--------------+------+---------+
+2 rows in set (0.007 sec)
+
+--------------
+SELECT 'supplier' AS t, s_phone FROM supplier WHERE s_suppkey = 1002
+UNION ALL SELECT 'e08_supplier', s_phone FROM e08_supplier WHERE s_suppkey = 1002
+--------------
+
++--------------+-----------------+
+| t            | s_phone         |
++--------------+-----------------+
+| supplier     | 32-102-374-6308 |
+| e08_supplier | 32-102-374-6308 |
++--------------+-----------------+
+2 rows in set (0.002 sec)
+
+--------------
+-- 存储大小：小表只占少量宏块 / 微块
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT t.table_name, SUM(r.data_size) AS data_size, SUM(r.required_size) AS required_size
+  FROM oceanbase.DBA_OB_TABLE_LOCATIONS t JOIN oceanbase.DBA_OB_TABLET_REPLICAS r ON r.tablet_id = t.tablet_id AND r.ls_id = t.ls_id
+ WHERE t.database_name = DATABASE() AND t.table_name IN ('supplier', 'e08_supplier')
+ GROUP BY t.table_name
+--------------
+
++--------------+-----------+---------------+
+| table_name   | data_size | required_size |
++--------------+-----------+---------------+
+| supplier     |     75116 |       2097152 |
+| e08_supplier |     75495 |       2097152 |
++--------------+-----------+---------------+
+2 rows in set (0.128 sec)
+
+--------------
+SELECT NOW() AS t233_end
+--------------
+
++---------------------+
+| t233_end            |
++---------------------+
+| 2026-11-17 17:14:27 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:14:27 +0800 | exit=0 | wall=3s | log=logs/exp08/t233_small_table.log

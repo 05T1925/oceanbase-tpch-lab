@@ -1,0 +1,223 @@
+-- run_sql.sh | start=2026-11-17 17:43:38 +0800 | sql=sql/exp08/timing/t8362_groupby_single_idx.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t8362_groupby_single_idx：2.3.6 指导书的两个单列索引被强制使用时（2000 组）：idx_e08_l_suppkey（按分组列有序、回表 120 万次）/ idx_e08_l_extendedprice（索引全扫描 + 回表 + HASH）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 每次约 1 分钟；与 T8361 分开计时（同一张表、同一状态，T8361 之后立即运行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t8362_groupby_single_idx.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:43:39 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.013 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221518329 |
++------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T8362-A r0 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (47.314 sec)
+
+--------------
+SELECT /* T8362-B r0 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (53.547 sec)
+
+--------------
+SELECT /* T8362-A r1 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (47.315 sec)
+
+--------------
+SELECT /* T8362-B r1 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (51.950 sec)
+
+--------------
+SELECT /* T8362-A r2 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (51.049 sec)
+
+--------------
+SELECT /* T8362-B r2 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (50.002 sec)
+
+--------------
+SELECT /* T8362-A r3 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (44.140 sec)
+
+--------------
+SELECT /* T8362-B r3 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (54.441 sec)
+
+--------------
+SELECT /* T8362-A r4 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (46.617 sec)
+
+--------------
+SELECT /* T8362-B r4 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (55.025 sec)
+
+--------------
+SELECT /* T8362-A r5 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (50.678 sec)
+
+--------------
+SELECT /* T8362-B r5 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (55.553 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T8362', '-%')
+  ORDER BY request_time
+--------------
+
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                       | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T8362-A r4 e08_idx_suppkey |    8039 |           1 |     46608492 |     46607767 |           1 |         1 |
+| T8362-B r4 e08_idx_price   |    8068 |           1 |     55015875 |     55013257 |           1 |         1 |
+| T8362-A r5 e08_idx_suppkey |    8039 |           1 |     50668737 |     50668242 |           1 |         1 |
+| T8362-B r5 e08_idx_price   |    8068 |           1 |     55546974 |     55539109 |           1 |         1 |
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+4 rows in set (0.034 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:53:47 +0800 | exit=0 | wall=609s | log=logs/exp08/timing/t8362_groupby_single_idx.log

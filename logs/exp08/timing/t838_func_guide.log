@@ -1,0 +1,303 @@
+-- run_sql.sh | start=2026-11-17 17:17:45 +0800 | sql=sql/exp08/timing/t838_func_guide.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t838_func_guide：2.3.3' 指导书要求(1)：ABS(A.qty - B.qty) < 20 vs 改写为 B.qty 的区间（B 侧 863635 行，72%；DISTINCT 结果 283099 个订单，包成行数 + 和）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- A 函数写法；B 改写写法（自选：B 全表扫描）；C 改写 + 强制 B 走 idx_e08_l_quantity（指导书声称的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t838_func_guide.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:17:46 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.010 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221516797 |
++------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T838-A r0 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (2.479 sec)
+
+--------------
+SELECT /* T838-B r0 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.514 sec)
+
+--------------
+SELECT /* T838-C r0 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (17.963 sec)
+
+--------------
+SELECT /* T838-A r1 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.629 sec)
+
+--------------
+SELECT /* T838-B r1 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.105 sec)
+
+--------------
+SELECT /* T838-C r1 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (16.047 sec)
+
+--------------
+SELECT /* T838-A r2 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.216 sec)
+
+--------------
+SELECT /* T838-B r2 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.683 sec)
+
+--------------
+SELECT /* T838-C r2 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (17.590 sec)
+
+--------------
+SELECT /* T838-A r3 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.269 sec)
+
+--------------
+SELECT /* T838-B r3 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.074 sec)
+
+--------------
+SELECT /* T838-C r3 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (17.101 sec)
+
+--------------
+SELECT /* T838-A r4 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.526 sec)
+
+--------------
+SELECT /* T838-B r4 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.305 sec)
+
+--------------
+SELECT /* T838-C r4 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (16.152 sec)
+
+--------------
+SELECT /* T838-A r5 func_abs */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.647 sec)
+
+--------------
+SELECT /* T838-B r5 rewrite_auto */ COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (1.330 sec)
+
+--------------
+SELECT /* T838-C r5 rewrite_index */ COUNT(*), SUM(l_orderkey) FROM (SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(l_orderkey) |
++----------+-----------------+
+|   283099 |    169870274796 |
++----------+-----------------+
+1 row in set (18.348 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T838', '-%')
+  ORDER BY request_time
+--------------
+
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                    | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T838-A r0 func_abs      |    7243 |           0 |      2478837 |      2471087 |           1 |         1 |
+| T838-B r0 rewrite_auto  |    7256 |           0 |      1513374 |      1508219 |           1 |         1 |
+| T838-C r0 rewrite_index |    7264 |           0 |     17960225 |     17955685 |           1 |         1 |
+| T838-A r1 func_abs      |    7243 |           1 |      1628591 |      1628463 |           1 |         1 |
+| T838-B r1 rewrite_auto  |    7256 |           1 |      1104850 |      1104303 |           1 |         1 |
+| T838-C r1 rewrite_index |    7264 |           1 |     16045013 |     16042324 |           1 |         1 |
+| T838-A r2 func_abs      |    7243 |           1 |      1215816 |      1215594 |           1 |         1 |
+| T838-B r2 rewrite_auto  |    7256 |           1 |      1682664 |      1682555 |           1 |         1 |
+| T838-C r2 rewrite_index |    7264 |           1 |     17589913 |     17589546 |           1 |         1 |
+| T838-A r3 func_abs      |    7243 |           1 |      1268573 |      1268445 |           1 |         1 |
+| T838-B r3 rewrite_auto  |    7256 |           1 |      1073361 |      1073230 |           1 |         1 |
+| T838-C r3 rewrite_index |    7264 |           1 |     17097826 |     17097556 |           1 |         1 |
+| T838-A r4 func_abs      |    7243 |           1 |      1526082 |      1525965 |           1 |         1 |
+| T838-B r4 rewrite_auto  |    7256 |           1 |      1304553 |      1304459 |           1 |         1 |
+| T838-C r4 rewrite_index |    7264 |           1 |     16149454 |     16146814 |           1 |         1 |
+| T838-A r5 func_abs      |    7243 |           1 |      1646566 |      1646448 |           1 |         1 |
+| T838-B r5 rewrite_auto  |    7256 |           1 |      1329433 |      1329293 |           1 |         1 |
+| T838-C r5 rewrite_index |    7264 |           1 |     18347757 |     18347439 |           1 |         1 |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+18 rows in set (0.012 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:19:47 +0800 | exit=0 | wall=122s | log=logs/exp08/timing/t838_func_guide.log

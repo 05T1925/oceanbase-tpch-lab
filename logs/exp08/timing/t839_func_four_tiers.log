@@ -1,0 +1,663 @@
+-- run_sql.sh | start=2026-11-17 17:20:52 +0800 | sql=sql/exp08/timing/t839_func_four_tiers.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t839_func_four_tiers：2.3.3' 补充四档：e08_orders 2019 年 3 月（3824 行，1.27%）的 COUNT + SUM(o_totalprice)
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- ①函数条件：A 自选（全表）/ B 强制全表 / H 强制日期索引（索引全扫描 + 回表）；②区间改写：C 字符串字面量 / D DATE 字面量；③函数索引：E (YEAR) / F (YEAR, MONTH) 强制；④生成列：G 自选
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t839_func_four_tiers.sql
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:20:54 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.034 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.013 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221516972 |
++------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T839-A r0 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.272 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r0 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.235 sec)
+
+--------------
+SELECT /* T839-C r0 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.527 sec)
+
+--------------
+SELECT /* T839-D r0 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.150 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r0 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.528 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r0 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.523 sec)
+
+--------------
+SELECT /* T839-G r0 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.138 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r0 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.159 sec)
+
+--------------
+SELECT /* T839-A r1 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.169 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r1 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.167 sec)
+
+--------------
+SELECT /* T839-C r1 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.075 sec)
+
+--------------
+SELECT /* T839-D r1 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.028 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r1 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.144 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r1 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.509 sec)
+
+--------------
+SELECT /* T839-G r1 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.018 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r1 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.176 sec)
+
+--------------
+SELECT /* T839-A r2 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.151 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r2 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.164 sec)
+
+--------------
+SELECT /* T839-C r2 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.077 sec)
+
+--------------
+SELECT /* T839-D r2 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.025 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r2 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.209 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r2 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.369 sec)
+
+--------------
+SELECT /* T839-G r2 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.026 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r2 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.081 sec)
+
+--------------
+SELECT /* T839-A r3 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.162 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r3 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.165 sec)
+
+--------------
+SELECT /* T839-C r3 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.033 sec)
+
+--------------
+SELECT /* T839-D r3 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.074 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r3 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.129 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r3 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.402 sec)
+
+--------------
+SELECT /* T839-G r3 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.105 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r3 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.059 sec)
+
+--------------
+SELECT /* T839-A r4 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.171 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r4 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.169 sec)
+
+--------------
+SELECT /* T839-C r4 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.088 sec)
+
+--------------
+SELECT /* T839-D r4 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.092 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r4 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.453 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r4 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.455 sec)
+
+--------------
+SELECT /* T839-G r4 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.018 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r4 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.144 sec)
+
+--------------
+SELECT /* T839-A r5 func_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.188 sec)
+
+--------------
+SELECT /*+ FULL(e08_orders) */ /* T839-B r5 func_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.182 sec)
+
+--------------
+SELECT /* T839-C r5 range_str_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.065 sec)
+
+--------------
+SELECT /* T839-D r5 range_date_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.028 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ /* T839-E r5 fnidx_year */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.390 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ /* T839-F r5 fnidx_year_month */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.401 sec)
+
+--------------
+SELECT /* T839-G r5 gencol_auto */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.021 sec)
+
+--------------
+SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ /* T839-H r5 func_dateidx_full */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------+-------------------+
+| COUNT(*) | SUM(o_totalprice) |
++----------+-------------------+
+|     3824 |      543022391.10 |
++----------+-------------------+
+1 row in set (0.104 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T839', '-%')
+  ORDER BY request_time
+--------------
+
++-----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                        | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++-----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T839-A r0 func_auto         |    7341 |           0 |       271974 |       248004 |           1 |         1 |
+| T839-B r0 func_full         |    7343 |           0 |       234010 |       216664 |           1 |         1 |
+| T839-C r0 range_str_auto    |    7344 |           0 |       526337 |       478878 |           1 |         1 |
+| T839-D r0 range_date_auto   |    7348 |           0 |       149550 |       144580 |           1 |         1 |
+| T839-E r0 fnidx_year        |    7349 |           0 |       527886 |       488938 |           1 |         1 |
+| T839-F r0 fnidx_year_month  |    7356 |           0 |       523003 |       518257 |           1 |         1 |
+| T839-G r0 gencol_auto       |    7361 |           0 |       137843 |       132494 |           1 |         1 |
+| T839-H r0 func_dateidx_full |    7369 |           0 |       158203 |       156049 |           1 |         1 |
+| T839-A r1 func_auto         |    7341 |           1 |       169048 |       168942 |           1 |         1 |
+| T839-B r1 func_full         |    7343 |           1 |       166368 |       166184 |           1 |         1 |
+| T839-C r1 range_str_auto    |    7344 |           1 |        74625 |        74520 |           1 |         1 |
+| T839-D r1 range_date_auto   |    7348 |           1 |        27879 |        27746 |           1 |         1 |
+| T839-E r1 fnidx_year        |    7349 |           1 |       143387 |       143261 |           1 |         1 |
+| T839-F r1 fnidx_year_month  |    7356 |           1 |       509143 |       509025 |           1 |         1 |
+| T839-G r1 gencol_auto       |    7361 |           1 |        17713 |        17525 |           1 |         1 |
+| T839-H r1 func_dateidx_full |    7369 |           1 |       175681 |       175565 |           1 |         1 |
+| T839-A r2 func_auto         |    7341 |           1 |       150741 |       150623 |           1 |         1 |
+| T839-B r2 func_full         |    7343 |           1 |       163344 |       163233 |           1 |         1 |
+| T839-C r2 range_str_auto    |    7344 |           1 |        76603 |        76498 |           1 |         1 |
+| T839-D r2 range_date_auto   |    7348 |           1 |        25183 |        25061 |           1 |         1 |
+| T839-E r2 fnidx_year        |    7349 |           1 |       208841 |       208731 |           1 |         1 |
+| T839-F r2 fnidx_year_month  |    7356 |           1 |       368558 |       368450 |           1 |         1 |
+| T839-G r2 gencol_auto       |    7361 |           1 |        26002 |        25771 |           1 |         1 |
+| T839-H r2 func_dateidx_full |    7369 |           1 |        80707 |        80598 |           1 |         1 |
+| T839-A r3 func_auto         |    7341 |           1 |       161315 |       161183 |           1 |         1 |
+| T839-B r3 func_full         |    7343 |           1 |       164962 |       164812 |           1 |         1 |
+| T839-C r3 range_str_auto    |    7344 |           1 |        32481 |        32317 |           1 |         1 |
+| T839-D r3 range_date_auto   |    7348 |           1 |        74146 |        74056 |           1 |         1 |
+| T839-E r3 fnidx_year        |    7349 |           1 |       129057 |       128934 |           1 |         1 |
+| T839-F r3 fnidx_year_month  |    7356 |           1 |       401267 |       401081 |           1 |         1 |
+| T839-G r3 gencol_auto       |    7361 |           1 |       104694 |       102534 |           1 |         1 |
+| T839-H r3 func_dateidx_full |    7369 |           1 |        58350 |        58222 |           1 |         1 |
+| T839-A r4 func_auto         |    7341 |           1 |       170285 |       170179 |           1 |         1 |
+| T839-B r4 func_full         |    7343 |           1 |       168901 |       168795 |           1 |         1 |
+| T839-C r4 range_str_auto    |    7344 |           1 |        88052 |        87933 |           1 |         1 |
+| T839-D r4 range_date_auto   |    7348 |           1 |        91635 |        91443 |           1 |         1 |
+| T839-E r4 fnidx_year        |    7349 |           1 |       453017 |       452883 |           1 |         1 |
+| T839-F r4 fnidx_year_month  |    7356 |           1 |       454358 |       454197 |           1 |         1 |
+| T839-G r4 gencol_auto       |    7361 |           1 |        17686 |        17534 |           1 |         1 |
+| T839-H r4 func_dateidx_full |    7369 |           1 |       143721 |       143590 |           1 |         1 |
+| T839-A r5 func_auto         |    7341 |           1 |       187626 |       187528 |           1 |         1 |
+| T839-B r5 func_full         |    7343 |           1 |       181909 |       181769 |           1 |         1 |
+| T839-C r5 range_str_auto    |    7344 |           1 |        65015 |        64909 |           1 |         1 |
+| T839-D r5 range_date_auto   |    7348 |           1 |        27931 |        27570 |           1 |         1 |
+| T839-E r5 fnidx_year        |    7349 |           1 |       389380 |       389251 |           1 |         1 |
+| T839-F r5 fnidx_year_month  |    7356 |           1 |       400820 |       400635 |           1 |         1 |
+| T839-G r5 gencol_auto       |    7361 |           1 |        20418 |        20246 |           1 |         1 |
+| T839-H r5 func_dateidx_full |    7369 |           1 |       103880 |       103767 |           1 |         1 |
++-----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+48 rows in set (0.020 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:21:03 +0800 | exit=0 | wall=12s | log=logs/exp08/timing/t839_func_four_tiers.log

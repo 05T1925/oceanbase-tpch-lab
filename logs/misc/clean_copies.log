@@ -109,3 +109,18 @@ DROP TABLE e07_orders ok
 DROP TABLE e07_orders_y ok
 清理后剩余的 eNN_ 对象：
 （以上为空表示没有）
+
+-- clean_copies.sh | 2026-11-17 18:00:26 +0800 | keep=（无） | dry_run=0
+待删视图: e08_v_customer e08_v_customer_building
+待删表  : e08_customer e08_lineitem e08_nation e08_orders e08_supplier
+保留    : （无）
+删除顺序: 视图[e08_v_customer e08_v_customer_building] → 表[e08_customer e08_lineitem e08_nation e08_orders e08_supplier]
+DROP VIEW e08_v_customer ok
+DROP VIEW e08_v_customer_building ok
+DROP TABLE e08_customer ok
+DROP TABLE e08_lineitem ok
+DROP TABLE e08_nation ok
+DROP TABLE e08_orders ok
+DROP TABLE e08_supplier ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）

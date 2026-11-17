@@ -1,0 +1,519 @@
+-- run_sql.sh | start=2026-11-17 17:04:22 +0800 | sql=sql/exp08/timing/t831_qty_prefix.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t831_qty_prefix：2.3.1(1) 前缀条件 l_quantity = 24（24333 行，2.0%）：金表无索引 vs e08_lineitem 上 FULL / 复合索引 / 自选；覆盖查询
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- A～D 读全部列（行数 + 整行 CRC，等同 SELECT *，走索引须回表）；E、F 只读索引列（覆盖）。索引 idx_e08_l_qty_tax_price (l_quantity, l_tax, l_extendedprice)
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t831_qty_prefix.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:04:23 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221515969 |
++------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT /* T831-A r0 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.189 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r0 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.165 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r0 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.855 sec)
+
+--------------
+SELECT /* T831-D r0 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.145 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r0 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.119 sec)
+
+--------------
+SELECT /* T831-F r0 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.013 sec)
+
+--------------
+SELECT /* T831-A r1 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.178 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r1 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.170 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r1 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (1.009 sec)
+
+--------------
+SELECT /* T831-D r1 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.132 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r1 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.098 sec)
+
+--------------
+SELECT /* T831-F r1 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT /* T831-A r2 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.164 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r2 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.176 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r2 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.846 sec)
+
+--------------
+SELECT /* T831-D r2 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.152 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r2 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.080 sec)
+
+--------------
+SELECT /* T831-F r2 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T831-A r3 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.190 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r3 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.199 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r3 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.834 sec)
+
+--------------
+SELECT /* T831-D r3 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.164 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r3 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.053 sec)
+
+--------------
+SELECT /* T831-F r3 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T831-A r4 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.163 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r4 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.163 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r4 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.889 sec)
+
+--------------
+SELECT /* T831-D r4 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.171 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r4 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.020 sec)
+
+--------------
+SELECT /* T831-F r4 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T831-A r5 gold_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.171 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-B r5 e08_full */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.156 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ /* T831-C r5 e08_index */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.944 sec)
+
+--------------
+SELECT /* T831-D r5 e08_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax, l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|    24333 |                                                                                                                                                                                                                         52594066829299 |
++----------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.183 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ /* T831-E r5 cover_full */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.157 sec)
+
+--------------
+SELECT /* T831-F r5 cover_auto */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+------------+----------------------+
+| COUNT(*) | SUM(l_tax) | SUM(l_extendedprice) |
++----------+------------+----------------------+
+|    24333 |     973.03 |         829219638.48 |
++----------+------------+----------------------+
+1 row in set (0.003 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T831', '-%')
+  ORDER BY request_time
+--------------
+
++----------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                 | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++----------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T831-A r0 gold_full  |    6496 |           0 |       188441 |       181860 |           1 |         1 |
+| T831-B r0 e08_full   |    6499 |           0 |       164880 |       160963 |           1 |         1 |
+| T831-C r0 e08_index  |    6500 |           0 |       854757 |       836153 |           1 |         1 |
+| T831-D r0 e08_auto   |    6502 |           0 |       144905 |       136574 |           1 |         1 |
+| T831-E r0 cover_full |    6503 |           0 |       118959 |       105592 |           1 |         1 |
+| T831-F r0 cover_auto |    6504 |           0 |        12435 |         6216 |           1 |         1 |
+| T831-A r1 gold_full  |    6496 |           1 |       177563 |       177410 |           1 |         1 |
+| T831-B r1 e08_full   |    6499 |           1 |       169992 |       169817 |           1 |         1 |
+| T831-C r1 e08_index  |    6500 |           1 |      1008705 |      1008558 |           1 |         1 |
+| T831-D r1 e08_auto   |    6502 |           1 |       131756 |       131592 |           1 |         1 |
+| T831-E r1 cover_full |    6503 |           1 |        98100 |        97939 |           1 |         1 |
+| T831-F r1 cover_auto |    6504 |           1 |         3208 |         3077 |           1 |         1 |
+| T831-A r2 gold_full  |    6496 |           1 |       163825 |       163715 |           1 |         1 |
+| T831-B r2 e08_full   |    6499 |           1 |       176091 |       175538 |           1 |         1 |
+| T831-C r2 e08_index  |    6500 |           1 |       845654 |       845500 |           1 |         1 |
+| T831-D r2 e08_auto   |    6502 |           1 |       151310 |       151036 |           1 |         1 |
+| T831-E r2 cover_full |    6503 |           1 |        79835 |        79691 |           1 |         1 |
+| T831-F r2 cover_auto |    6504 |           1 |         2880 |         2730 |           1 |         1 |
+| T831-A r3 gold_full  |    6496 |           1 |       190211 |       189632 |           1 |         1 |
+| T831-B r3 e08_full   |    6499 |           1 |       198714 |       198273 |           1 |         1 |
+| T831-C r3 e08_index  |    6500 |           1 |       833942 |       833699 |           1 |         1 |
+| T831-D r3 e08_auto   |    6502 |           1 |       163493 |       163329 |           1 |         1 |
+| T831-E r3 cover_full |    6503 |           1 |        52394 |        52271 |           1 |         1 |
+| T831-F r3 cover_auto |    6504 |           1 |         2985 |         2862 |           1 |         1 |
+| T831-A r4 gold_full  |    6496 |           1 |       163188 |       163031 |           1 |         1 |
+| T831-B r4 e08_full   |    6499 |           1 |       163042 |       162875 |           1 |         1 |
+| T831-C r4 e08_index  |    6500 |           1 |       888592 |       888432 |           1 |         1 |
+| T831-D r4 e08_auto   |    6502 |           1 |       170547 |       170426 |           1 |         1 |
+| T831-E r4 cover_full |    6503 |           1 |        19528 |        19359 |           1 |         1 |
+| T831-F r4 cover_auto |    6504 |           1 |         2411 |         2260 |           1 |         1 |
+| T831-A r5 gold_full  |    6496 |           1 |       171064 |       170915 |           1 |         1 |
+| T831-B r5 e08_full   |    6499 |           1 |       155212 |       155077 |           1 |         1 |
+| T831-C r5 e08_index  |    6500 |           1 |       943722 |       943103 |           1 |         1 |
+| T831-D r5 e08_auto   |    6502 |           1 |       182618 |       182497 |           1 |         1 |
+| T831-E r5 cover_full |    6503 |           1 |       156323 |       156175 |           1 |         1 |
+| T831-F r5 cover_auto |    6504 |           1 |         2987 |         2748 |           1 |         1 |
++----------------------+---------+-------------+--------------+--------------+-------------+-----------+
+36 rows in set (0.032 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:04:32 +0800 | exit=0 | wall=10s | log=logs/exp08/timing/t831_qty_prefix.log

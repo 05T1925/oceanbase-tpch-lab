@@ -1,0 +1,24 @@
+{
+  "ID":0,
+  "OPERATOR":"HASH JOIN ",
+  "NAME":"",
+  "EST.ROWS":219,
+  "EST.TIME(us)":2128,
+  "output":"output([c.c_name], [c.c_phone])",
+  "CHILD_1": {
+    "ID":1,
+    "OPERATOR":"TABLE FULL SCAN",
+    "NAME":"n",
+    "EST.ROWS":1,
+    "EST.TIME(us)":6,
+    "output":"output([n.n_nationkey])"
+  },
+  "CHILD_2": {
+    "ID":2,
+    "OPERATOR":"TABLE FULL SCAN",
+    "NAME":"c",
+    "EST.ROWS":5455,
+    "EST.TIME(us)":1659,
+    "output":"output([c.c_nationkey], [c.c_name], [c.c_phone])"
+  }
+}

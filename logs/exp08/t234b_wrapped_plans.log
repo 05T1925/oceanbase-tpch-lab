@@ -1,0 +1,277 @@
+-- run_sql.sh | start=2026-11-17 17:24:06 +0800 | sql=sql/exp08/t234b_wrapped_plans.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:24:07 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.012 sec)
+
+--------------
+-- 第 8 章 · 2.3.4 补充：计时组 T8341 中 E（IN）73 ms、F（JOIN）7.3 ms 相差 10 倍，而 t234 中两条原句的计划相同。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时用的是包装写法（COUNT(*), COUNT(DISTINCT p_name)），这里 EXPLAIN 包装后的语句，核对包装是否改变了计划（方法论 5）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++-------------------------------------------------------------------------------------------+
+| Query Plan                                                                                |
++-------------------------------------------------------------------------------------------+
+| =========================================================                                 |
+| |ID|OPERATOR                 |NAME|EST.ROWS|EST.TIME(us)|                                 |
+| ---------------------------------------------------------                                 |
+| |0 |SCALAR GROUP BY          |    |1       |9691        |                                 |
+| |1 |└─NESTED-LOOP JOIN       |    |79      |9688        |                                 |
+| |2 |  ├─TABLE FULL SCAN      |B   |79      |8249        |                                 |
+| |3 |  └─DISTRIBUTED TABLE GET|A   |1       |18          |                                 |
+| =========================================================                                 |
+| Outputs & filters:                                                                        |
+| -------------------------------------                                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_COUNT(distinct A.p_name)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_COUNT(distinct A.p_name)])            |
+|   1 - output([A.p_name]), filter(nil), rowset=256                                         |
+|       conds(nil), nl_params_([B.ps_partkey(:1)]), use_batch=true                          |
+|   2 - output([B.ps_partkey]), filter([B.ps_suppkey = 1002]), rowset=256                   |
+|       access([B.ps_partkey], [B.ps_suppkey]), partitions(p0)                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],         |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true      |
+|   3 - output([A.p_name]), filter(nil), rowset=256                                         |
+|       access([GROUP_ID], [A.p_name]), partitions(p0)                                      |
+|       is_index_back=false, is_global_index=false,                                         |
+|       range_key([A.p_partkey]), range(MIN ; MAX),                                         |
+|       range_cond([A.p_partkey = :1])                                                      |
++-------------------------------------------------------------------------------------------+
+23 rows in set (0.036 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++-------------------------------------------------------------------------------------------+
+| Query Plan                                                                                |
++-------------------------------------------------------------------------------------------+
+| =========================================================                                 |
+| |ID|OPERATOR                 |NAME|EST.ROWS|EST.TIME(us)|                                 |
+| ---------------------------------------------------------                                 |
+| |0 |SCALAR GROUP BY          |    |1       |9691        |                                 |
+| |1 |└─NESTED-LOOP JOIN       |    |79      |9688        |                                 |
+| |2 |  ├─TABLE FULL SCAN      |B   |79      |8249        |                                 |
+| |3 |  └─DISTRIBUTED TABLE GET|A   |1       |18          |                                 |
+| =========================================================                                 |
+| Outputs & filters:                                                                        |
+| -------------------------------------                                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_COUNT(distinct A.p_name)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_COUNT(distinct A.p_name)])            |
+|   1 - output([A.p_name]), filter(nil), rowset=256                                         |
+|       conds(nil), nl_params_([B.ps_partkey(:1)]), use_batch=true                          |
+|   2 - output([B.ps_partkey]), filter([B.ps_suppkey = 1002]), rowset=256                   |
+|       access([B.ps_partkey], [B.ps_suppkey]), partitions(p0)                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],         |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true      |
+|   3 - output([A.p_name]), filter(nil), rowset=256                                         |
+|       access([GROUP_ID], [A.p_name]), partitions(p0)                                      |
+|       is_index_back=false, is_global_index=false,                                         |
+|       range_key([A.p_partkey]), range(MIN ; MAX),                                         |
+|       range_cond([A.p_partkey = :1])                                                      |
++-------------------------------------------------------------------------------------------+
+23 rows in set (0.036 sec)
+
+--------------
+-- 不带 COUNT(DISTINCT) 的包装
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++--------------------------------------------------------------------------------------+
+| Query Plan                                                                           |
++--------------------------------------------------------------------------------------+
+| =================================================                                    |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                    |
+| -------------------------------------------------                                    |
+| |0 |SCALAR GROUP BY  |    |1       |8248        |                                    |
+| |1 |└─TABLE FULL SCAN|B   |79      |8247        |                                    |
+| =================================================                                    |
+| Outputs & filters:                                                                   |
+| -------------------------------------                                                |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256             |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                        |
+|   1 - output([T_FUN_COUNT(*)]), filter([B.ps_suppkey = 1002]), rowset=256            |
+|       access([B.ps_suppkey]), partitions(p0)                                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],    |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++--------------------------------------------------------------------------------------+
+14 rows in set (0.027 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++--------------------------------------------------------------------------------------+
+| Query Plan                                                                           |
++--------------------------------------------------------------------------------------+
+| =================================================                                    |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                    |
+| -------------------------------------------------                                    |
+| |0 |SCALAR GROUP BY  |    |1       |8248        |                                    |
+| |1 |└─TABLE FULL SCAN|B   |79      |8247        |                                    |
+| =================================================                                    |
+| Outputs & filters:                                                                   |
+| -------------------------------------                                                |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256             |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                        |
+|   1 - output([T_FUN_COUNT(*)]), filter([B.ps_suppkey = 1002]), rowset=256            |
+|       access([B.ps_suppkey]), partitions(p0)                                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],    |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++--------------------------------------------------------------------------------------+
+14 rows in set (0.005 sec)
+
+--------------
+-- 计时组 A～C、G、H 的包装写法
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++------------------------------------------------------------------------------------------+
+| Query Plan                                                                               |
++------------------------------------------------------------------------------------------+
+| =================================================================                        |
+| |ID|OPERATOR                     |NAME    |EST.ROWS|EST.TIME(us)|                        |
+| -----------------------------------------------------------------                        |
+| |0 |SCALAR GROUP BY              |        |1       |14842       |                        |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |        |16      |14842       |                        |
+| |2 |  ├─TABLE FULL SCAN          |orders  |16      |14837       |                        |
+| |3 |  └─MATERIAL                 |        |1       |5           |                        |
+| |4 |    └─TABLE GET              |customer|1       |5           |                        |
+| =================================================================                        |
+| Outputs & filters:                                                                       |
+| -------------------------------------                                                    |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)]), filter(nil), rowset=16 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)])           |
+|   1 - output([orders.o_totalprice]), filter(nil), rowset=16                              |
+|       conds(nil), nl_params_(nil), use_batch=false                                       |
+|   2 - output([orders.o_totalprice]), filter([orders.o_custkey = 10]), rowset=16          |
+|       access([orders.o_custkey], [orders.o_totalprice]), partitions(p0)                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],        |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                        |
+|   3 - output(nil), filter(nil), rowset=16                                                |
+|   4 - output(nil), filter(nil), rowset=16                                                |
+|       access(nil), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                        |
+|       range_key([customer.c_custkey]), range[10 ; 10],                                   |
+|       range_cond([customer.c_custkey = 10])                                              |
++------------------------------------------------------------------------------------------+
+25 rows in set (0.009 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(c_custkey) FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| =========================================================                                                 |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                                 |
+| ---------------------------------------------------------                                                 |
+| |0 |SCALAR GROUP BY      |        |1       |31996       |                                                 |
+| |1 |└─HASH SEMI JOIN     |        |19735   |31333       |                                                 |
+| |2 |  ├─TABLE FULL SCAN  |customer|30000   |1165        |                                                 |
+| |3 |  └─SUBPLAN SCAN     |VIEW1   |92552   |16573       |                                                 |
+| |4 |    └─TABLE FULL SCAN|orders  |92552   |16328       |                                                 |
+| =========================================================                                                 |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(customer.c_custkey)]), filter(nil), rowset=256                  |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(customer.c_custkey)])                             |
+|   1 - output([customer.c_custkey]), filter(nil), rowset=256                                               |
+|       equal_conds([customer.c_custkey = VIEW1.o_custkey]), other_conds(nil)                               |
+|   2 - output([customer.c_custkey]), filter(nil), rowset=256                                               |
+|       access([customer.c_custkey]), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                        |
+|   3 - output([VIEW1.o_custkey]), filter(nil), rowset=256                                                  |
+|       access([VIEW1.o_custkey])                                                                           |
+|   4 - output([orders.o_custkey]), filter([orders.o_totalprice > cast(350000, DECIMAL(6, 0))]), rowset=256 |
+|       access([orders.o_totalprice], [orders.o_custkey]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                         |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                         |
++-----------------------------------------------------------------------------------------------------------+
+25 rows in set (0.010 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(c_custkey) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++-------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                      |
++-------------------------------------------------------------------------------------------------+
+| =======================================================                                         |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                         |
+| -------------------------------------------------------                                         |
+| |0 |SCALAR GROUP BY        |    |1       |48227       |                                         |
+| |1 |└─SUBPLAN SCAN         |t   |19735   |47564       |                                         |
+| |2 |  └─HASH DISTINCT      |    |19735   |47511       |                                         |
+| |3 |    └─HASH JOIN        |    |92552   |35335       |                                         |
+| |4 |      ├─TABLE FULL SCAN|c   |30000   |1377        |                                         |
+| |5 |      └─TABLE FULL SCAN|o   |92552   |16328       |                                         |
+| =======================================================                                         |
+| Outputs & filters:                                                                              |
+| -------------------------------------                                                           |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(t.c_custkey)]), filter(nil), rowset=256               |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(t.c_custkey)])                          |
+|   1 - output([t.c_custkey]), filter(nil), rowset=256                                            |
+|       access([t.c_custkey])                                                                     |
+|   2 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       distinct([c.c_custkey])                                                                   |
+|   3 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       equal_conds([o.o_custkey = c.c_custkey]), other_conds(nil)                                |
+|   4 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       access([c.c_custkey], [c.c_name]), partitions(p0)                                         |
+|       is_index_back=false, is_global_index=false,                                               |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                     |
+|   5 - output([o.o_custkey]), filter([o.o_totalprice > cast(350000, DECIMAL(6, 0))]), rowset=256 |
+|       access([o.o_custkey], [o.o_totalprice]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],               |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                    |
++-------------------------------------------------------------------------------------------------+
+28 rows in set (0.004 sec)
+
+--------------
+SELECT NOW() AS t234b_end
+--------------
+
++---------------------+
+| t234b_end           |
++---------------------+
+| 2026-11-17 17:24:07 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:24:07 +0800 | exit=0 | wall=1s | log=logs/exp08/t234b_wrapped_plans.log

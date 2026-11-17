@@ -1,0 +1,86 @@
+-- run_sql.sh | start=2026-11-17 17:24:27 +0800 | sql=sql/exp08/t234c_cached_plans.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:24:28 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.3.4 补充：T8341 的 E（IN，plan_id 7433，73 ms）与 F（JOIN，plan_id 7435，7.3 ms）EXPLAIN 相同但实测差 10 倍。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 查计划缓存里实际执行的计划（GV$OB_PLAN_CACHE_PLAN_EXPLAIN 须在 WHERE 中直接给出 tenant_id / svr_ip / svr_port / plan_id，ENV §14），
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 以及两条语句在缓存中的统计（执行次数、平均耗时、是否全表扫描）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT plan_id, executions, ROUND(elapsed_time / executions) AS avg_elapsed_us, table_scan, outline_id, SUBSTR(statement, 1, 100) AS stmt
+  FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_STAT WHERE tenant_id = 1002 AND plan_id IN (7433, 7435)
+--------------
+
++---------+------------+----------------+------------+------------+------------------------------------------------------------------------------------------------------+
+| plan_id | executions | avg_elapsed_us | table_scan | outline_id | stmt                                                                                                 |
++---------+------------+----------------+------------+------------+------------------------------------------------------------------------------------------------------+
+|    7433 |          6 |          73728 |          1 |         -1 | SELECT  COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey  |
+|    7435 |          6 |           7516 |          1 |         -1 | SELECT  COUNT(*), COUNT(DISTINCT A.p_name) FROM part AS A, partsupp AS B WHERE B.ps_suppkey = ? AND  |
++---------+------------+----------------+------------+------------+------------------------------------------------------------------------------------------------------+
+2 rows in set (0.113 sec)
+
+--------------
+SELECT plan_id, plan_line_id, operator, name, rows, cost FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN
+ WHERE tenant_id = 1002 AND svr_ip = '127.0.0.1' AND svr_port = 2882 AND plan_id = 7433 ORDER BY plan_line_id
+--------------
+
++---------+--------------+-----------------------+------+------+------+
+| plan_id | plan_line_id | operator              | name | rows | cost |
++---------+--------------+-----------------------+------+------+------+
+|    7433 |            0 | PHY_SCALAR_AGGREGATE  | NULL |    1 | 9690 |
+|    7433 |            1 |  PHY_NESTED_LOOP_JOIN | NULL |   79 | 9687 |
+|    7433 |            2 |   PHY_TABLE_SCAN      | B    |   79 | 8248 |
+|    7433 |            3 |   PHY_TABLE_SCAN      | A    |    1 |   17 |
++---------+--------------+-----------------------+------+------+------+
+4 rows in set (0.047 sec)
+
+--------------
+SELECT plan_id, plan_line_id, operator, name, rows, cost FROM oceanbase.GV$OB_PLAN_CACHE_PLAN_EXPLAIN
+ WHERE tenant_id = 1002 AND svr_ip = '127.0.0.1' AND svr_port = 2882 AND plan_id = 7435 ORDER BY plan_line_id
+--------------
+
++---------+--------------+-----------------------+------+------+------+
+| plan_id | plan_line_id | operator              | name | rows | cost |
++---------+--------------+-----------------------+------+------+------+
+|    7435 |            0 | PHY_SCALAR_AGGREGATE  | NULL |    1 | 9690 |
+|    7435 |            1 |  PHY_NESTED_LOOP_JOIN | NULL |   79 | 9687 |
+|    7435 |            2 |   PHY_TABLE_SCAN      | B    |   79 | 8248 |
+|    7435 |            3 |   PHY_TABLE_SCAN      | A    |    1 |   17 |
++---------+--------------+-----------------------+------+------+------+
+4 rows in set (0.001 sec)
+
+--------------
+SELECT NOW() AS t234c_end
+--------------
+
++---------------------+
+| t234c_end           |
++---------------------+
+| 2026-11-17 17:24:28 |
++---------------------+
+1 row in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:24:28 +0800 | exit=0 | wall=1s | log=logs/exp08/t234c_cached_plans.log

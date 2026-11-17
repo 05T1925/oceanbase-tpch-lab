@@ -1,0 +1,397 @@
+-- run_sql.sh | start=2026-11-17 17:54:40 +0800 | sql=sql/exp08/t236d_distinct.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:54:42 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.007 sec)
+
+--------------
+-- 第 8 章 · 2.3.6' SELECT 子句中有无 DISTINCT（金表，有统计信息；两个要求都做）。
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- (1) 订单状态 'O' 且优先级 '4-NOT SPECIFIED' 的订单 key（预期 29224 行）；(2) 国家 1 且余额 < 1000 的供应商 key（预期 17 行）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书结论：o_orderkey 是主键，DISTINCT 被优化器消除，两条计划相同。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 对照：①非唯一列 o_custkey 上的 DISTINCT（要真正去重，HASH DISTINCT）；
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+--       ②数据同样唯一、但没有主键 / 唯一约束的副本 e08_supplier（堆表，s_suppkey 上只有非唯一二级索引）——DISTINCT 能否消除。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t8363_distinct.sql。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.015 sec)
+
+--------------
+-- ===== (1) =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'no_distinct' AS w, COUNT(*) AS n, SUM(o_orderkey) AS s FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+UNION ALL
+SELECT 'distinct', COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++-------------+-------+-------------+
+| w           | n     | s           |
++-------------+-------+-------------+
+| no_distinct | 29224 | 17587015691 |
+| distinct    | 29224 | 17587015691 |
++-------------+-------+-------------+
+2 rows in set (0.166 sec)
+
+--------------
+EXPLAIN SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                        |
++-----------------------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                                 |
+| |ID|OPERATOR       |NAME  |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------                                                                                 |
+| |0 |TABLE FULL SCAN|orders|29320   |18126       |                                                                                 |
+| =================================================                                                                                 |
+| Outputs & filters:                                                                                                                |
+| -------------------------------------                                                                                             |
+|   0 - output([orders.o_orderkey]), filter([orders.o_orderpriority = '4-NOT SPECIFIED'], [orders.o_orderstatus = 'O']), rowset=256 |
+|       access([orders.o_orderkey], [orders.o_orderstatus], [orders.o_orderpriority]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                           |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                 |
++-----------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.054 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                        |
++-----------------------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                                 |
+| |ID|OPERATOR       |NAME  |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------                                                                                 |
+| |0 |TABLE FULL SCAN|orders|29320   |18126       |                                                                                 |
+| =================================================                                                                                 |
+| Outputs & filters:                                                                                                                |
+| -------------------------------------                                                                                             |
+|   0 - output([orders.o_orderkey]), filter([orders.o_orderpriority = '4-NOT SPECIFIED'], [orders.o_orderstatus = 'O']), rowset=256 |
+|       access([orders.o_orderkey], [orders.o_orderstatus], [orders.o_orderpriority]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                           |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                 |
++-----------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.012 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                        |
++-----------------------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                                 |
+| |ID|OPERATOR       |NAME  |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------                                                                                 |
+| |0 |TABLE FULL SCAN|orders|29320   |18126       |                                                                                 |
+| =================================================                                                                                 |
+| Outputs & filters:                                                                                                                |
+| -------------------------------------                                                                                             |
+|   0 - output([orders.o_orderkey]), filter([orders.o_orderpriority = '4-NOT SPECIFIED'], [orders.o_orderstatus = 'O']), rowset=256 |
+|       access([orders.o_orderkey], [orders.o_orderstatus], [orders.o_orderpriority]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                           |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                 |
+| Outline Data:                                                                                                                     |
+| -------------------------------------                                                                                             |
+|   /*+                                                                                                                             |
+|       BEGIN_OUTLINE_DATA                                                                                                          |
+|       FULL(@"SEL$354178DD" "tpch_2024212936"."orders"@"SEL$1")                                                                    |
+|       SIMPLIFY_DISTINCT(@"SEL$1")                                                                                                 |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                        |
+|       END_OUTLINE_DATA                                                                                                            |
+|   */                                                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------+
+20 rows in set (0.045 sec)
+
+--------------
+-- 对照①：非唯一列
+--------------
+
+Query OK, 0 rows affected (0.005 sec)
+
+--------------
+SELECT 'custkey_no_distinct' AS w, COUNT(*) AS n FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+UNION ALL
+SELECT 'custkey_distinct', COUNT(*) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++---------------------+-------+
+| w                   | n     |
++---------------------+-------+
+| custkey_no_distinct | 29224 |
+| custkey_distinct    | 14764 |
++---------------------+-------+
+2 rows in set (0.104 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED'
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                       |
++----------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                              |
+| |ID|OPERATOR         |NAME  |EST.ROWS|EST.TIME(us)|                                                                              |
+| ---------------------------------------------------                                                                              |
+| |0 |HASH DISTINCT    |      |15637   |24184       |                                                                              |
+| |1 |└─TABLE FULL SCAN|orders|29320   |18126       |                                                                              |
+| ===================================================                                                                              |
+| Outputs & filters:                                                                                                               |
+| -------------------------------------                                                                                            |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                                                        |
+|       distinct([orders.o_custkey])                                                                                               |
+|   1 - output([orders.o_custkey]), filter([orders.o_orderpriority = '4-NOT SPECIFIED'], [orders.o_orderstatus = 'O']), rowset=256 |
+|       access([orders.o_orderstatus], [orders.o_orderpriority], [orders.o_custkey]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                          |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                |
++----------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.042 sec)
+
+--------------
+-- ===== (2) =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT s_suppkey, s_acctbal FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000 ORDER BY s_suppkey
+--------------
+
++-----------+-----------+
+| s_suppkey | s_acctbal |
++-----------+-----------+
+|        29 |   -811.62 |
+|       363 |    505.69 |
+|       430 |    939.22 |
+|       518 |   -199.77 |
+|       521 |    507.99 |
+|       678 |    -58.41 |
+|       801 |    976.53 |
+|       836 |   -256.13 |
+|       852 |    213.41 |
+|       873 |   -951.70 |
+|       886 |   -158.08 |
+|      1076 |   -127.82 |
+|      1224 |    681.75 |
+|      1270 |   -931.30 |
+|      1280 |   -239.73 |
+|      1771 |     96.69 |
+|      1991 |    -32.99 |
++-----------+-----------+
+17 rows in set (0.028 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                 |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                 |
+| ---------------------------------------------------                                                                                 |
+| |0 |TABLE FULL SCAN|supplier|14      |143         |                                                                                 |
+| ===================================================                                                                                 |
+| Outputs & filters:                                                                                                                  |
+| -------------------------------------                                                                                               |
+|   0 - output([supplier.s_suppkey]), filter([supplier.s_nationkey = 1], [supplier.s_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=16 |
+|       access([supplier.s_suppkey], [supplier.s_nationkey], [supplier.s_acctbal]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                             |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                                                  |
++-------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                 |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                 |
+| ---------------------------------------------------                                                                                 |
+| |0 |TABLE FULL SCAN|supplier|14      |143         |                                                                                 |
+| ===================================================                                                                                 |
+| Outputs & filters:                                                                                                                  |
+| -------------------------------------                                                                                               |
+|   0 - output([supplier.s_suppkey]), filter([supplier.s_nationkey = 1], [supplier.s_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=16 |
+|       access([supplier.s_suppkey], [supplier.s_nationkey], [supplier.s_acctbal]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                             |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                                                  |
++-------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.004 sec)
+
+--------------
+-- 对照②：无主键副本（数据相同、s_suppkey 实际唯一，但没有约束告诉优化器）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM e08_supplier
+--------------
+
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name          | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_supplier |          1 | idx_e08_s_suppkey |            1 | s_suppkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT COUNT(*) AS n, COUNT(DISTINCT s_suppkey) AS distinct_keys FROM e08_supplier
+--------------
+
++------+---------------+
+| n    | distinct_keys |
++------+---------------+
+| 2000 |          2000 |
++------+---------------+
+1 row in set (0.011 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                      |
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                       |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                       |
+| ---------------------------------------------------------                                                                                       |
+| |0 |HASH DISTINCT    |            |15      |148         |                                                                                       |
+| |1 |└─TABLE FULL SCAN|e08_supplier|15      |143         |                                                                                       |
+| =========================================================                                                                                       |
+| Outputs & filters:                                                                                                                              |
+| -------------------------------------                                                                                                           |
+|   0 - output([e08_supplier.s_suppkey]), filter(nil), rowset=16                                                                                  |
+|       distinct([e08_supplier.s_suppkey])                                                                                                        |
+|   1 - output([e08_supplier.s_suppkey]), filter([e08_supplier.s_nationkey = 1], [e08_supplier.s_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=16 |
+|       access([e08_supplier.s_nationkey], [e08_supplier.s_acctbal], [e08_supplier.s_suppkey]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                         |
+|       range_key([e08_supplier.__pk_increment]), range(MIN ; MAX)always true                                                                     |
++-------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.049 sec)
+
+--------------
+SELECT 'e08_distinct' AS w, COUNT(*) AS n, SUM(s_suppkey) AS s FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+UNION ALL
+SELECT 'gold_distinct', COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++---------------+------+-------+
+| w             | n    | s     |
++---------------+------+-------+
+| e08_distinct  |   17 | 15399 |
+| gold_distinct |   17 | 15399 |
++---------------+------+-------+
+2 rows in set (0.012 sec)
+
+--------------
+-- 对照③：大表上同样的"有无主键"——金表 lineitem（主键 (l_orderkey, l_linenumber)）vs 无主键副本 e08_lineitem
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_orderkey, l_linenumber FROM lineitem WHERE l_shipdate >= '2021-01-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                       |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                       |
+| ---------------------------------------------------                                                                                                       |
+| |0 |TABLE FULL SCAN|lineitem|159188  |55026       |                                                                                                       |
+| ===================================================                                                                                                       |
+| Outputs & filters:                                                                                                                                        |
+| -------------------------------------                                                                                                                     |
+|   0 - output([lineitem.l_orderkey], [lineitem.l_linenumber]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2021-01-01', 114, |
+|        17)]), rowset=256                                                                                                                                  |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_shipdate]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                         |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+12 rows in set (0.022 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_orderkey, l_linenumber FROM e08_lineitem WHERE l_shipdate >= '2021-01-01'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                                        |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                        |
+| ---------------------------------------------------------                                                                                                        |
+| |0 |HASH DISTINCT    |            |159188  |107276      |                                                                                                        |
+| |1 |└─TABLE FULL SCAN|e08_lineitem|159188  |55136       |                                                                                                        |
+| =========================================================                                                                                                        |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([e08_lineitem.l_orderkey], [e08_lineitem.l_linenumber]), filter(nil), rowset=256                                                                    |
+|       distinct([e08_lineitem.l_orderkey], [e08_lineitem.l_linenumber])                                                                                           |
+|   1 - output([e08_lineitem.l_orderkey], [e08_lineitem.l_linenumber]), filter([cast(e08_lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2021-01-01', |
+|        114, 17)]), rowset=256                                                                                                                                    |
+|       access([e08_lineitem.l_shipdate], [e08_lineitem.l_orderkey], [e08_lineitem.l_linenumber]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                                                      |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.016 sec)
+
+--------------
+SELECT NOW() AS t236d_end
+--------------
+
++---------------------+
+| t236d_end           |
++---------------------+
+| 2026-11-17 17:54:42 |
++---------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:54:43 +0800 | exit=0 | wall=3s | log=logs/exp08/t236d_distinct.log

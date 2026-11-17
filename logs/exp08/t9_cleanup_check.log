@@ -1,0 +1,80 @@
+-- t9 cleanup check | 2026-11-17 18:00:21 +0800
+$ obclient(test): 清理前的 e08_ 对象与 e08_lineitem / e08_orders 上的索引
+e08_customer	BASE TABLE
+e08_lineitem	BASE TABLE
+e08_nation	BASE TABLE
+e08_orders	BASE TABLE
+e08_supplier	BASE TABLE
+e08_v_customer	VIEW
+e08_v_customer_building	VIEW
+e08_customer	PRIMARY	c_custkey
+e08_lineitem	idx_e08_l_extendedprice	l_extendedprice
+e08_lineitem	idx_e08_l_suppkey	l_suppkey
+e08_lineitem	idx_e08_l_supp_price	l_suppkey,l_extendedprice
+e08_nation	PRIMARY	n_nationkey
+e08_orders	idx_e08_o_orderdate	o_orderdate
+e08_orders	idx_e08_o_year	SYS_NC25$
+e08_orders	idx_e08_o_ym_fn	SYS_NC25$,SYS_NC28$
+e08_orders	idx_e08_o_ym_gen	o_year,o_month
+e08_orders	PRIMARY	o_orderkey
+e08_supplier	idx_e08_s_suppkey	s_suppkey
+
+$ bash scripts/clean_copies.sh --dry-run
+-- clean_copies.sh | 2026-11-17 18:00:23 +0800 | keep=（无） | dry_run=1
+待删视图: e08_v_customer e08_v_customer_building
+待删表  : e08_customer e08_lineitem e08_nation e08_orders e08_supplier
+保留    : （无）
+删除顺序: 视图[e08_v_customer e08_v_customer_building] → 表[e08_customer e08_lineitem e08_nation e08_orders e08_supplier]
+dry-run：未执行任何 DROP
+
+$ bash scripts/clean_copies.sh
+DROP VIEW e08_v_customer_building ok
+DROP TABLE e08_customer ok
+DROP TABLE e08_lineitem ok
+DROP TABLE e08_nation ok
+DROP TABLE e08_orders ok
+DROP TABLE e08_supplier ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）
+
+$ bash scripts/clean_copies.sh --dry-run
+待删表  : （无）
+保留    : （无）
+删除顺序: 视图[] → 表[]
+dry-run：未执行任何 DROP
+
+$ obclient(test): e08 表 / 视图 / 触发器 / 金表非主键索引 / 库内表清单 / GLOBAL 变量
+0
+0
+0
+0
+customer,lineitem,nation,orders,part,partsupp,region,supplier
+READ-COMMITTED	1	10000000	-1	1
+
+$ obclient(test): 金表统计信息保留（last_analyzed 应仍为 T0 的 16:48:54～16:48:59，stale_stats = NO）
+region	5	2026-11-17 16:48:54.592938	NO
+nation	25	2026-11-17 16:48:54.787761	NO
+supplier	2000	2026-11-17 16:48:55.024161	NO
+customer	30000	2026-11-17 16:48:55.238483	NO
+part	40000	2026-11-17 16:48:55.488176	NO
+partsupp	160000	2026-11-17 16:48:55.852504	NO
+orders	300000	2026-11-17 16:48:56.649307	NO
+lineitem	1199969	2026-11-17 16:48:59.789592	NO
+TUESDAY_WINDOW	2026-11-17 22:00:00.000000	NULL
+
+$ obclient(test): 本章用到的优化器参数（只读，未修改）
+optimizer_index_cost_adj	0	TENANT
+_optimizer_skip_scan_enabled	False	TENANT
+ob_enable_plan_cache	ON
+ob_sql_audit_percentage	3
+optimizer_dynamic_sampling	1
+optimizer_features_enable	4.2.1.7
+
+$ obclient(sys): 归档状态
+1	NOARCHIVELOG
+1001	NOARCHIVELOG
+1002	NOARCHIVELOG
+
+$ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 18:00:51）
+-- end 2026-11-17 18:00:51 +0800

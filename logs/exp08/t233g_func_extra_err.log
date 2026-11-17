@@ -1,0 +1,435 @@
+-- run_sql.sh | start=2026-11-17 17:17:05 +0800 | sql=sql/exp08/t233g_func_extra_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:17:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 8 章 · 2.3.3' 补充（-f 运行：第②段的多表达式函数索引可能不被支持）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① t233f 中两个估行异常的来源：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    a) 没有日期索引时，区间写法 o_orderdate >= '2019-03-01' AND < '2019-04-01' 估 142551 行（真实 3824）——
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--       字符串字面量与 DATE 列比较时，过滤条件变成 cast(o_orderdate, DATETIME) >= …（E23、ENV §14），列统计用不上？
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--       对照 DATE 字面量的写法与金表 orders（同样无日期索引）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--    b) 函数条件 YEAR()=2019 AND MONTH()=3 在建函数索引前估 8 行、建后估 227 行（真实 3824）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ② 多表达式的函数索引 ((YEAR(o_orderdate)), (MONTH(o_orderdate)))：能否建、能否匹配 YEAR()=… AND MONTH()=…
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① a)
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_orders) */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                                     |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                     |
+| -------------------------------------------------------                                                                                                                     |
+| |0 |SCALAR GROUP BY  |          |1       |32078       |                                                                                                                     |
+| |1 |└─TABLE FULL SCAN|e08_orders|142551  |27288       |                                                                                                                     |
+| =======================================================                                                                                                                     |
+| Outputs & filters:                                                                                                                                                          |
+| -------------------------------------                                                                                                                                       |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                                                               |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                                                          |
+|   1 - output([e08_orders.o_totalprice]), filter([cast(e08_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-03-01', 114, 17)], [cast(e08_orders.o_orderdate, |
+|        DATETIME(-1, -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)]), rowset=256                                                                                           |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                                                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                     |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                       |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_orders) */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                     |
++------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                        |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                        |
+| -------------------------------------------------------                                                                                        |
+| |0 |SCALAR GROUP BY  |          |1       |23226       |                                                                                        |
+| |1 |└─TABLE FULL SCAN|e08_orders|7734    |22966       |                                                                                        |
+| =======================================================                                                                                        |
+| Outputs & filters:                                                                                                                             |
+| -------------------------------------                                                                                                          |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                                  |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                             |
+|   1 - output([e08_orders.o_totalprice]), filter([e08_orders.o_orderdate >= '2019-03-01'], [e08_orders.o_orderdate < '2019-04-01']), rowset=256 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                        |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                          |
++------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR         |NAME  |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |SCALAR GROUP BY  |      |1       |15858       |                                                                                                             |
+| |1 |└─TABLE FULL SCAN|orders|71276   |13463       |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)]), filter(nil), rowset=256                                                                       |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)])                                                                                  |
+|   1 - output([orders.o_totalprice]), filter([cast(orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-03-01', 114, 17)], [cast(orders.o_orderdate, |
+|        DATETIME(-1, -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)]), rowset=256                                                                               |
+|       access([orders.o_orderdate], [orders.o_totalprice]), partitions(p0)                                                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                         |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                                               |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM orders WHERE o_orderdate >= DATE '2019-03-01' AND o_orderdate < DATE '2019-04-01'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                |
+| |ID|OPERATOR         |NAME  |EST.ROWS|EST.TIME(us)|                                                                                |
+| ---------------------------------------------------                                                                                |
+| |0 |SCALAR GROUP BY  |      |1       |11432       |                                                                                |
+| |1 |└─TABLE FULL SCAN|orders|3867    |11302       |                                                                                |
+| ===================================================                                                                                |
+| Outputs & filters:                                                                                                                 |
+| -------------------------------------                                                                                              |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)]), filter(nil), rowset=256                                          |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)])                                                     |
+|   1 - output([orders.o_totalprice]), filter([orders.o_orderdate >= '2019-03-01'], [orders.o_orderdate < '2019-04-01']), rowset=256 |
+|       access([orders.o_orderdate], [orders.o_totalprice]), partitions(p0)                                                          |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                            |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                  |
++------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.012 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM orders WHERE o_orderdate BETWEEN DATE '2019-03-01' AND DATE '2019-03-31'
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                 |
+| |ID|OPERATOR         |NAME  |EST.ROWS|EST.TIME(us)|                                                                                 |
+| ---------------------------------------------------                                                                                 |
+| |0 |SCALAR GROUP BY  |      |1       |11432       |                                                                                 |
+| |1 |└─TABLE FULL SCAN|orders|3868    |11302       |                                                                                 |
+| ===================================================                                                                                 |
+| Outputs & filters:                                                                                                                  |
+| -------------------------------------                                                                                               |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)]), filter(nil), rowset=256                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(orders.o_totalprice)])                                                      |
+|   1 - output([orders.o_totalprice]), filter([orders.o_orderdate >= '2019-03-01'], [orders.o_orderdate <= '2019-03-31']), rowset=256 |
+|       access([orders.o_orderdate], [orders.o_totalprice]), partitions(p0)                                                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                             |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
++-------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.007 sec)
+
+--------------
+-- ① b) 只按年、只按月
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_orders) */ COUNT(*) FROM e08_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |25941       |                            |
+| |1 |└─TABLE FULL SCAN|e08_orders|3000    |25886       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e08_orders.o_orderdate) = 2019]), rowset=256       |
+|       access([e08_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_orders) */ COUNT(*) FROM e08_orders WHERE MONTH(o_orderdate) = 3
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |25941       |                            |
+| |1 |└─TABLE FULL SCAN|e08_orders|3000    |25886       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([month(e08_orders.o_orderdate) = 3]), rowset=256         |
+|       access([e08_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                   |
+| |ID|OPERATOR         |NAME  |EST.ROWS|EST.TIME(us)|                                                                   |
+| ---------------------------------------------------                                                                   |
+| |0 |SCALAR GROUP BY  |      |1       |13136       |                                                                   |
+| |1 |└─TABLE FULL SCAN|orders|8       |13135       |                                                                   |
+| ===================================================                                                                   |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=16                                               |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                                                         |
+|   1 - output([T_FUN_COUNT(*)]), filter([year(orders.o_orderdate) = 2019], [month(orders.o_orderdate) = 3]), rowset=16 |
+|       access([orders.o_orderdate]), partitions(p0)                                                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                               |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                     |
++-----------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.001 sec)
+
+--------------
+SELECT SUM(YEAR(o_orderdate) = 2019) AS y2019, SUM(MONTH(o_orderdate) = 3) AS m3, SUM(YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3) AS y2019m3 FROM orders
+--------------
+
++-------+-------+---------+
+| y2019 | m3    | y2019m3 |
++-------+-------+---------+
+| 45373 | 27039 |    3824 |
++-------+-------+---------+
+1 row in set (0.077 sec)
+
+--------------
+-- ② 多表达式函数索引
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_e08_o_ym_fn ON e08_orders ((YEAR(o_orderdate)), (MONTH(o_orderdate)))
+--------------
+
+Query OK, 0 rows affected (2.645 sec)
+
+--------------
+SHOW INDEX FROM e08_orders
+--------------
+
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+----------------------+
+| Table      | Non_unique | Key_name            | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression           |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+----------------------+
+| e08_orders |          0 | PRIMARY             |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                 |
+| e08_orders |          1 | idx_e08_o_orderdate |            1 | o_orderdate | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                 |
+| e08_orders |          1 | idx_e08_o_year      |            1 | SYS_NC25$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`)  |
+| e08_orders |          1 | idx_e08_o_ym_gen    |            1 | o_year      | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | NULL                 |
+| e08_orders |          1 | idx_e08_o_ym_gen    |            2 | o_month     | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | NULL                 |
+| e08_orders |          1 | idx_e08_o_ym_fn     |            1 | SYS_NC25$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`)  |
+| e08_orders |          1 | idx_e08_o_ym_fn     |            2 | SYS_NC28$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | month(`o_orderdate`) |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+----------------------+
+7 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                 |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------------                                                                                 |
+| |0 |SCALAR GROUP BY  |          |1       |26642       |                                                                                 |
+| |1 |└─TABLE FULL SCAN|e08_orders|227     |26635       |                                                                                 |
+| =======================================================                                                                                 |
+| Outputs & filters:                                                                                                                      |
+| -------------------------------------                                                                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                      |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=256 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                 |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.017 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_orders idx_e08_o_ym_fn) */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================================                                                                                        |
+| |ID|OPERATOR          |NAME                       |EST.ROWS|EST.TIME(us)|                                                                                        |
+| -------------------------------------------------------------------------                                                                                        |
+| |0 |SCALAR GROUP BY   |                           |1       |123570      |                                                                                        |
+| |1 |└─TABLE RANGE SCAN|e08_orders(idx_e08_o_ym_fn)|227     |123563      |                                                                                        |
+| =========================================================================                                                                                        |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([T_FUN_COUNT(*)(0x772f4b639d60)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f4b63a800))(0x772f4b63a120)]), filter(nil), rowset=256                    |
+|       group(nil), agg_func([T_FUN_COUNT(*)(0x772f4b639d60)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f4b63a800))(0x772f4b63a120)])                               |
+|   1 - output([e08_orders.o_totalprice(0x772f4b63a800)]), filter([month(e08_orders.o_orderdate(0x772f4b60fd40))(0x772f4b6384d0) = 3(0x772f4b6392d0)]), rowset=256 |
+|       access([e08_orders.o_orderkey(0x772f4b63b110)], [e08_orders.o_orderdate(0x772f4b60fd40)], [e08_orders.o_totalprice(0x772f4b63a800)]), partitions(p0)       |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[false],                                                                                 |
+|       range_key([e08_orders.SYS_NC25$(0x772f4b60e580)], [e08_orders.SYS_NC28$(0x772f4b613000)], [e08_orders.o_orderkey(0x772f4b63b110)]), range(2019,MIN,        |
+|       MIN ; 2019,MAX,MAX),                                                                                                                                       |
+|       range_cond([e08_orders.SYS_NC25$(0x772f4b60e580) = 2019(0x772f4b61cce0)])                                                                                  |
+| Used Hint:                                                                                                                                                       |
+| -------------------------------------                                                                                                                            |
+|   /*+                                                                                                                                                            |
+|                                                                                                                                                                  |
+|       INDEX("e08_orders" "idx_e08_o_ym_fn")                                                                                                                      |
+|   */                                                                                                                                                             |
+| Qb name trace:                                                                                                                                                   |
+| -------------------------------------                                                                                                                            |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                 |
+|   stmt_id:1, SEL$1                                                                                                                                               |
+| Outline Data:                                                                                                                                                    |
+| -------------------------------------                                                                                                                            |
+|   /*+                                                                                                                                                            |
+|       BEGIN_OUTLINE_DATA                                                                                                                                         |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_orders"@"SEL$1" "idx_e08_o_ym_fn")                                                                                   |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                       |
+|       END_OUTLINE_DATA                                                                                                                                           |
+|   */                                                                                                                                                             |
+| Optimization Info:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   e08_orders:                                                                                                                                                    |
+|       table_rows:300000                                                                                                                                          |
+|       physical_range_rows:45373                                                                                                                                  |
+|       logical_range_rows:45373                                                                                                                                   |
+|       index_back_rows:45373                                                                                                                                      |
+|       output_rows:226                                                                                                                                            |
+|       table_dop:1                                                                                                                                                |
+|       dop_method:Table DOP                                                                                                                                       |
+|       avaiable_index_name:[idx_e08_o_orderdate, idx_e08_o_year, idx_e08_o_ym_gen, idx_e08_o_ym_fn, e08_orders]                                                   |
+|       pruned_index_name:[idx_e08_o_orderdate, idx_e08_o_year, idx_e08_o_ym_gen, e08_orders]                                                                      |
+|       stats version:1794906981901027                                                                                                                             |
+|       dynamic sampling level:0                                                                                                                                   |
+|   Plan Type:                                                                                                                                                     |
+|       LOCAL                                                                                                                                                      |
+|   Note:                                                                                                                                                          |
+|       Degree of Parallelisim is 1 because of table property                                                                                                      |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+52 rows in set (0.012 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_orders', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (1.018 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                 |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------------                                                                                 |
+| |0 |SCALAR GROUP BY  |          |1       |26642       |                                                                                 |
+| |1 |└─TABLE FULL SCAN|e08_orders|227     |26635       |                                                                                 |
+| =======================================================                                                                                 |
+| Outputs & filters:                                                                                                                      |
+| -------------------------------------                                                                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                      |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=256 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                 |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.013 sec)
+
+--------------
+SELECT NOW() AS t233g_end
+--------------
+
++---------------------+
+| t233g_end           |
++---------------------+
+| 2026-11-17 17:17:09 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:17:09 +0800 | exit=0 | wall=5s | log=logs/exp08/t233g_func_extra_err.log

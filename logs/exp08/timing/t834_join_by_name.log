@@ -1,0 +1,303 @@
+-- run_sql.sh | start=2026-11-17 17:13:25 +0800 | sql=sql/exp08/timing/t834_join_by_name.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t834_join_by_name：2.3.2 加做：只有连接条件（s_name = 'Supplier#000000010' → 明细，结果 1 行）——NL + 连接键索引 vs HASH JOIN + 全表扫描
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A 金表（无索引，HASH JOIN）；B e08_lineitem 自选（NESTED-LOOP JOIN，按 s_suppkey 逐个查 idx_e08_l_suppkey）；C e08_lineitem 强制 USE_HASH + FULL
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t834_join_by_name.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:13:25 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.010 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221516501 |
++------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r0 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.157 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r0 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r0 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.149 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r1 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.152 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r1 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r1 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.144 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r2 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.142 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r2 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r2 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.148 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r3 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.172 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r3 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r3 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.167 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r4 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.178 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r4 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r4 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.184 sec)
+
+--------------
+SELECT DISTINCT /* T834-A r5 gold_auto */ l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.158 sec)
+
+--------------
+SELECT DISTINCT /* T834-B r5 e08_auto_nl */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT /* T834-C r5 e08_hash_full */ l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.149 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T834', '-%')
+  ORDER BY request_time
+--------------
+
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                    | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T834-A r0 gold_auto     |    6759 |           0 |       156897 |       152120 |           1 |         1 |
+| T834-B r0 e08_auto_nl   |    6760 |           0 |         5514 |         1670 |           1 |         1 |
+| T834-C r0 e08_hash_full |    6761 |           0 |       149018 |       146070 |           1 |         1 |
+| T834-A r1 gold_auto     |    6759 |           1 |       151651 |       150306 |           1 |         1 |
+| T834-B r1 e08_auto_nl   |    6760 |           1 |         1146 |         1002 |           1 |         1 |
+| T834-C r1 e08_hash_full |    6761 |           1 |       143942 |       143690 |           1 |         1 |
+| T834-A r2 gold_auto     |    6759 |           1 |       141639 |       141514 |           1 |         1 |
+| T834-B r2 e08_auto_nl   |    6760 |           1 |         2031 |         1887 |           1 |         1 |
+| T834-C r2 e08_hash_full |    6761 |           1 |       148061 |       147600 |           1 |         1 |
+| T834-A r3 gold_auto     |    6759 |           1 |       171830 |       171683 |           1 |         1 |
+| T834-B r3 e08_auto_nl   |    6760 |           1 |         1132 |         1009 |           1 |         1 |
+| T834-C r3 e08_hash_full |    6761 |           1 |       166463 |       166207 |           1 |         1 |
+| T834-A r4 gold_auto     |    6759 |           1 |       177397 |       176333 |           1 |         1 |
+| T834-B r4 e08_auto_nl   |    6760 |           1 |         2527 |         2374 |           1 |         1 |
+| T834-C r4 e08_hash_full |    6761 |           1 |       183604 |       183457 |           1 |         1 |
+| T834-A r5 gold_auto     |    6759 |           1 |       157869 |       157685 |           1 |         1 |
+| T834-B r5 e08_auto_nl   |    6760 |           1 |         2031 |         1868 |           1 |         1 |
+| T834-C r5 e08_hash_full |    6761 |           1 |       148136 |       147985 |           1 |         1 |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+18 rows in set (0.026 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:13:27 +0800 | exit=0 | wall=3s | log=logs/exp08/timing/t834_join_by_name.log

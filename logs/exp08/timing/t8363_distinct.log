@@ -1,0 +1,519 @@
+-- run_sql.sh | start=2026-11-17 17:56:05 +0800 | sql=sql/exp08/timing/t8363_distinct.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t8363_distinct：2.3.6' 有无 DISTINCT：(1) 订单 key（主键，29224 行）与对照 o_custkey（非唯一）；(2) 供应商 key（17 行）：主键表 vs 无主键副本
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A/B 主键列有无 DISTINCT（计划相同）；C/D 非唯一列有无 DISTINCT（D 多一个 HASH DISTINCT）；E 供应商主键表 DISTINCT（被消除）；F 无主键副本 DISTINCT（保留去重）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t8363_distinct.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:56:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.069 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221519049 |
++------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT /* T8363-A r0 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.032 sec)
+
+--------------
+SELECT /* T8363-B r0 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.018 sec)
+
+--------------
+SELECT /* T8363-C r0 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.038 sec)
+
+--------------
+SELECT /* T8363-D r0 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.031 sec)
+
+--------------
+SELECT /* T8363-E r0 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.034 sec)
+
+--------------
+SELECT /* T8363-F r0 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.012 sec)
+
+--------------
+SELECT /* T8363-A r1 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT /* T8363-B r1 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.026 sec)
+
+--------------
+SELECT /* T8363-C r1 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.028 sec)
+
+--------------
+SELECT /* T8363-D r1 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.020 sec)
+
+--------------
+SELECT /* T8363-E r1 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T8363-F r1 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T8363-A r2 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8363-B r2 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.018 sec)
+
+--------------
+SELECT /* T8363-C r2 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8363-D r2 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.022 sec)
+
+--------------
+SELECT /* T8363-E r2 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T8363-F r2 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T8363-A r3 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8363-B r3 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8363-C r3 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT /* T8363-D r3 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.035 sec)
+
+--------------
+SELECT /* T8363-E r3 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T8363-F r3 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SELECT /* T8363-A r4 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.021 sec)
+
+--------------
+SELECT /* T8363-B r4 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /* T8363-C r4 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /* T8363-D r4 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.020 sec)
+
+--------------
+SELECT /* T8363-E r4 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.007 sec)
+
+--------------
+SELECT /* T8363-F r4 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T8363-A r5 orderkey_plain */ COUNT(*), SUM(o_orderkey) FROM (SELECT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /* T8363-B r5 orderkey_distinct */ COUNT(*), SUM(o_orderkey) FROM (SELECT DISTINCT o_orderkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+-----------------+
+| COUNT(*) | SUM(o_orderkey) |
++----------+-----------------+
+|    29224 |     17587015691 |
++----------+-----------------+
+1 row in set (0.016 sec)
+
+--------------
+SELECT /* T8363-C r5 custkey_plain */ COUNT(*), SUM(o_custkey) FROM (SELECT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    29224 |      437896731 |
++----------+----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT /* T8363-D r5 custkey_distinct */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT o_custkey FROM orders WHERE o_orderstatus = 'O' AND o_orderpriority = '4-NOT SPECIFIED') t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    14764 |      221031103 |
++----------+----------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT /* T8363-E r5 supp_pk_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T8363-F r5 supp_heap_distinct */ COUNT(*), SUM(s_suppkey) FROM (SELECT DISTINCT s_suppkey FROM e08_supplier WHERE s_nationkey = 1 AND s_acctbal < 1000) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(s_suppkey) |
++----------+----------------+
+|       17 |          15399 |
++----------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T8363', '-%')
+  ORDER BY request_time
+--------------
+
++-------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                          | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++-------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T8363-A r0 orderkey_plain     |    8141 |           0 |        30524 |        23915 |           1 |         1 |
+| T8363-B r0 orderkey_distinct  |    8142 |           0 |        17851 |        10530 |           1 |         1 |
+| T8363-C r0 custkey_plain      |    8143 |           0 |        37397 |        13575 |           1 |         1 |
+| T8363-D r0 custkey_distinct   |    8144 |           0 |        29993 |        19630 |           1 |         1 |
+| T8363-E r0 supp_pk_distinct   |    8146 |           0 |        33353 |         4234 |           1 |         1 |
+| T8363-F r0 supp_heap_distinct |    8147 |           0 |        10911 |         2898 |           1 |         1 |
+| T8363-A r1 orderkey_plain     |    8141 |           1 |        18213 |        17127 |           1 |         1 |
+| T8363-B r1 orderkey_distinct  |    8142 |           1 |        25210 |        24969 |           1 |         1 |
+| T8363-C r1 custkey_plain      |    8143 |           1 |        27370 |        27090 |           1 |         1 |
+| T8363-D r1 custkey_distinct   |    8144 |           1 |        18998 |        18439 |           1 |         1 |
+| T8363-E r1 supp_pk_distinct   |    8146 |           1 |         1336 |          859 |           1 |         1 |
+| T8363-F r1 supp_heap_distinct |    8147 |           1 |         1813 |          908 |           1 |         1 |
+| T8363-A r2 orderkey_plain     |    8141 |           1 |        15603 |        15301 |           1 |         1 |
+| T8363-B r2 orderkey_distinct  |    8142 |           1 |        16943 |        16703 |           1 |         1 |
+| T8363-C r2 custkey_plain      |    8143 |           1 |        15094 |        14854 |           1 |         1 |
+| T8363-D r2 custkey_distinct   |    8144 |           1 |        21063 |        20827 |           1 |         1 |
+| T8363-E r2 supp_pk_distinct   |    8146 |           1 |          808 |          564 |           1 |         1 |
+| T8363-F r2 supp_heap_distinct |    8147 |           1 |         2167 |         1763 |           1 |         1 |
+| T8363-A r3 orderkey_plain     |    8141 |           1 |        15750 |        15567 |           1 |         1 |
+| T8363-B r3 orderkey_distinct  |    8142 |           1 |        15439 |        14877 |           1 |         1 |
+| T8363-C r3 custkey_plain      |    8143 |           1 |        18098 |        17866 |           1 |         1 |
+| T8363-D r3 custkey_distinct   |    8144 |           1 |        34345 |        33994 |           1 |         1 |
+| T8363-E r3 supp_pk_distinct   |    8146 |           1 |         2479 |         2117 |           1 |         1 |
+| T8363-F r3 supp_heap_distinct |    8147 |           1 |         3357 |         3022 |           1 |         1 |
+| T8363-A r4 orderkey_plain     |    8141 |           1 |        20082 |        15046 |           1 |         1 |
+| T8363-B r4 orderkey_distinct  |    8142 |           1 |        13877 |        13567 |           1 |         1 |
+| T8363-C r4 custkey_plain      |    8143 |           1 |        13177 |        12912 |           1 |         1 |
+| T8363-D r4 custkey_distinct   |    8144 |           1 |        19780 |        19559 |           1 |         1 |
+| T8363-E r4 supp_pk_distinct   |    8146 |           1 |         6472 |          429 |           1 |         1 |
+| T8363-F r4 supp_heap_distinct |    8147 |           1 |         2086 |         1923 |           1 |         1 |
+| T8363-A r5 orderkey_plain     |    8141 |           1 |        13547 |        13034 |           1 |         1 |
+| T8363-B r5 orderkey_distinct  |    8142 |           1 |        15695 |        15354 |           1 |         1 |
+| T8363-C r5 custkey_plain      |    8143 |           1 |        13023 |        12710 |           1 |         1 |
+| T8363-D r5 custkey_distinct   |    8144 |           1 |        18174 |        17925 |           1 |         1 |
+| T8363-E r5 supp_pk_distinct   |    8146 |           1 |          596 |          378 |           1 |         1 |
+| T8363-F r5 supp_heap_distinct |    8147 |           1 |          665 |          511 |           1 |         1 |
++-------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+36 rows in set (0.046 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:56:07 +0800 | exit=0 | wall=2s | log=logs/exp08/timing/t8363_distinct.log

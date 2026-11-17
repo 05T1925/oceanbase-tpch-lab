@@ -1,0 +1,917 @@
+-- run_sql.sh | start=2026-11-17 17:15:56 +0800 | sql=sql/exp08/t233f_function.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:15:56 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 8 章 · 2.3.3' 查询条件中的函数对索引的影响。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- Part 1 指导书要求 (1)：与"价格 16473.51、折扣 0.04"的明细数量差在 20 以内的明细的订单 key。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   预期（基线 §3）：A 侧 1 行（数量 17）；B 侧 |Δqty| < 20 即数量 1～36，863635 行（72%）——
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   无论写不写函数，B 侧都要读 72% 的行，"改写后用上索引更快"基本不可能复现；这里如实测量。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   指导书的索引：lineitem_index1 (l_discount)、lineitem_index2 (l_quantity)（本章 idx_e08_l_discount / idx_e08_l_quantity）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- Part 2 补充高选择度例子（e08_orders，2019 年 3 月的订单，四档）：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ① YEAR()=… AND MONTH()=…（函数包住列）；② 改写成日期区间；③ 函数索引 ((YEAR(o_orderdate)))；④ 生成列 + 普通索引。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t838_func_guide.sql、t839_func_four_tiers.sql。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ===== Part 1 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 上一节（2.3.2）的索引收尾，建本节索引
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name          | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_lineitem |          1 | idx_e08_l_suppkey |            1 | l_suppkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_partkey |            1 | l_partkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+2 rows in set (0.004 sec)
+
+--------------
+DROP INDEX idx_e08_l_suppkey ON e08_lineitem
+--------------
+
+Query OK, 0 rows affected (0.715 sec)
+
+--------------
+DROP INDEX idx_e08_l_partkey ON e08_lineitem
+--------------
+
+Query OK, 0 rows affected (0.387 sec)
+
+--------------
+CREATE INDEX idx_e08_l_discount ON e08_lineitem (l_discount)
+--------------
+
+Query OK, 0 rows affected (5.294 sec)
+
+--------------
+CREATE INDEX idx_e08_l_quantity ON e08_lineitem (l_quantity)
+--------------
+
+Query OK, 0 rows affected (5.559 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_lineitem', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (2.414 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
++--------------+------------+--------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name           | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+--------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_lineitem |          1 | idx_e08_l_discount |            1 | l_discount  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_quantity |            1 | l_quantity  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+--------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+2 rows in set (0.008 sec)
+
+--------------
+-- A 侧与 B 侧的规模（两个要求都算）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_quantity, l_extendedprice, l_discount FROM e08_lineitem WHERE l_extendedprice = 16473.51 AND l_discount = 0.04
+--------------
+
++------------+--------------+------------+-----------------+------------+
+| l_orderkey | l_linenumber | l_quantity | l_extendedprice | l_discount |
++------------+--------------+------------+-----------------+------------+
+|          1 |            1 |      17.00 |        16473.51 |       0.04 |
++------------+--------------+------------+-----------------+------------+
+1 row in set (0.168 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_quantity, l_extendedprice, l_discount FROM e08_lineitem WHERE l_extendedprice = 79238.70 AND l_discount = 0.02
+--------------
+
++------------+--------------+------------+-----------------+------------+
+| l_orderkey | l_linenumber | l_quantity | l_extendedprice | l_discount |
++------------+--------------+------------+-----------------+------------+
+|          5 |            1 |      45.00 |        79238.70 |       0.02 |
++------------+--------------+------------+-----------------+------------+
+1 row in set (0.145 sec)
+
+--------------
+SELECT SUM(l_quantity > 17 - 20 AND l_quantity < 17 + 20) AS b_side_req1, COUNT(*) AS total,
+       ROUND(SUM(l_quantity > 17 - 20 AND l_quantity < 17 + 20) / COUNT(*) * 100, 1) AS pct
+  FROM e08_lineitem
+--------------
+
++-------------+---------+------+
+| b_side_req1 | total   | pct  |
++-------------+---------+------+
+|      863635 | 1199969 | 72.0 |
++-------------+---------+------+
+1 row in set (0.073 sec)
+
+--------------
+-- 指导书两条语句（DISTINCT 结果太大，包成行数 + 校验和；EXPLAIN 用原句）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B
+ WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20
+--------------
+
++-------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                  |
++-------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                       |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                                       |
+| -----------------------------------------------------                                                       |
+| |0 |HASH DISTINCT        |    |153450  |195271      |                                                       |
+| |1 |└─NESTED-LOOP JOIN   |    |194960  |153692      |                                                       |
+| |2 |  ├─TABLE FULL SCAN  |B   |1199969 |62812       |                                                       |
+| |3 |  └─MATERIAL         |    |1       |66634       |                                                       |
+| |4 |    └─TABLE FULL SCAN|A   |1       |66634       |                                                       |
+| =====================================================                                                       |
+| Outputs & filters:                                                                                          |
+| -------------------------------------                                                                       |
+|   0 - output([B.l_orderkey]), filter(nil), rowset=256                                                       |
+|       distinct([B.l_orderkey])                                                                              |
+|   1 - output([B.l_orderkey]), filter(nil), rowset=256                                                       |
+|       conds([ABS(A.l_quantity - B.l_quantity) < cast(20, DECIMAL(2, 0))]), nl_params_(nil), use_batch=false |
+|   2 - output([B.l_quantity], [B.l_orderkey]), filter(nil), rowset=256                                       |
+|       access([B.l_quantity], [B.l_orderkey]), partitions(p0)                                                |
+|       is_index_back=false, is_global_index=false,                                                           |
+|       range_key([B.__pk_increment]), range(MIN ; MAX)always true                                            |
+|   3 - output([A.l_quantity]), filter(nil), rowset=256                                                       |
+|   4 - output([A.l_quantity]), filter([A.l_extendedprice = 16473.51], [A.l_discount = 0.04]), rowset=256     |
+|       access([A.l_extendedprice], [A.l_discount], [A.l_quantity]), partitions(p0)                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                     |
+|       range_key([A.__pk_increment]), range(MIN ; MAX)always true                                            |
++-------------------------------------------------------------------------------------------------------------+
+24 rows in set (0.011 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B
+ WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                           |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                                                                                           |
+| -----------------------------------------------------                                                                                                           |
+| |0 |HASH DISTINCT        |    |21100   |168096      |                                                                                                           |
+| |1 |└─NESTED-LOOP JOIN   |    |21663   |162810      |                                                                                                           |
+| |2 |  ├─TABLE FULL SCAN  |B   |1199969 |62812       |                                                                                                           |
+| |3 |  └─MATERIAL         |    |1       |84277       |                                                                                                           |
+| |4 |    └─TABLE FULL SCAN|A   |1       |84277       |                                                                                                           |
+| =====================================================                                                                                                           |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([B.l_orderkey]), filter(nil), rowset=256                                                                                                           |
+|       distinct([B.l_orderkey])                                                                                                                                  |
+|   1 - output([B.l_orderkey]), filter(nil), rowset=256                                                                                                           |
+|       conds([B.l_quantity > A.l_quantity - cast(20, DECIMAL(2, 0))], [B.l_quantity < A.l_quantity + cast(20, DECIMAL(2, 0))]), nl_params_(nil), use_batch=false |
+|   2 - output([B.l_quantity], [B.l_orderkey]), filter(nil), rowset=256                                                                                           |
+|       access([B.l_quantity], [B.l_orderkey]), partitions(p0)                                                                                                    |
+|       is_index_back=false, is_global_index=false,                                                                                                               |
+|       range_key([B.__pk_increment]), range(MIN ; MAX)always true                                                                                                |
+|   3 - output([A.l_quantity + cast(20, DECIMAL(2, 0))], [A.l_quantity - cast(20, DECIMAL(2, 0))]), filter(nil), rowset=256                                       |
+|   4 - output([A.l_quantity + cast(20, DECIMAL(2, 0))], [A.l_quantity - cast(20, DECIMAL(2, 0))]), filter([A.l_extendedprice = 16473.51], [A.l_discount =        |
+|       0.04], [A.l_quantity + cast(20, DECIMAL(2, 0)) > A.l_quantity - cast(20, DECIMAL(2, 0))]), rowset=256                                                     |
+|       access([A.l_extendedprice], [A.l_discount], [A.l_quantity]), partitions(p0)                                                                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false,false],                                                                   |
+|       range_key([A.__pk_increment]), range(MIN ; MAX)always true                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.009 sec)
+
+--------------
+-- 强制 B 侧走 l_quantity 索引（指导书声称第二条"使用了 l_quantity 上的索引"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ LEADING(A B) USE_NL(B) INDEX(B idx_e08_l_quantity) */ DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B
+ WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================================                                                                                                                                     |
+| |ID|OPERATOR                        |NAME                 |EST.ROWS|EST.TIME(us)|                                                                                                                                     |
+| ---------------------------------------------------------------------------------                                                                                                                                     |
+| |0 |HASH DISTINCT                   |                     |21100   |1103946     |                                                                                                                                     |
+| |1 |└─NESTED-LOOP JOIN              |                     |21663   |1098659     |                                                                                                                                     |
+| |2 |  ├─TABLE FULL SCAN             |A                    |1       |84277       |                                                                                                                                     |
+| |3 |  └─DISTRIBUTED TABLE RANGE SCAN|B(idx_e08_l_quantity)|399990  |1004407     |                                                                                                                                     |
+| =================================================================================                                                                                                                                     |
+| Outputs & filters:                                                                                                                                                                                                    |
+| -------------------------------------                                                                                                                                                                                 |
+|   0 - output([B.l_orderkey(0x772f47a3a910)]), filter(nil), rowset=256                                                                                                                                                 |
+|       distinct([B.l_orderkey(0x772f47a3a910)])                                                                                                                                                                        |
+|   1 - output([B.l_orderkey(0x772f47a3a910)]), filter(nil), rowset=256                                                                                                                                                 |
+|       conds(nil), nl_params_([A.l_quantity(0x772f47a36ad0)(:0)]), use_batch=true                                                                                                                                      |
+|   2 - output([A.l_quantity(0x772f47a36ad0)]), filter([A.l_extendedprice(0x772f47a11770) = 16473.51(0x772f47a11020)], [A.l_discount(0x772f47a129e0) = 0.04(0x772f47a12290)],                                           |
+|        [A.l_quantity(0x772f47a36ad0) + cast(20, DECIMAL(2, 0))(0x772f47a39910)(0x772f47a386d0) > A.l_quantity(0x772f47a36ad0) - cast(20, DECIMAL(2, 0))(0x772f47a37150)(0x772f47a137f0)(0x772f47a3d1f0)]), rowset=256 |
+|       access([A.l_extendedprice(0x772f47a11770)], [A.l_discount(0x772f47a129e0)], [A.l_quantity(0x772f47a36ad0)]), partitions(p0)                                                                                     |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false,false],                                                                                                                         |
+|       range_key([A.__pk_increment(0x772f47a3b980)]), range(MIN ; MAX)always true                                                                                                                                      |
+|   3 - output([B.l_orderkey(0x772f47a3a910)]), filter(nil), rowset=256                                                                                                                                                 |
+|       access([GROUP_ID(0x772f47af9e10)], [B.__pk_increment(0x772f47a3bc60)], [B.l_orderkey(0x772f47a3a910)]), partitions(p0)                                                                                          |
+|       is_index_back=true, is_global_index=false,                                                                                                                                                                      |
+|       range_key([B.l_quantity(0x772f47a367e0)], [B.__pk_increment(0x772f47a3bc60)]), range(MIN ; MAX),                                                                                                                |
+|       range_cond([B.l_quantity(0x772f47a367e0) > :0 - cast(20, DECIMAL(2, 0))(0x772f47a37150)(0x772f47ac8ae0)(0x772f47ac93b0)], [B.l_quantity(0x772f47a367e0)                                                         |
+|       < :0 + cast(20, DECIMAL(2, 0))(0x772f47a39910)(0x772f47ac9d50)(0x772f47aca620)])                                                                                                                                |
+| Used Hint:                                                                                                                                                                                                            |
+| -------------------------------------                                                                                                                                                                                 |
+|   /*+                                                                                                                                                                                                                 |
+|                                                                                                                                                                                                                       |
+|       LEADING(("a" "b"))                                                                                                                                                                                              |
+|       USE_NL("b")                                                                                                                                                                                                     |
+|       INDEX("b" "idx_e08_l_quantity")                                                                                                                                                                                 |
+|   */                                                                                                                                                                                                                  |
+| Qb name trace:                                                                                                                                                                                                        |
+| -------------------------------------                                                                                                                                                                                 |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                      |
+|   stmt_id:1, SEL$1 > SEL$0208448F                                                                                                                                                                                     |
+| Outline Data:                                                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                                                                 |
+|   /*+                                                                                                                                                                                                                 |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                              |
+|       USE_HASH_DISTINCT(@"SEL$0208448F")                                                                                                                                                                              |
+|       LEADING(@"SEL$0208448F" ("tpch_2024212936"."A"@"SEL$1" "tpch_2024212936"."B"@"SEL$1"))                                                                                                                          |
+|       USE_NL(@"SEL$0208448F" "tpch_2024212936"."B"@"SEL$1")                                                                                                                                                           |
+|       FULL(@"SEL$0208448F" "A"@"SEL$1")                                                                                                                                                                               |
+|       INDEX(@"SEL$0208448F" "B"@"SEL$1" "idx_e08_l_quantity")                                                                                                                                                         |
+|       USE_DAS(@"SEL$0208448F" "B"@"SEL$1")                                                                                                                                                                            |
+|       PRED_DEDUCE(@"SEL$1")                                                                                                                                                                                           |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                            |
+|       END_OUTLINE_DATA                                                                                                                                                                                                |
+|   */                                                                                                                                                                                                                  |
+| Optimization Info:                                                                                                                                                                                                    |
+| -------------------------------------                                                                                                                                                                                 |
+|   A:                                                                                                                                                                                                                  |
+|       table_rows:1199969                                                                                                                                                                                              |
+|       physical_range_rows:1199969                                                                                                                                                                                     |
+|       logical_range_rows:1199969                                                                                                                                                                                      |
+|       index_back_rows:0                                                                                                                                                                                               |
+|       output_rows:0                                                                                                                                                                                                   |
+|       table_dop:1                                                                                                                                                                                                     |
+|       dop_method:Table DOP                                                                                                                                                                                            |
+|       avaiable_index_name:[idx_e08_l_discount, idx_e08_l_quantity, e08_lineitem]                                                                                                                                      |
+|       pruned_index_name:[idx_e08_l_quantity]                                                                                                                                                                          |
+|       stats version:1794906971153345                                                                                                                                                                                  |
+|       dynamic sampling level:0                                                                                                                                                                                        |
+|   B:                                                                                                                                                                                                                  |
+|       table_rows:1199969                                                                                                                                                                                              |
+|       physical_range_rows:399989                                                                                                                                                                                      |
+|       logical_range_rows:399989                                                                                                                                                                                       |
+|       index_back_rows:399989                                                                                                                                                                                          |
+|       output_rows:399989                                                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                                                     |
+|       dop_method:DAS DOP                                                                                                                                                                                              |
+|       avaiable_index_name:[idx_e08_l_discount, idx_e08_l_quantity, e08_lineitem]                                                                                                                                      |
+|       pruned_index_name:[idx_e08_l_discount, e08_lineitem]                                                                                                                                                            |
+|       stats version:1794906971153345                                                                                                                                                                                  |
+|       dynamic sampling level:0                                                                                                                                                                                        |
+|   Plan Type:                                                                                                                                                                                                          |
+|       LOCAL                                                                                                                                                                                                           |
+|   Note:                                                                                                                                                                                                               |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                           |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+81 rows in set (0.005 sec)
+
+--------------
+SELECT 'func' AS w, COUNT(*) AS n, SUM(l_orderkey) AS s FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B
+ WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND ABS(A.l_quantity - B.l_quantity) < 20) t
+UNION ALL
+SELECT 'rewrite', COUNT(*), SUM(l_orderkey) FROM (SELECT DISTINCT B.l_orderkey FROM e08_lineitem AS A, e08_lineitem AS B
+ WHERE A.l_extendedprice = 16473.51 AND A.l_discount = 0.04 AND B.l_quantity > A.l_quantity - 20 AND B.l_quantity < A.l_quantity + 20) t
+--------------
+
++---------+--------+--------------+
+| w       | n      | s            |
++---------+--------+--------------+
+| func    | 283099 | 169870274796 |
+| rewrite | 283099 | 169870274796 |
++---------+--------+--------------+
+2 rows in set (2.418 sec)
+
+--------------
+-- ===== Part 2：e08_orders 上 2019 年 3 月 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SHOW INDEX FROM e08_orders
+--------------
+
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table      | Non_unique | Key_name | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_orders |          0 | PRIMARY  |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++------------+------------+----------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT COUNT(*) AS mar2019, SUM(o_totalprice) AS s, ROUND(COUNT(*) / 300000 * 100, 2) AS pct FROM orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++---------+--------------+------+
+| mar2019 | s            | pct  |
++---------+--------------+------+
+|    3824 | 543022391.10 | 1.27 |
++---------+--------------+------+
+1 row in set (0.057 sec)
+
+--------------
+-- 第 0 档：只有主键
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                             |
++----------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                |
+| -------------------------------------------------------                                                                                |
+| |0 |SCALAR GROUP BY  |          |1       |25621       |                                                                                |
+| |1 |└─TABLE FULL SCAN|e08_orders|15      |25621       |                                                                                |
+| =======================================================                                                                                |
+| Outputs & filters:                                                                                                                     |
+| -------------------------------------                                                                                                  |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=16                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                     |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=16 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                      |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                  |
++----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.029 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                                     |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                                                     |
+| -------------------------------------------------------                                                                                                                     |
+| |0 |SCALAR GROUP BY  |          |1       |31065       |                                                                                                                     |
+| |1 |└─TABLE FULL SCAN|e08_orders|142551  |26275       |                                                                                                                     |
+| =======================================================                                                                                                                     |
+| Outputs & filters:                                                                                                                                                          |
+| -------------------------------------                                                                                                                                       |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                                                               |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                                                          |
+|   1 - output([e08_orders.o_totalprice]), filter([cast(e08_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-03-01', 114, 17)], [cast(e08_orders.o_orderdate, |
+|        DATETIME(-1, -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)]), rowset=256                                                                                           |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                                                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                     |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                       |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.003 sec)
+
+--------------
+-- ①② 建日期列上的普通索引：函数写法用不上，区间写法用得上
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_e08_o_orderdate ON e08_orders (o_orderdate)
+--------------
+
+Query OK, 0 rows affected (1.625 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_orders', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (0.630 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                             |
++----------------------------------------------------------------------------------------------------------------------------------------+
+| ============================================================================                                                           |
+| |ID|OPERATOR         |NAME                           |EST.ROWS|EST.TIME(us)|                                                           |
+| ----------------------------------------------------------------------------                                                           |
+| |0 |SCALAR GROUP BY  |                               |1       |13068       |                                                           |
+| |1 |└─TABLE FULL SCAN|e08_orders(idx_e08_o_orderdate)|8       |13068       |                                                           |
+| ============================================================================                                                           |
+| Outputs & filters:                                                                                                                     |
+| -------------------------------------                                                                                                  |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=16                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                     |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=16 |
+|       access([e08_orders.o_orderkey], [e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                             |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true,true],                                                   |
+|       range_key([e08_orders.o_orderdate], [e08_orders.o_orderkey]), range(MIN,MIN ; MAX,MAX)always true                                |
++----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================================                                                                             |
+| |ID|OPERATOR          |NAME                           |EST.ROWS|EST.TIME(us)|                                                                             |
+| -----------------------------------------------------------------------------                                                                             |
+| |0 |SCALAR GROUP BY   |                               |1       |11131       |                                                                             |
+| |1 |└─TABLE RANGE SCAN|e08_orders(idx_e08_o_orderdate)|3824    |11003       |                                                                             |
+| =============================================================================                                                                             |
+| Outputs & filters:                                                                                                                                        |
+| -------------------------------------                                                                                                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                                             |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                                        |
+|   1 - output([e08_orders.o_totalprice]), filter(nil), rowset=256                                                                                          |
+|       access([e08_orders.o_orderkey], [e08_orders.o_totalprice]), partitions(p0)                                                                          |
+|       is_index_back=true, is_global_index=false,                                                                                                          |
+|       range_key([e08_orders.o_orderdate], [e08_orders.o_orderkey]), range(2019-03-01,MIN ; 2019-04-01,MIN),                                               |
+|       range_cond([cast(e08_orders.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-03-01', 114, 17)], [cast(e08_orders.o_orderdate, DATETIME(-1, |
+|        -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)])                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.004 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_orders idx_e08_o_orderdate) */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ============================================================================                                                                                                                              |
+| |ID|OPERATOR         |NAME                           |EST.ROWS|EST.TIME(us)|                                                                                                                              |
+| ----------------------------------------------------------------------------                                                                                                                              |
+| |0 |SCALAR GROUP BY  |                               |1       |13068       |                                                                                                                              |
+| |1 |└─TABLE FULL SCAN|e08_orders(idx_e08_o_orderdate)|8       |13068       |                                                                                                                              |
+| ============================================================================                                                                                                                              |
+| Outputs & filters:                                                                                                                                                                                        |
+| -------------------------------------                                                                                                                                                                     |
+|   0 - output([T_FUN_COUNT(*)(0x772f19c119b0)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f19c12450))(0x772f19c11d70)]), filter(nil), rowset=16                                                              |
+|       group(nil), agg_func([T_FUN_COUNT(*)(0x772f19c119b0)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f19c12450))(0x772f19c11d70)])                                                                        |
+|   1 - output([e08_orders.o_totalprice(0x772f19c12450)]), filter([year(e08_orders.o_orderdate(0x772f19c0fb10))(0x772f19c0e5a0) = 2019(0x772f19c0f3a0)], [month(e08_orders.o_orderdate(0x772f19c0fb10))(0x7 |
+|       72f19c10120) = 3(0x772f19c10f20)]), rowset=16                                                                                                                                                       |
+|       access([e08_orders.o_orderkey(0x772f19c12c60)], [e08_orders.o_orderdate(0x772f19c0fb10)], [e08_orders.o_totalprice(0x772f19c12450)]), partitions(p0)                                                |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true,true],                                                                                                                      |
+|       range_key([e08_orders.o_orderdate(0x772f19c0fb10)], [e08_orders.o_orderkey(0x772f19c12c60)]), range(MIN,MIN ; MAX,MAX)always true                                                                   |
+| Used Hint:                                                                                                                                                                                                |
+| -------------------------------------                                                                                                                                                                     |
+|   /*+                                                                                                                                                                                                     |
+|                                                                                                                                                                                                           |
+|       INDEX("e08_orders" "idx_e08_o_orderdate")                                                                                                                                                           |
+|   */                                                                                                                                                                                                      |
+| Qb name trace:                                                                                                                                                                                            |
+| -------------------------------------                                                                                                                                                                     |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                          |
+|   stmt_id:1, SEL$1                                                                                                                                                                                        |
+| Outline Data:                                                                                                                                                                                             |
+| -------------------------------------                                                                                                                                                                     |
+|   /*+                                                                                                                                                                                                     |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                  |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_orders"@"SEL$1" "idx_e08_o_orderdate")                                                                                                                        |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                |
+|       END_OUTLINE_DATA                                                                                                                                                                                    |
+|   */                                                                                                                                                                                                      |
+| Optimization Info:                                                                                                                                                                                        |
+| -------------------------------------                                                                                                                                                                     |
+|   e08_orders:                                                                                                                                                                                             |
+|       table_rows:300000                                                                                                                                                                                   |
+|       physical_range_rows:300000                                                                                                                                                                          |
+|       logical_range_rows:300000                                                                                                                                                                           |
+|       index_back_rows:7                                                                                                                                                                                   |
+|       output_rows:7                                                                                                                                                                                       |
+|       table_dop:1                                                                                                                                                                                         |
+|       dop_method:Table DOP                                                                                                                                                                                |
+|       avaiable_index_name:[idx_e08_o_orderdate, e08_orders]                                                                                                                                               |
+|       pruned_index_name:[e08_orders]                                                                                                                                                                      |
+|       stats version:1794906976388516                                                                                                                                                                      |
+|       dynamic sampling level:0                                                                                                                                                                            |
+|   Plan Type:                                                                                                                                                                                              |
+|       LOCAL                                                                                                                                                                                               |
+|   Note:                                                                                                                                                                                                   |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                               |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+51 rows in set (0.002 sec)
+
+--------------
+-- ③ 函数索引 ((YEAR(o_orderdate)))：优化器是否自动选（预探结论 7：可能不选）；Hint 强制
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE INDEX idx_e08_o_year ON e08_orders ((YEAR(o_orderdate)))
+--------------
+
+Query OK, 0 rows affected (1.742 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_orders', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (0.621 sec)
+
+--------------
+SHOW INDEX FROM e08_orders
+--------------
+
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| Table      | Non_unique | Key_name            | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression          |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| e08_orders |          0 | PRIMARY             |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e08_orders |          1 | idx_e08_o_orderdate |            1 | o_orderdate | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e08_orders |          1 | idx_e08_o_year      |            1 | SYS_NC25$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`) |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+3 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                 |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------------                                                                                 |
+| |0 |SCALAR GROUP BY  |          |1       |26642       |                                                                                 |
+| |1 |└─TABLE FULL SCAN|e08_orders|227     |26634       |                                                                                 |
+| =======================================================                                                                                 |
+| Outputs & filters:                                                                                                                      |
+| -------------------------------------                                                                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                      |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=256 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                 |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.003 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ========================================================================                                                                                         |
+| |ID|OPERATOR          |NAME                      |EST.ROWS|EST.TIME(us)|                                                                                         |
+| ------------------------------------------------------------------------                                                                                         |
+| |0 |SCALAR GROUP BY   |                          |1       |119905      |                                                                                         |
+| |1 |└─TABLE RANGE SCAN|e08_orders(idx_e08_o_year)|227     |119897      |                                                                                         |
+| ========================================================================                                                                                         |
+| Outputs & filters:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   0 - output([T_FUN_COUNT(*)(0x772f4ec13180)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f4ec13c20))(0x772f4ec13540)]), filter(nil), rowset=256                    |
+|       group(nil), agg_func([T_FUN_COUNT(*)(0x772f4ec13180)], [T_FUN_SUM(e08_orders.o_totalprice(0x772f4ec13c20))(0x772f4ec13540)])                               |
+|   1 - output([e08_orders.o_totalprice(0x772f4ec13c20)]), filter([month(e08_orders.o_orderdate(0x772f4ec0fd30))(0x772f4ec118f0) = 3(0x772f4ec126f0)]), rowset=256 |
+|       access([e08_orders.o_orderkey(0x772f4ec36560)], [e08_orders.o_orderdate(0x772f4ec0fd30)], [e08_orders.o_totalprice(0x772f4ec13c20)]), partitions(p0)       |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[false],                                                                                 |
+|       range_key([e08_orders.SYS_NC25$(0x772f4ec0e570)], [e08_orders.o_orderkey(0x772f4ec36560)]), range(2019,MIN ; 2019,MAX),                                    |
+|       range_cond([e08_orders.SYS_NC25$(0x772f4ec0e570) = 2019(0x772f4ec45180)])                                                                                  |
+| Used Hint:                                                                                                                                                       |
+| -------------------------------------                                                                                                                            |
+|   /*+                                                                                                                                                            |
+|                                                                                                                                                                  |
+|       INDEX("e08_orders" "idx_e08_o_year")                                                                                                                       |
+|   */                                                                                                                                                             |
+| Qb name trace:                                                                                                                                                   |
+| -------------------------------------                                                                                                                            |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                 |
+|   stmt_id:1, SEL$1                                                                                                                                               |
+| Outline Data:                                                                                                                                                    |
+| -------------------------------------                                                                                                                            |
+|   /*+                                                                                                                                                            |
+|       BEGIN_OUTLINE_DATA                                                                                                                                         |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_orders"@"SEL$1" "idx_e08_o_year")                                                                                    |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                       |
+|       END_OUTLINE_DATA                                                                                                                                           |
+|   */                                                                                                                                                             |
+| Optimization Info:                                                                                                                                               |
+| -------------------------------------                                                                                                                            |
+|   e08_orders:                                                                                                                                                    |
+|       table_rows:300000                                                                                                                                          |
+|       physical_range_rows:45373                                                                                                                                  |
+|       logical_range_rows:45373                                                                                                                                   |
+|       index_back_rows:45373                                                                                                                                      |
+|       output_rows:226                                                                                                                                            |
+|       table_dop:1                                                                                                                                                |
+|       dop_method:Table DOP                                                                                                                                       |
+|       avaiable_index_name:[idx_e08_o_orderdate, idx_e08_o_year, e08_orders]                                                                                      |
+|       pruned_index_name:[idx_e08_o_orderdate, e08_orders]                                                                                                        |
+|       stats version:1794906978751192                                                                                                                             |
+|       dynamic sampling level:0                                                                                                                                   |
+|   Plan Type:                                                                                                                                                     |
+|       LOCAL                                                                                                                                                      |
+|   Note:                                                                                                                                                          |
+|       Degree of Parallelisim is 1 because of table property                                                                                                      |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+51 rows in set (0.002 sec)
+
+--------------
+-- 只按年过滤时（15% 选择度，与 P6 的 T734 同条件）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM e08_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =======================================================                            |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                            |
+| -------------------------------------------------------                            |
+| |0 |SCALAR GROUP BY  |          |1       |26709       |                            |
+| |1 |└─TABLE FULL SCAN|e08_orders|45373   |25886       |                            |
+| =======================================================                            |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                            |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                       |
+|   1 - output(nil), filter([year(e08_orders.o_orderdate) = 2019]), rowset=256       |
+|       access([e08_orders.o_orderdate]), partitions(p0)                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true              |
++------------------------------------------------------------------------------------+
+14 rows in set (0.001 sec)
+
+--------------
+EXPLAIN SELECT /*+ INDEX(e08_orders idx_e08_o_year) */ COUNT(*) FROM e08_orders WHERE YEAR(o_orderdate) = 2019
+--------------
+
++------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                     |
++------------------------------------------------------------------------------------------------+
+| ========================================================================                       |
+| |ID|OPERATOR          |NAME                      |EST.ROWS|EST.TIME(us)|                       |
+| ------------------------------------------------------------------------                       |
+| |0 |SCALAR GROUP BY   |                          |1       |116070      |                       |
+| |1 |└─TABLE RANGE SCAN|e08_orders(idx_e08_o_year)|45373   |115248      |                       |
+| ========================================================================                       |
+| Outputs & filters:                                                                             |
+| -------------------------------------                                                          |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                        |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                   |
+|   1 - output(nil), filter(nil), rowset=256                                                     |
+|       access([e08_orders.o_orderkey]), partitions(p0)                                          |
+|       is_index_back=false, is_global_index=false,                                              |
+|       range_key([e08_orders.SYS_NC25$], [e08_orders.o_orderkey]), range(2019,MIN ; 2019,MAX),  |
+|       range_cond([e08_orders.SYS_NC25$ = 2019])                                                |
++------------------------------------------------------------------------------------------------+
+15 rows in set (0.001 sec)
+
+--------------
+-- ④ 生成列 + 普通索引
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER TABLE e08_orders ADD COLUMN o_year INT AS (YEAR(o_orderdate)) VIRTUAL, ADD COLUMN o_month INT AS (MONTH(o_orderdate)) VIRTUAL
+--------------
+
+Query OK, 0 rows affected (0.120 sec)
+
+--------------
+CREATE INDEX idx_e08_o_ym_gen ON e08_orders (o_year, o_month)
+--------------
+
+Query OK, 0 rows affected (2.340 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_orders', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (0.712 sec)
+
+--------------
+SHOW INDEX FROM e08_orders
+--------------
+
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| Table      | Non_unique | Key_name            | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression          |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+| e08_orders |          0 | PRIMARY             |            1 | o_orderkey  | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e08_orders |          1 | idx_e08_o_orderdate |            1 | o_orderdate | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL                |
+| e08_orders |          1 | idx_e08_o_year      |            1 | SYS_NC25$   | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | year(`o_orderdate`) |
+| e08_orders |          1 | idx_e08_o_ym_gen    |            1 | o_year      | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | NULL                |
+| e08_orders |          1 | idx_e08_o_ym_gen    |            2 | o_month     | A         |        NULL | NULL     | NULL   | YES  | BTREE      | available |               | YES     | NULL                |
++------------+------------+---------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+---------------------+
+5 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| ==========================================================================                                            |
+| |ID|OPERATOR          |NAME                        |EST.ROWS|EST.TIME(us)|                                            |
+| --------------------------------------------------------------------------                                            |
+| |0 |SCALAR GROUP BY   |                            |1       |11864       |                                            |
+| |1 |└─TABLE RANGE SCAN|e08_orders(idx_e08_o_ym_gen)|3824    |11736       |                                            |
+| ==========================================================================                                            |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                         |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                    |
+|   1 - output([e08_orders.o_totalprice]), filter(nil), rowset=256                                                      |
+|       access([e08_orders.o_orderkey], [e08_orders.o_totalprice]), partitions(p0)                                      |
+|       is_index_back=true, is_global_index=false,                                                                      |
+|       range_key([e08_orders.o_year], [e08_orders.o_month], [e08_orders.o_orderkey]), range(2019,3,MIN ; 2019,3,MAX),  |
+|       range_cond([e08_orders.o_year = 2019], [e08_orders.o_month = 3])                                                |
++-----------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.005 sec)
+
+--------------
+-- 原函数写法能否自动匹配到生成列的索引（P6：不能）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                 |
+| |ID|OPERATOR         |NAME      |EST.ROWS|EST.TIME(us)|                                                                                 |
+| -------------------------------------------------------                                                                                 |
+| |0 |SCALAR GROUP BY  |          |1       |26642       |                                                                                 |
+| |1 |└─TABLE FULL SCAN|e08_orders|227     |26635       |                                                                                 |
+| =======================================================                                                                                 |
+| Outputs & filters:                                                                                                                      |
+| -------------------------------------                                                                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)]), filter(nil), rowset=256                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_orders.o_totalprice)])                                                      |
+|   1 - output([e08_orders.o_totalprice]), filter([year(e08_orders.o_orderdate) = 2019], [month(e08_orders.o_orderdate) = 3]), rowset=256 |
+|       access([e08_orders.o_orderdate], [e08_orders.o_totalprice]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                 |
+|       range_key([e08_orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+-- 索引统计
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT index_name, num_rows, distinct_keys, last_analyzed FROM oceanbase.DBA_IND_STATISTICS
+ WHERE table_owner = DATABASE() AND table_name = 'e08_orders' ORDER BY index_name
+--------------
+
++---------------------+----------+---------------+----------------------------+
+| index_name          | num_rows | distinct_keys | last_analyzed              |
++---------------------+----------+---------------+----------------------------+
+| idx_e08_o_orderdate |   300000 |          NULL | 2026-11-17 17:16:21.941991 |
+| idx_e08_o_year      |   300000 |          NULL | 2026-11-17 17:16:21.982920 |
+| idx_e08_o_ym_gen    |   300000 |          NULL | 2026-11-17 17:16:21.952211 |
++---------------------+----------+---------------+----------------------------+
+3 rows in set (0.069 sec)
+
+--------------
+SELECT column_name, num_distinct, histogram FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE() AND table_name = 'e08_orders' ORDER BY column_name
+--------------
+
++-----------------+--------------+-----------+
+| column_name     | num_distinct | histogram |
++-----------------+--------------+-----------+
+| o_clerk         |          970 | NULL      |
+| o_comment       |            1 | NULL      |
+| o_custkey       |        19809 | NULL      |
+| o_month         |           12 | NULL      |
+| o_orderdate     |         2392 | NULL      |
+| o_orderkey      |       306814 | NULL      |
+| o_orderpriority |            5 | NULL      |
+| o_orderstatus   |            3 | NULL      |
+| o_shippriority  |            1 | NULL      |
+| o_totalprice    |       298559 | NULL      |
+| o_year          |            7 | NULL      |
++-----------------+--------------+-----------+
+11 rows in set (0.042 sec)
+
+--------------
+-- 结果等价（四种写法）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'func' AS w, COUNT(*) AS n, SUM(o_totalprice) AS s FROM e08_orders WHERE YEAR(o_orderdate) = 2019 AND MONTH(o_orderdate) = 3
+UNION ALL SELECT 'range', COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_orderdate >= '2019-03-01' AND o_orderdate < '2019-04-01'
+UNION ALL SELECT 'gen_col', COUNT(*), SUM(o_totalprice) FROM e08_orders WHERE o_year = 2019 AND o_month = 3
+--------------
+
++---------+------+--------------+
+| w       | n    | s            |
++---------+------+--------------+
+| func    | 3824 | 543022391.10 |
+| range   | 3824 | 543022391.10 |
+| gen_col | 3824 | 543022391.10 |
++---------+------+--------------+
+3 rows in set (0.205 sec)
+
+--------------
+SELECT NOW() AS t233f_end
+--------------
+
++---------------------+
+| t233f_end           |
++---------------------+
+| 2026-11-17 17:16:22 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:16:22 +0800 | exit=0 | wall=26s | log=logs/exp08/t233f_function.log

@@ -1,0 +1,191 @@
+-- run_sql.sh | start=2026-11-17 17:12:07 +0800 | sql=sql/exp08/t232b_distinct_limit.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:12:08 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.3.2 补充：t232_join_index.log 中指导书的两条查询都被改写成 LIMIT 1 ——
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- l_suppkey = 10 经等值传递得到 s_suppkey = 10，两列都是常量，DISTINCT 的结果至多 1 行，于是 DISTINCT 变成 LIMIT 1，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 金表上的"全表扫描"找到第一行匹配就停。扫描能多早停下，取决于第一行匹配在表中的位置（金表按主键 (l_orderkey, l_linenumber) 组织）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 第一条匹配之前有多少行（全表扫描在找到它之前要读的行数）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'l_suppkey=10' AS cond, MIN(l_orderkey) AS first_orderkey,
+       (SELECT COUNT(*) FROM lineitem WHERE l_orderkey < (SELECT MIN(l_orderkey) FROM lineitem WHERE l_suppkey = 10)) AS rows_before
+  FROM lineitem WHERE l_suppkey = 10
+UNION ALL
+SELECT 'l_partkey=928', MIN(l_orderkey),
+       (SELECT COUNT(*) FROM lineitem WHERE l_orderkey < (SELECT MIN(l_orderkey) FROM lineitem WHERE l_partkey = 928))
+  FROM lineitem WHERE l_partkey = 928
+--------------
+
++---------------+----------------+-------------+
+| cond          | first_orderkey | rows_before |
++---------------+----------------+-------------+
+| l_suppkey=10  |           1447 |        1436 |
+| l_partkey=928 |          82052 |       82216 |
++---------------+----------------+-------------+
+2 rows in set (0.276 sec)
+
+--------------
+-- 不写 DISTINCT 时没有 LIMIT（要返回全部 591 行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT l_suppkey, s_phone FROM lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| ===============================================================                                      |
+| |ID|OPERATOR                   |NAME    |EST.ROWS|EST.TIME(us)|                                      |
+| ---------------------------------------------------------------                                      |
+| |0 |NESTED-LOOP JOIN CARTESIAN |        |592     |60793       |                                      |
+| |1 |├─TABLE GET                |supplier|1       |5           |                                      |
+| |2 |└─TABLE FULL SCAN          |lineitem|592     |60773       |                                      |
+| ===============================================================                                      |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                      |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   1 - output([supplier.s_phone]), filter(nil), rowset=256                                            |
+|       access([supplier.s_phone]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range[10 ; 10],                                               |
+|       range_cond([10 = supplier.s_suppkey])                                                          |
+|   2 - output([lineitem.l_suppkey]), filter([lineitem.l_suppkey = 10]), rowset=256                    |
+|       access([lineitem.l_suppkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+20 rows in set (0.013 sec)
+
+--------------
+EXPLAIN SELECT l_suppkey, s_phone FROM e08_lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ======================================================================================             |
+| |ID|OPERATOR                   |NAME                           |EST.ROWS|EST.TIME(us)|             |
+| --------------------------------------------------------------------------------------             |
+| |0 |NESTED-LOOP JOIN CARTESIAN |                               |591     |44          |             |
+| |1 |├─TABLE GET                |supplier                       |1       |5           |             |
+| |2 |└─TABLE RANGE SCAN         |e08_lineitem(idx_e08_l_suppkey)|591     |24          |             |
+| ======================================================================================             |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([e08_lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                |
+|       conds(nil), nl_params_(nil), use_batch=false                                                 |
+|   1 - output([supplier.s_phone]), filter(nil), rowset=256                                          |
+|       access([supplier.s_phone]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([supplier.s_suppkey]), range[10 ; 10],                                             |
+|       range_cond([10 = supplier.s_suppkey])                                                        |
+|   2 - output([e08_lineitem.l_suppkey]), filter(nil), rowset=256                                    |
+|       access([e08_lineitem.l_suppkey]), partitions(p0)                                             |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([e08_lineitem.l_suppkey], [e08_lineitem.__pk_increment]), range(10,MIN ; 10,MAX),  |
+|       range_cond([e08_lineitem.l_suppkey = 10])                                                    |
++----------------------------------------------------------------------------------------------------+
+21 rows in set (0.004 sec)
+
+--------------
+-- 改写记录在 Outline Data 里
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT DISTINCT l_suppkey, s_phone FROM lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                 |
++------------------------------------------------------------------------------------------------------------+
+| =================================================================                                          |
+| |ID|OPERATOR                     |NAME    |EST.ROWS|EST.TIME(us)|                                          |
+| -----------------------------------------------------------------                                          |
+| |0 |LIMIT                        |        |1       |60790       |                                          |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |        |1       |60790       |                                          |
+| |2 |  ├─TABLE GET                |supplier|1       |2           |                                          |
+| |3 |  └─TABLE FULL SCAN          |lineitem|592     |60773       |                                          |
+| =================================================================                                          |
+| Outputs & filters:                                                                                         |
+| -------------------------------------                                                                      |
+|   0 - output([lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                            |
+|       limit(1), offset(nil)                                                                                |
+|   1 - output([lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                            |
+|       conds(nil), nl_params_(nil), use_batch=false                                                         |
+|   2 - output([supplier.s_phone]), filter(nil), rowset=256                                                  |
+|       access([supplier.s_phone]), partitions(p0)                                                           |
+|       is_index_back=false, is_global_index=false,                                                          |
+|       range_key([supplier.s_suppkey]), range[10 ; 10],                                                     |
+|       range_cond([10 = supplier.s_suppkey])                                                                |
+|   3 - output([lineitem.l_suppkey]), filter([lineitem.l_suppkey = 10]), rowset=256                          |
+|       access([lineitem.l_suppkey]), partitions(p0)                                                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                          |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true       |
+| Outline Data:                                                                                              |
+| -------------------------------------                                                                      |
+|   /*+                                                                                                      |
+|       BEGIN_OUTLINE_DATA                                                                                   |
+|       LEADING(@"SEL$E230E5BA" ("tpch_2024212936"."supplier"@"SEL$1" "tpch_2024212936"."lineitem"@"SEL$1")) |
+|       USE_NL(@"SEL$E230E5BA" "tpch_2024212936"."lineitem"@"SEL$1")                                         |
+|       FULL(@"SEL$E230E5BA" "tpch_2024212936"."supplier"@"SEL$1")                                           |
+|       FULL(@"SEL$E230E5BA" "tpch_2024212936"."lineitem"@"SEL$1")                                           |
+|       REPLACE_CONST(@"SEL$1")                                                                              |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                 |
+|       END_OUTLINE_DATA                                                                                     |
+|   */                                                                                                       |
++------------------------------------------------------------------------------------------------------------+
+35 rows in set (0.004 sec)
+
+--------------
+SELECT NOW() AS t232b_end
+--------------
+
++---------------------+
+| t232b_end           |
++---------------------+
+| 2026-11-17 17:12:08 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:12:08 +0800 | exit=0 | wall=1s | log=logs/exp08/t232b_distinct_limit.log

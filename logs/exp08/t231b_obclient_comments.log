@@ -1,0 +1,22 @@
+-- obclient 的注释选项与默认配置（解释 t231b 带/不带 -c 结果相同） | 2026-11-17 17:10:29 +0800
+$ docker exec oblab obclient --version
+obclient  Ver  Distrib 10.4.18-MariaDB, for Linux (x86_64) using readline 5.1
+$ docker exec oblab obclient --help | grep -A2 comments
+  -c, --comments      Preserve comments. Send comments to the server. The
+                      default is --skip-comments (discard comments), enable
+                      with --comments.
+  --skip-comments     Preserve comments. Send comments to the server. The
+                      default is comments, disable with --skip-comments
+  -C, --compress      Use compression in server/client protocol.
+$ docker exec oblab obclient --help | grep -E "^(comments|skip-comments) "（变量当前值）
+comments                          FALSE
+skip-comments                     FALSE
+$ docker exec oblab obclient --print-defaults
+obclient would have been started with the following arguments:
+
+$ docker exec oblab sh -c "ls /etc/my.cnf /etc/mysql/my.cnf ~/.my.cnf /etc/my.cnf.d"
+ls: cannot access '/etc/my.cnf': No such file or directory
+ls: cannot access '/etc/mysql/my.cnf': No such file or directory
+ls: cannot access '/root/.my.cnf': No such file or directory
+ls: cannot access '/etc/my.cnf.d': No such file or directory
+-- end

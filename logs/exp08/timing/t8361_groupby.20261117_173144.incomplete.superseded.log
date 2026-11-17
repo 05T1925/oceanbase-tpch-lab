@@ -1,0 +1,494 @@
+-- run_sql.sh | start=2026-11-17 17:31:48 +0800 | sql=sql/exp08/timing/t8361_groupby.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t8361_groupby：2.3.6 按 l_suppkey 分组求平均价格（2000 组，包成 COUNT + 校验和）：无索引 / 单列索引 / 复合覆盖索引；HASH vs MERGE GROUP BY
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A 金表自选（全表 + HASH）；B 副本 FULL（HASH）；C 副本 FULL + NO_USE_HASH_AGGREGATION（排序 + MERGE）；D 强制单列索引 idx_e08_l_suppkey（有序但要回表 120 万次）；E 强制单列索引 idx_e08_l_extendedprice（无序 + 回表）；F 复合覆盖索引自选（MERGE）；G 复合覆盖索引 + USE_HASH_AGGREGATION
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t8361_groupby.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:31:50 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.016 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221517640 |
++------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T8361-A r0 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.456 sec)
+
+--------------
+SELECT /* T8361-B r0 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.398 sec)
+
+--------------
+SELECT /* T8361-C r0 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1.590 sec)
+
+--------------
+SELECT /* T8361-D r0 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1 min 0.907 sec)
+
+--------------
+SELECT /* T8361-E r0 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (46.048 sec)
+
+--------------
+SELECT /* T8361-F r0 e08_composite_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.118 sec)
+
+--------------
+SELECT /* T8361-G r0 e08_composite_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_supp_price) USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.107 sec)
+
+--------------
+SELECT /* T8361-A r1 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.284 sec)
+
+--------------
+SELECT /* T8361-B r1 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.294 sec)
+
+--------------
+SELECT /* T8361-C r1 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (2.247 sec)
+
+--------------
+SELECT /* T8361-D r1 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (44.684 sec)
+
+--------------
+SELECT /* T8361-E r1 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (41.811 sec)
+
+--------------
+SELECT /* T8361-F r1 e08_composite_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.120 sec)
+
+--------------
+SELECT /* T8361-G r1 e08_composite_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_supp_price) USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.128 sec)
+
+--------------
+SELECT /* T8361-A r2 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.329 sec)
+
+--------------
+SELECT /* T8361-B r2 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.313 sec)
+
+--------------
+SELECT /* T8361-C r2 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1.395 sec)
+
+--------------
+SELECT /* T8361-D r2 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (40.897 sec)
+
+--------------
+SELECT /* T8361-E r2 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (41.499 sec)
+
+--------------
+SELECT /* T8361-F r2 e08_composite_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.091 sec)
+
+--------------
+SELECT /* T8361-G r2 e08_composite_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_supp_price) USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.096 sec)
+
+--------------
+SELECT /* T8361-A r3 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.283 sec)
+
+--------------
+SELECT /* T8361-B r3 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.371 sec)
+
+--------------
+SELECT /* T8361-C r3 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1.950 sec)
+
+--------------
+SELECT /* T8361-D r3 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (47.152 sec)
+
+--------------
+SELECT /* T8361-E r3 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (52.897 sec)
+
+--------------
+SELECT /* T8361-F r3 e08_composite_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.125 sec)
+
+--------------
+SELECT /* T8361-G r3 e08_composite_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_supp_price) USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.121 sec)
+
+--------------
+SELECT /* T8361-A r4 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.358 sec)
+
+--------------
+SELECT /* T8361-B r4 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.383 sec)
+
+--------------
+SELECT /* T8361-C r4 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (2.273 sec)
+
+--------------
+SELECT /* T8361-D r4 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (59.188 sec)
+
+--------------
+SELECT /* T8361-E r4 e08_idx_price */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_extendedprice) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (49.803 sec)
+
+--------------
+SELECT /* T8361-F r4 e08_composite_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.103 sec)
+
+--------------
+SELECT /* T8361-G r4 e08_composite_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_supp_price) USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.125 sec)
+
+--------------
+SELECT /* T8361-A r5 gold_auto */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT  l_suppkey, AVG(l_extendedprice) AS avg_ep FROM lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.341 sec)
+
+--------------
+SELECT /* T8361-B r5 e08_full_hash */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (0.408 sec)
+
+--------------
+SELECT /* T8361-C r5 e08_full_sort_merge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ FULL(e08_lineitem) NO_USE_HASH_AGGREGATION */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1.858 sec)
+
+--------------
+SELECT /* T8361-D r5 e08_idx_suppkey */ COUNT(*), SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) FROM (SELECT /*+ INDEX(e08_lineitem idx_e08_l_suppkey) */ l_suppkey, AVG(l_extendedprice) AS avg_ep FROM e08_lineitem GROUP BY l_suppkey) t
+--------------
+
++----------+-----------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', l_suppkey, avg_ep))) |
++----------+-----------------------------------------------+
+|     2000 |                                 4234603133527 |
++----------+-----------------------------------------------+
+1 row in set (1 min 4.871 sec)
+

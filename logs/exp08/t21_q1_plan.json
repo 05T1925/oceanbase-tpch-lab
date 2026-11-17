@@ -1,0 +1,24 @@
+{
+  "ID":0,
+  "OPERATOR":"NESTED-LOOP JOIN ",
+  "NAME":"",
+  "EST.ROWS":79,
+  "EST.TIME(us)":9685,
+  "output":"output([p.p_partkey])",
+  "CHILD_1": {
+    "ID":1,
+    "OPERATOR":"TABLE FULL SCAN",
+    "NAME":"ps",
+    "EST.ROWS":79,
+    "EST.TIME(us)":8249,
+    "output":"output([ps.ps_partkey])"
+  },
+  "CHILD_2": {
+    "ID":2,
+    "OPERATOR":"DISTRIBUTED TABLE GET",
+    "NAME":"p",
+    "EST.ROWS":1,
+    "EST.TIME(us)":18,
+    "output":"output([p.p_partkey])"
+  }
+}

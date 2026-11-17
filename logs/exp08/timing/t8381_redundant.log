@@ -1,0 +1,519 @@
+-- run_sql.sh | start=2026-11-17 17:58:00 +0800 | sql=sql/exp08/timing/t8381_redundant.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t8381_redundant：2.3.8 FROM 中多余的表：lineitem ⋈ orders 的 DISTINCT o_custkey（19999）——无多余表 / + part / + partsupp（外键）/ 无外键副本 + partsupp / + partsupp 且 +0
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 包成 COUNT + SUM；外键 fk_lineitem_partsupp 为 (l_partkey, l_suppkey) → partsupp，lineitem 到 part 无直接外键；F 为副本上不加多余表的基准（与 D 对照，首轮只有 A～E，已改名 superseded 保留）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t8381_redundant.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:58:01 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221519167 |
++------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT /* T8381-A r0 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.349 sec)
+
+--------------
+SELECT /* T8381-B r0 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.468 sec)
+
+--------------
+SELECT /* T8381-C r0 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.346 sec)
+
+--------------
+SELECT /* T8381-D r0 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (5.971 sec)
+
+--------------
+SELECT /* T8381-E r0 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (5.239 sec)
+
+--------------
+SELECT /* T8381-F r0 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (2.236 sec)
+
+--------------
+SELECT /* T8381-A r1 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.343 sec)
+
+--------------
+SELECT /* T8381-B r1 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.557 sec)
+
+--------------
+SELECT /* T8381-C r1 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.435 sec)
+
+--------------
+SELECT /* T8381-D r1 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (3.991 sec)
+
+--------------
+SELECT /* T8381-E r1 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.318 sec)
+
+--------------
+SELECT /* T8381-F r1 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (1.301 sec)
+
+--------------
+SELECT /* T8381-A r2 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.310 sec)
+
+--------------
+SELECT /* T8381-B r2 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.448 sec)
+
+--------------
+SELECT /* T8381-C r2 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.371 sec)
+
+--------------
+SELECT /* T8381-D r2 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.428 sec)
+
+--------------
+SELECT /* T8381-E r2 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.220 sec)
+
+--------------
+SELECT /* T8381-F r2 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (1.966 sec)
+
+--------------
+SELECT /* T8381-A r3 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.281 sec)
+
+--------------
+SELECT /* T8381-B r3 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.393 sec)
+
+--------------
+SELECT /* T8381-C r3 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.297 sec)
+
+--------------
+SELECT /* T8381-D r3 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (3.608 sec)
+
+--------------
+SELECT /* T8381-E r3 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.198 sec)
+
+--------------
+SELECT /* T8381-F r3 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (1.257 sec)
+
+--------------
+SELECT /* T8381-A r4 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.275 sec)
+
+--------------
+SELECT /* T8381-B r4 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.418 sec)
+
+--------------
+SELECT /* T8381-C r4 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.276 sec)
+
+--------------
+SELECT /* T8381-D r4 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.395 sec)
+
+--------------
+SELECT /* T8381-E r4 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (6.772 sec)
+
+--------------
+SELECT /* T8381-F r4 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (1.915 sec)
+
+--------------
+SELECT /* T8381-A r5 base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.333 sec)
+
+--------------
+SELECT /* T8381-B r5 plus_part */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.522 sec)
+
+--------------
+SELECT /* T8381-C r5 plus_partsupp_fk */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (0.348 sec)
+
+--------------
+SELECT /* T8381-D r5 e08_nofk_partsupp */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (4.268 sec)
+
+--------------
+SELECT /* T8381-E r5 plus_partsupp_plus0 */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (5.687 sec)
+
+--------------
+SELECT /* T8381-F r5 e08_base */ COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders WHERE e08_lineitem.l_orderkey = orders.o_orderkey) t
+--------------
+
++----------+----------------+
+| COUNT(*) | SUM(o_custkey) |
++----------+----------------+
+|    19999 |      299971198 |
++----------+----------------+
+1 row in set (2.371 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T8381', '-%')
+  ORDER BY request_time
+--------------
+
++--------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                           | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++--------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T8381-A r0 base                |    8246 |           0 |       348672 |       323102 |           1 |         1 |
+| T8381-B r0 plus_part           |    8249 |           0 |       467059 |       462237 |           1 |         1 |
+| T8381-C r0 plus_partsupp_fk    |    8253 |           0 |       345213 |       336685 |           1 |         1 |
+| T8381-D r0 e08_nofk_partsupp   |    8258 |           0 |      5970244 |      5945740 |           1 |         1 |
+| T8381-E r0 plus_partsupp_plus0 |    8270 |           0 |      5238325 |      5216653 |           1 |         1 |
+| T8381-F r0 e08_base            |    8277 |           0 |      2235141 |      2223517 |           1 |         1 |
+| T8381-A r1 base                |    8246 |           1 |       342551 |       341634 |           1 |         1 |
+| T8381-B r1 plus_part           |    8249 |           1 |       556619 |       556294 |           1 |         1 |
+| T8381-C r1 plus_partsupp_fk    |    8253 |           1 |       434155 |       432030 |           1 |         1 |
+| T8381-D r1 e08_nofk_partsupp   |    8258 |           1 |      3990396 |      3988987 |           1 |         1 |
+| T8381-E r1 plus_partsupp_plus0 |    8270 |           1 |      4329678 |      4326100 |           1 |         1 |
+| T8381-F r1 e08_base            |    8277 |           1 |      1300486 |      1300317 |           1 |         1 |
+| T8381-A r2 base                |    8246 |           1 |       309799 |       309705 |           1 |         1 |
+| T8381-B r2 plus_part           |    8249 |           1 |       448014 |       447867 |           1 |         1 |
+| T8381-C r2 plus_partsupp_fk    |    8253 |           1 |       370550 |       370422 |           1 |         1 |
+| T8381-D r2 e08_nofk_partsupp   |    8258 |           1 |      4427279 |      4420367 |           1 |         1 |
+| T8381-E r2 plus_partsupp_plus0 |    8270 |           1 |      4219600 |      4219358 |           1 |         1 |
+| T8381-F r2 e08_base            |    8277 |           1 |      1965925 |      1965813 |           1 |         1 |
+| T8381-A r3 base                |    8246 |           1 |       280673 |       280539 |           1 |         1 |
+| T8381-B r3 plus_part           |    8249 |           1 |       392628 |       392082 |           1 |         1 |
+| T8381-C r3 plus_partsupp_fk    |    8253 |           1 |       296694 |       296432 |           1 |         1 |
+| T8381-D r3 e08_nofk_partsupp   |    8258 |           1 |      3607387 |      3607154 |           1 |         1 |
+| T8381-E r3 plus_partsupp_plus0 |    8270 |           1 |      4197831 |      4197719 |           1 |         1 |
+| T8381-F r3 e08_base            |    8277 |           1 |      1256587 |      1256177 |           1 |         1 |
+| T8381-A r4 base                |    8246 |           1 |       274709 |       274037 |           1 |         1 |
+| T8381-B r4 plus_part           |    8249 |           1 |       417767 |       417639 |           1 |         1 |
+| T8381-C r4 plus_partsupp_fk    |    8253 |           1 |       275444 |       275238 |           1 |         1 |
+| T8381-D r4 e08_nofk_partsupp   |    8258 |           1 |      4390199 |      4390059 |           1 |         1 |
+| T8381-E r4 plus_partsupp_plus0 |    8270 |           1 |      6771319 |      6771124 |           1 |         1 |
+| T8381-F r4 e08_base            |    8277 |           1 |      1914704 |      1914554 |           1 |         1 |
+| T8381-A r5 base                |    8246 |           1 |       332490 |       332081 |           1 |         1 |
+| T8381-B r5 plus_part           |    8249 |           1 |       521865 |       521636 |           1 |         1 |
+| T8381-C r5 plus_partsupp_fk    |    8253 |           1 |       347043 |       346869 |           1 |         1 |
+| T8381-D r5 e08_nofk_partsupp   |    8258 |           1 |      4267412 |      4267208 |           1 |         1 |
+| T8381-E r5 plus_partsupp_plus0 |    8270 |           1 |      5686541 |      5686383 |           1 |         1 |
+| T8381-F r5 e08_base            |    8277 |           1 |      2370661 |      2370515 |           1 |         1 |
++--------------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+36 rows in set (0.028 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:59:16 +0800 | exit=0 | wall=76s | log=logs/exp08/timing/t8381_redundant.log

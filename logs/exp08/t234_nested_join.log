@@ -1,0 +1,538 @@
+-- run_sql.sh | start=2026-11-17 17:22:53 +0800 | sql=sql/exp08/t234_nested_join.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:22:55 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 8 章 · 2.3.4 嵌套查询 vs 连接查询（金表，有统计信息）。
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 要求 (2)：客户 key 为 10 的订单的订单总价（预期 22 单；客户 10 不是 3 的倍数，有订单）——任务卡推荐；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 要求 (1)：供应商 1002 供应的零件名（预期 80 件；p_name 全表单值，A1，结果只能看行数）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 讨论一对多：IN 子查询在"多"的一侧时，改写成连接要 DISTINCT（否则重复）；用"有大额订单（> 350000）的客户"演示。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 现成证据（E4）：CASE 中的相关子查询走 SUBPLAN FILTER 63.5 s，改写为 LEFT JOIN 后 0.038 s（logs/exp01/01b_c7_correlated_variant.log）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t8341_nested_join.sql。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.025 sec)
+
+--------------
+-- ===== (2) custkey = 10 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_orderkey, o_totalprice FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10) ORDER BY o_orderkey
+--------------
+
++------------+--------------+
+| o_orderkey | o_totalprice |
++------------+--------------+
+|      66695 |     63855.46 |
+|      68579 |    219758.81 |
+|      74055 |    190615.22 |
+|     210945 |     52839.26 |
+|     287366 |     83596.76 |
+|     324740 |     69177.75 |
+|     337861 |    143115.64 |
+|     413985 |    232772.87 |
+|     440964 |    153973.83 |
+|     593664 |    230311.98 |
+|     724805 |    330891.99 |
+|     729504 |     80599.23 |
+|     774304 |    105941.46 |
+|     849831 |    313137.27 |
+|     943270 |    326136.43 |
+|     954660 |     75154.14 |
+|     969474 |     32902.48 |
+|    1035265 |     46303.75 |
+|    1072832 |    229343.03 |
+|    1127620 |    198140.04 |
+|    1131267 |    141849.25 |
+|    1176518 |    111847.92 |
++------------+--------------+
+22 rows in set (0.056 sec)
+
+--------------
+SELECT 'in' AS w, COUNT(*) AS n, SUM(o_totalprice) AS s FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+UNION ALL SELECT 'join', COUNT(*), SUM(o.o_totalprice) FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+UNION ALL SELECT 'exists', COUNT(*), SUM(o.o_totalprice) FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++--------+------+------------+
+| w      | n    | s          |
++--------+------+------------+
+| in     |   22 | 3432264.57 |
+| join   |   22 | 3432264.57 |
+| exists |   22 | 3432264.57 |
++--------+------+------------+
+3 rows in set (0.068 sec)
+
+--------------
+EXPLAIN SELECT o_totalprice FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| ===============================================================                    |
+| |ID|OPERATOR                   |NAME    |EST.ROWS|EST.TIME(us)|                    |
+| ---------------------------------------------------------------                    |
+| |0 |NESTED-LOOP JOIN CARTESIAN |        |16      |14842       |                    |
+| |1 |├─TABLE FULL SCAN          |orders  |16      |14837       |                    |
+| |2 |└─MATERIAL                 |        |1       |5           |                    |
+| |3 |  └─TABLE GET              |customer|1       |5           |                    |
+| ===============================================================                    |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([orders.o_totalprice]), filter(nil), rowset=16                        |
+|       conds(nil), nl_params_(nil), use_batch=false                                 |
+|   1 - output([orders.o_totalprice]), filter([orders.o_custkey = 10]), rowset=16    |
+|       access([orders.o_custkey], [orders.o_totalprice]), partitions(p0)            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                  |
+|   2 - output(nil), filter(nil), rowset=16                                          |
+|   3 - output(nil), filter(nil), rowset=16                                          |
+|       access(nil), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([customer.c_custkey]), range[10 ; 10],                             |
+|       range_cond([customer.c_custkey = 10])                                        |
++------------------------------------------------------------------------------------+
+22 rows in set (0.012 sec)
+
+--------------
+EXPLAIN SELECT o.o_totalprice FROM orders o, customer c WHERE c.c_custkey = 10 AND o.o_custkey = c.c_custkey
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| ===========================================================                        |
+| |ID|OPERATOR                   |NAME|EST.ROWS|EST.TIME(us)|                        |
+| -----------------------------------------------------------                        |
+| |0 |NESTED-LOOP JOIN CARTESIAN |    |16      |14842       |                        |
+| |1 |├─TABLE FULL SCAN          |o   |16      |14837       |                        |
+| |2 |└─MATERIAL                 |    |1       |5           |                        |
+| |3 |  └─TABLE GET              |c   |1       |5           |                        |
+| ===========================================================                        |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([o.o_totalprice]), filter(nil), rowset=16                             |
+|       conds(nil), nl_params_(nil), use_batch=false                                 |
+|   1 - output([o.o_totalprice]), filter([o.o_custkey = 10]), rowset=16              |
+|       access([o.o_custkey], [o.o_totalprice]), partitions(p0)                      |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                       |
+|   2 - output(nil), filter(nil), rowset=16                                          |
+|   3 - output(nil), filter(nil), rowset=16                                          |
+|       access(nil), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([c.c_custkey]), range[10 ; 10],                                    |
+|       range_cond([c.c_custkey = 10])                                               |
++------------------------------------------------------------------------------------+
+22 rows in set (0.028 sec)
+
+--------------
+EXPLAIN SELECT o.o_totalprice FROM orders o WHERE EXISTS (SELECT 1 FROM customer c WHERE c.c_custkey = 10 AND c.c_custkey = o.o_custkey)
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| ===========================================================                        |
+| |ID|OPERATOR                   |NAME|EST.ROWS|EST.TIME(us)|                        |
+| -----------------------------------------------------------                        |
+| |0 |NESTED-LOOP JOIN CARTESIAN |    |16      |14842       |                        |
+| |1 |├─TABLE FULL SCAN          |o   |16      |14837       |                        |
+| |2 |└─MATERIAL                 |    |1       |5           |                        |
+| |3 |  └─TABLE GET              |c   |1       |5           |                        |
+| ===========================================================                        |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([o.o_totalprice]), filter(nil), rowset=16                             |
+|       conds(nil), nl_params_(nil), use_batch=false                                 |
+|   1 - output([o.o_totalprice]), filter([10 = o.o_custkey]), rowset=16              |
+|       access([o.o_custkey], [o.o_totalprice]), partitions(p0)                      |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                       |
+|   2 - output(nil), filter(nil), rowset=16                                          |
+|   3 - output(nil), filter(nil), rowset=16                                          |
+|       access(nil), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([c.c_custkey]), range[10 ; 10],                                    |
+|       range_cond([c.c_custkey = 10])                                               |
++------------------------------------------------------------------------------------+
+22 rows in set (0.007 sec)
+
+--------------
+-- 改写过程看 Outline Data（子查询提升、等值传递）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT o_totalprice FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                               |
++----------------------------------------------------------------------------------------------------------+
+| ===============================================================                                          |
+| |ID|OPERATOR                   |NAME    |EST.ROWS|EST.TIME(us)|                                          |
+| ---------------------------------------------------------------                                          |
+| |0 |NESTED-LOOP JOIN CARTESIAN |        |16      |14842       |                                          |
+| |1 |├─TABLE FULL SCAN          |orders  |16      |14837       |                                          |
+| |2 |└─MATERIAL                 |        |1       |5           |                                          |
+| |3 |  └─TABLE GET              |customer|1       |5           |                                          |
+| ===============================================================                                          |
+| Outputs & filters:                                                                                       |
+| -------------------------------------                                                                    |
+|   0 - output([orders.o_totalprice]), filter(nil), rowset=16                                              |
+|       conds(nil), nl_params_(nil), use_batch=false                                                       |
+|   1 - output([orders.o_totalprice]), filter([orders.o_custkey = 10]), rowset=16                          |
+|       access([orders.o_custkey], [orders.o_totalprice]), partitions(p0)                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                        |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                        |
+|   2 - output(nil), filter(nil), rowset=16                                                                |
+|   3 - output(nil), filter(nil), rowset=16                                                                |
+|       access(nil), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false,                                                        |
+|       range_key([customer.c_custkey]), range[10 ; 10],                                                   |
+|       range_cond([customer.c_custkey = 10])                                                              |
+| Outline Data:                                                                                            |
+| -------------------------------------                                                                    |
+|   /*+                                                                                                    |
+|       BEGIN_OUTLINE_DATA                                                                                 |
+|       LEADING(@"SEL$B1F005FD" ("tpch_2024212936"."orders"@"SEL$1" "tpch_2024212936"."customer"@"SEL$2")) |
+|       USE_NL(@"SEL$B1F005FD" "tpch_2024212936"."customer"@"SEL$2")                                       |
+|       USE_NL_MATERIALIZATION(@"SEL$B1F005FD" "tpch_2024212936"."customer"@"SEL$2")                       |
+|       FULL(@"SEL$B1F005FD" "tpch_2024212936"."orders"@"SEL$1")                                           |
+|       FULL(@"SEL$B1F005FD" "tpch_2024212936"."customer"@"SEL$2")                                         |
+|       UNNEST(@"SEL$2")                                                                                   |
+|       SEMI_TO_INNER(@"SEL$6FCAE2AA" "VIEW1")                                                             |
+|       PRED_DEDUCE(@"SEL$E5385516")                                                                       |
+|       PROJECT_PRUNE(@"SEL$2")                                                                            |
+|       MERGE(@"SEL$4D957E32" > "SEL$33D1607F")                                                            |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                               |
+|       END_OUTLINE_DATA                                                                                   |
+|   */                                                                                                     |
++----------------------------------------------------------------------------------------------------------+
+39 rows in set (0.008 sec)
+
+--------------
+-- 不允许提升时（NO_UNNEST 写在子查询里）：子查询按 SUBPLAN FILTER 执行
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+EXPLAIN SELECT o_totalprice FROM orders WHERE o_custkey IN (SELECT /*+ NO_UNNEST */ c_custkey FROM customer WHERE c_custkey = 10)
+--------------
+
++--------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                             |
++--------------------------------------------------------------------------------------------------------+
+| =====================================================                                                  |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                                  |
+| -----------------------------------------------------                                                  |
+| |0 |SUBPLAN FILTER   |        |150000  |1234964     |                                                  |
+| |1 |├─TABLE FULL SCAN|orders  |300000  |15322       |                                                  |
+| |2 |└─TABLE GET      |customer|1       |5           |                                                  |
+| =====================================================                                                  |
+| Outputs & filters:                                                                                     |
+| -------------------------------------                                                                  |
+|   0 - output([orders.o_totalprice]), filter([(T_OP_EXISTS, subquery(1))]), rowset=256                  |
+|       exec_params_([orders.o_custkey(:0)]), onetime_exprs_(nil), init_plan_idxs_(nil), use_batch=false |
+|   1 - output([orders.o_custkey], [orders.o_totalprice]), filter(nil), rowset=256                       |
+|       access([orders.o_custkey], [orders.o_totalprice]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                                      |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                      |
+|   2 - output([1]), filter(nil), startup_filter([10 = :0]), rowset=256                                  |
+|       access(nil), partitions(p0)                                                                      |
+|       limit(1), offset(nil), is_index_back=false, is_global_index=false,                               |
+|       range_key([customer.c_custkey]), range[10 ; 10],                                                 |
+|       range_cond([customer.c_custkey = 10])                                                            |
++--------------------------------------------------------------------------------------------------------+
+20 rows in set (0.023 sec)
+
+--------------
+-- 子查询里不带常量、条件在外层时（客户名）：
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+EXPLAIN SELECT o_totalprice FROM orders WHERE o_custkey IN (SELECT c_custkey FROM customer WHERE c_name = 'Customer#000000010')
+--------------
+
++--------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                       |
++--------------------------------------------------------------------------------------------------+
+| =====================================================                                            |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| -----------------------------------------------------                                            |
+| |0 |HASH JOIN        |        |15      |42243       |                                            |
+| |1 |├─TABLE FULL SCAN|customer|1       |1809        |                                            |
+| |2 |└─TABLE FULL SCAN|orders  |300000  |15322       |                                            |
+| =====================================================                                            |
+| Outputs & filters:                                                                               |
+| -------------------------------------                                                            |
+|   0 - output([orders.o_totalprice]), filter(nil), rowset=256                                     |
+|       equal_conds([orders.o_custkey = customer.c_custkey]), other_conds(nil)                     |
+|   1 - output([customer.c_custkey]), filter([customer.c_name = 'Customer#000000010']), rowset=256 |
+|       access([customer.c_custkey], [customer.c_name]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                               |
+|   2 - output([orders.o_custkey], [orders.o_totalprice]), filter(nil), rowset=256                 |
+|       access([orders.o_custkey], [orders.o_totalprice]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,                                                |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                |
++--------------------------------------------------------------------------------------------------+
+19 rows in set (0.011 sec)
+
+--------------
+EXPLAIN SELECT o.o_totalprice FROM orders o, customer c WHERE c.c_name = 'Customer#000000010' AND o.o_custkey = c.c_custkey
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| =================================================                                  |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                  |
+| -------------------------------------------------                                  |
+| |0 |HASH JOIN        |    |15      |42243       |                                  |
+| |1 |├─TABLE FULL SCAN|c   |1       |1809        |                                  |
+| |2 |└─TABLE FULL SCAN|o   |300000  |15322       |                                  |
+| =================================================                                  |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([o.o_totalprice]), filter(nil), rowset=256                            |
+|       equal_conds([o.o_custkey = c.c_custkey]), other_conds(nil)                   |
+|   1 - output([c.c_custkey]), filter([c.c_name = 'Customer#000000010']), rowset=256 |
+|       access([c.c_custkey], [c.c_name]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],  |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                        |
+|   2 - output([o.o_custkey], [o.o_totalprice]), filter(nil), rowset=256             |
+|       access([o.o_custkey], [o.o_totalprice]), partitions(p0)                      |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                       |
++------------------------------------------------------------------------------------+
+19 rows in set (0.005 sec)
+
+--------------
+-- ===== (1) suppkey = 1002 =====
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+SELECT 'in' AS w, COUNT(*) AS n, COUNT(DISTINCT A.p_partkey) AS parts, COUNT(DISTINCT A.p_name) AS names
+  FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+UNION ALL
+SELECT 'join', COUNT(*), COUNT(DISTINCT A.p_partkey), COUNT(DISTINCT A.p_name)
+  FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++------+------+-------+-------+
+| w    | n    | parts | names |
++------+------+-------+-------+
+| in   |   80 |    80 |     1 |
+| join |   80 |    80 |     1 |
++------+------+-------+-------+
+2 rows in set (0.077 sec)
+
+--------------
+EXPLAIN SELECT A.p_name FROM part AS A WHERE A.p_partkey IN (SELECT B.ps_partkey FROM partsupp AS B WHERE B.ps_suppkey = 1002)
+--------------
+
++--------------------------------------------------------------------------------------+
+| Query Plan                                                                           |
++--------------------------------------------------------------------------------------+
+| =======================================================                              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                              |
+| -------------------------------------------------------                              |
+| |0 |NESTED-LOOP JOIN       |    |79      |9688        |                              |
+| |1 |├─TABLE FULL SCAN      |B   |79      |8249        |                              |
+| |2 |└─DISTRIBUTED TABLE GET|A   |1       |18          |                              |
+| =======================================================                              |
+| Outputs & filters:                                                                   |
+| -------------------------------------                                                |
+|   0 - output([A.p_name]), filter(nil), rowset=256                                    |
+|       conds(nil), nl_params_([B.ps_partkey(:1)]), use_batch=true                     |
+|   1 - output([B.ps_partkey]), filter([B.ps_suppkey = 1002]), rowset=256              |
+|       access([B.ps_partkey], [B.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],    |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   2 - output([A.p_name]), filter(nil), rowset=256                                    |
+|       access([GROUP_ID], [A.p_name]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false,                                    |
+|       range_key([A.p_partkey]), range(MIN ; MAX),                                    |
+|       range_cond([A.p_partkey = :1])                                                 |
++--------------------------------------------------------------------------------------+
+20 rows in set (0.035 sec)
+
+--------------
+EXPLAIN SELECT A.p_name FROM part AS A, partsupp AS B WHERE B.ps_suppkey = 1002 AND A.p_partkey = B.ps_partkey
+--------------
+
++--------------------------------------------------------------------------------------+
+| Query Plan                                                                           |
++--------------------------------------------------------------------------------------+
+| =======================================================                              |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                              |
+| -------------------------------------------------------                              |
+| |0 |NESTED-LOOP JOIN       |    |79      |9688        |                              |
+| |1 |├─TABLE FULL SCAN      |B   |79      |8249        |                              |
+| |2 |└─DISTRIBUTED TABLE GET|A   |1       |18          |                              |
+| =======================================================                              |
+| Outputs & filters:                                                                   |
+| -------------------------------------                                                |
+|   0 - output([A.p_name]), filter(nil), rowset=256                                    |
+|       conds(nil), nl_params_([B.ps_partkey(:1)]), use_batch=true                     |
+|   1 - output([B.ps_partkey]), filter([B.ps_suppkey = 1002]), rowset=256              |
+|       access([B.ps_partkey], [B.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],    |
+|       range_key([B.ps_partkey], [B.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   2 - output([A.p_name]), filter(nil), rowset=256                                    |
+|       access([GROUP_ID], [A.p_name]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false,                                    |
+|       range_key([A.p_partkey]), range(MIN ; MAX),                                    |
+|       range_cond([A.p_partkey = :1])                                                 |
++--------------------------------------------------------------------------------------+
+20 rows in set (0.009 sec)
+
+--------------
+-- ===== 一对多：有 > 350000 大额订单的客户 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'in' AS w, COUNT(*) AS n FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+UNION ALL SELECT 'join', COUNT(*) FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000
+UNION ALL SELECT 'join_distinct', COUNT(*) FROM (SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000) t
+--------------
+
++---------------+------+
+| w             | n    |
++---------------+------+
+| in            | 2224 |
+| join          | 2387 |
+| join_distinct | 2224 |
++---------------+------+
+3 rows in set (0.166 sec)
+
+--------------
+EXPLAIN SELECT c_custkey, c_name FROM customer WHERE c_custkey IN (SELECT o_custkey FROM orders WHERE o_totalprice > 350000)
+--------------
+
++-----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                |
++-----------------------------------------------------------------------------------------------------------+
+| =======================================================                                                   |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                                   |
+| -------------------------------------------------------                                                   |
+| |0 |HASH SEMI JOIN     |        |19735   |33339       |                                                   |
+| |1 |├─TABLE FULL SCAN  |customer|30000   |1377        |                                                   |
+| |2 |└─SUBPLAN SCAN     |VIEW1   |92552   |16573       |                                                   |
+| |3 |  └─TABLE FULL SCAN|orders  |92552   |16328       |                                                   |
+| =======================================================                                                   |
+| Outputs & filters:                                                                                        |
+| -------------------------------------                                                                     |
+|   0 - output([customer.c_custkey], [customer.c_name]), filter(nil), rowset=256                            |
+|       equal_conds([customer.c_custkey = VIEW1.o_custkey]), other_conds(nil)                               |
+|   1 - output([customer.c_custkey], [customer.c_name]), filter(nil), rowset=256                            |
+|       access([customer.c_custkey], [customer.c_name]), partitions(p0)                                     |
+|       is_index_back=false, is_global_index=false,                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                        |
+|   2 - output([VIEW1.o_custkey]), filter(nil), rowset=256                                                  |
+|       access([VIEW1.o_custkey])                                                                           |
+|   3 - output([orders.o_custkey]), filter([orders.o_totalprice > cast(350000, DECIMAL(6, 0))]), rowset=256 |
+|       access([orders.o_totalprice], [orders.o_custkey]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                         |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                         |
++-----------------------------------------------------------------------------------------------------------+
+22 rows in set (0.064 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT c.c_custkey, c.c_name FROM customer c, orders o WHERE o.o_custkey = c.c_custkey AND o.o_totalprice > 350000
+--------------
+
++-------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                      |
++-------------------------------------------------------------------------------------------------+
+| ===================================================                                             |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                             |
+| ---------------------------------------------------                                             |
+| |0 |HASH DISTINCT      |    |19735   |47511       |                                             |
+| |1 |└─HASH JOIN        |    |92552   |35335       |                                             |
+| |2 |  ├─TABLE FULL SCAN|c   |30000   |1377        |                                             |
+| |3 |  └─TABLE FULL SCAN|o   |92552   |16328       |                                             |
+| ===================================================                                             |
+| Outputs & filters:                                                                              |
+| -------------------------------------                                                           |
+|   0 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       distinct([c.c_custkey])                                                                   |
+|   1 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       equal_conds([o.o_custkey = c.c_custkey]), other_conds(nil)                                |
+|   2 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                                |
+|       access([c.c_custkey], [c.c_name]), partitions(p0)                                         |
+|       is_index_back=false, is_global_index=false,                                               |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                     |
+|   3 - output([o.o_custkey]), filter([o.o_totalprice > cast(350000, DECIMAL(6, 0))]), rowset=256 |
+|       access([o.o_custkey], [o.o_totalprice]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],               |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                    |
++-------------------------------------------------------------------------------------------------+
+22 rows in set (0.009 sec)
+
+--------------
+SELECT NOW() AS t234_end
+--------------
+
++---------------------+
+| t234_end            |
++---------------------+
+| 2026-11-17 17:22:55 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:22:56 +0800 | exit=0 | wall=3s | log=logs/exp08/t234_nested_join.log

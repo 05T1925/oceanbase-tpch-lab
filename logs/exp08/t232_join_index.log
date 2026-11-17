@@ -1,0 +1,853 @@
+-- run_sql.sh | start=2026-11-17 17:11:17 +0800 | sql=sql/exp08/t232_join_index.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:11:18 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.3.2 在连接属性上建索引（lineitem ⋈ supplier / part）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书两个要求都做：(1) l_suppkey = 10 → 供应商电话 s_phone（预期 591 条明细，结果 1 行）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--                    (2) l_partkey = 928 → 零件名 p_name（预期 24 条明细，结果 1 行；p_name 全表只有 1 个值，A1，无区分度）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 背景（E2）：金表外键列上没有索引，lineitem 上 l_suppkey / l_partkey 都无索引，对照是干净的。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 加做：连接条件之外不给 lineitem 常量条件（按供应商名找），这时 l_suppkey 上的索引才真正用于"连接"：
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       NESTED-LOOP JOIN 每取一个外表行就按连接键查一次索引（nl_params），对照 HASH JOIN + 全表扫描（USE_NL / USE_HASH 固定连接方式）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t833_join_suppkey.sql、t834_join_by_name.sql、t835_join_partkey.sql。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 上一节（2.3.1）的索引收尾，再建本节的两个索引（指导书原样：lineitem_index1 (l_suppkey)、lineitem_index2 (l_partkey)）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name                | Seq_in_index | Column_name     | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            1 | l_quantity      | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            2 | l_tax           | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            3 | l_extendedprice | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+3 rows in set (0.006 sec)
+
+--------------
+DROP INDEX idx_e08_l_qty_tax_price ON e08_lineitem
+--------------
+
+Query OK, 0 rows affected (0.773 sec)
+
+--------------
+CREATE INDEX idx_e08_l_suppkey ON e08_lineitem (l_suppkey)
+--------------
+
+Query OK, 0 rows affected (6.929 sec)
+
+--------------
+CREATE INDEX idx_e08_l_partkey ON e08_lineitem (l_partkey)
+--------------
+
+Query OK, 0 rows affected (4.146 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_lineitem', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (2.607 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name          | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_lineitem |          1 | idx_e08_l_suppkey |            1 | l_suppkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_partkey |            1 | l_partkey   | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+2 rows in set (0.002 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM lineitem WHERE l_suppkey = 10) AS supp10_lines, (SELECT COUNT(*) FROM lineitem WHERE l_partkey = 928) AS part928_lines
+--------------
+
++--------------+---------------+
+| supp10_lines | part928_lines |
++--------------+---------------+
+|          591 |            24 |
++--------------+---------------+
+1 row in set (0.168 sec)
+
+--------------
+-- ===== (1) l_suppkey = 10 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT DISTINCT l_suppkey, s_phone FROM lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT DISTINCT l_suppkey, s_phone FROM e08_lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_suppkey, s_phone FROM lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =================================================================                                    |
+| |ID|OPERATOR                     |NAME    |EST.ROWS|EST.TIME(us)|                                    |
+| -----------------------------------------------------------------                                    |
+| |0 |LIMIT                        |        |1       |60790       |                                    |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |        |1       |60790       |                                    |
+| |2 |  ├─TABLE GET                |supplier|1       |2           |                                    |
+| |3 |  └─TABLE FULL SCAN          |lineitem|592     |60773       |                                    |
+| =================================================================                                    |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                      |
+|       limit(1), offset(nil)                                                                          |
+|   1 - output([lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=256                      |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   2 - output([supplier.s_phone]), filter(nil), rowset=256                                            |
+|       access([supplier.s_phone]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range[10 ; 10],                                               |
+|       range_cond([10 = supplier.s_suppkey])                                                          |
+|   3 - output([lineitem.l_suppkey]), filter([lineitem.l_suppkey = 10]), rowset=256                    |
+|       access([lineitem.l_suppkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+23 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_suppkey, s_phone FROM e08_lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ========================================================================================           |
+| |ID|OPERATOR                     |NAME                           |EST.ROWS|EST.TIME(us)|           |
+| ----------------------------------------------------------------------------------------           |
+| |0 |LIMIT                        |                               |1       |9           |           |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |                               |1       |9           |           |
+| |2 |  ├─TABLE RANGE SCAN         |e08_lineitem(idx_e08_l_suppkey)|1       |4           |           |
+| |3 |  └─MATERIAL                 |                               |1       |5           |           |
+| |4 |    └─TABLE GET              |supplier                       |1       |5           |           |
+| ========================================================================================           |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([e08_lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=16                 |
+|       limit(1), offset(nil)                                                                        |
+|   1 - output([e08_lineitem.l_suppkey], [supplier.s_phone]), filter(nil), rowset=16                 |
+|       conds(nil), nl_params_(nil), use_batch=false                                                 |
+|   2 - output([e08_lineitem.l_suppkey]), filter(nil), rowset=16                                     |
+|       access([e08_lineitem.l_suppkey]), partitions(p0)                                             |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([e08_lineitem.l_suppkey], [e08_lineitem.__pk_increment]), range(10,MIN ; 10,MAX),  |
+|       range_cond([e08_lineitem.l_suppkey = 10])                                                    |
+|   3 - output([supplier.s_phone]), filter(nil), rowset=16                                           |
+|   4 - output([supplier.s_phone]), filter(nil), rowset=16                                           |
+|       access([supplier.s_phone]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([supplier.s_suppkey]), range[10 ; 10],                                             |
+|       range_cond([10 = supplier.s_suppkey])                                                        |
++----------------------------------------------------------------------------------------------------+
+26 rows in set (0.004 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ LEADING(supplier e08_lineitem) USE_HASH(e08_lineitem) FULL(e08_lineitem) */ DISTINCT l_suppkey, s_phone
+  FROM e08_lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                |
++-------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================================                                                                     |
+| |ID|OPERATOR                     |NAME        |EST.ROWS|EST.TIME(us)|                                                                     |
+| ---------------------------------------------------------------------                                                                     |
+| |0 |LIMIT                        |            |1       |60900       |                                                                     |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |            |1       |60900       |                                                                     |
+| |2 |  ├─TABLE GET                |supplier    |1       |2           |                                                                     |
+| |3 |  └─TABLE FULL SCAN          |e08_lineitem|592     |60883       |                                                                     |
+| =====================================================================                                                                     |
+| Outputs & filters:                                                                                                                        |
+| -------------------------------------                                                                                                     |
+|   0 - output([e08_lineitem.l_suppkey(0x772f42410410)], [supplier.s_phone(0x772f424122b0)]), filter(nil), rowset=256                       |
+|       limit(1), offset(nil)                                                                                                               |
+|   1 - output([e08_lineitem.l_suppkey(0x772f42410410)], [supplier.s_phone(0x772f424122b0)]), filter(nil), rowset=256                       |
+|       conds(nil), nl_params_(nil), use_batch=false                                                                                        |
+|   2 - output([supplier.s_phone(0x772f424122b0)]), filter(nil), rowset=256                                                                 |
+|       access([supplier.s_phone(0x772f424122b0)]), partitions(p0)                                                                          |
+|       is_index_back=false, is_global_index=false,                                                                                         |
+|       range_key([supplier.s_suppkey(0x772f42411700)]), range[10 ; 10],                                                                    |
+|       range_cond([10 = supplier.s_suppkey(0x772f42411700)(0x772f42410fa0)])                                                               |
+|   3 - output([e08_lineitem.l_suppkey(0x772f42410410)]), filter([e08_lineitem.l_suppkey(0x772f42410410) = 10(0x772f4240fcc0)]), rowset=256 |
+|       access([e08_lineitem.l_suppkey(0x772f42410410)]), partitions(p0)                                                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                         |
+|       range_key([e08_lineitem.__pk_increment(0x772f42412c40)]), range(MIN ; MAX)always true                                               |
+| Used Hint:                                                                                                                                |
+| -------------------------------------                                                                                                     |
+|   /*+                                                                                                                                     |
+|                                                                                                                                           |
+|       LEADING(("supplier" "e08_lineitem"))                                                                                                |
+|       FULL("e08_lineitem")                                                                                                                |
+|   */                                                                                                                                      |
+| Qb name trace:                                                                                                                            |
+| -------------------------------------                                                                                                     |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                          |
+|   stmt_id:1, SEL$1 > SEL$E230E5BA                                                                                                         |
+| Outline Data:                                                                                                                             |
+| -------------------------------------                                                                                                     |
+|   /*+                                                                                                                                     |
+|       BEGIN_OUTLINE_DATA                                                                                                                  |
+|       LEADING(@"SEL$E230E5BA" ("tpch_2024212936"."supplier"@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1"))                            |
+|       USE_NL(@"SEL$E230E5BA" "tpch_2024212936"."e08_lineitem"@"SEL$1")                                                                    |
+|       FULL(@"SEL$E230E5BA" "tpch_2024212936"."supplier"@"SEL$1")                                                                          |
+|       FULL(@"SEL$E230E5BA" "tpch_2024212936"."e08_lineitem"@"SEL$1")                                                                      |
+|       REPLACE_CONST(@"SEL$1")                                                                                                             |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                |
+|       END_OUTLINE_DATA                                                                                                                    |
+|   */                                                                                                                                      |
+| Optimization Info:                                                                                                                        |
+| -------------------------------------                                                                                                     |
+|   supplier:                                                                                                                               |
+|       table_rows:2000                                                                                                                     |
+|       physical_range_rows:1                                                                                                               |
+|       logical_range_rows:1                                                                                                                |
+|       index_back_rows:0                                                                                                                   |
+|       output_rows:1                                                                                                                       |
+|       table_dop:1                                                                                                                         |
+|       dop_method:Table DOP                                                                                                                |
+|       avaiable_index_name:[supplier]                                                                                                      |
+|       stats version:1794905335024161                                                                                                      |
+|       dynamic sampling level:0                                                                                                            |
+|   e08_lineitem:                                                                                                                           |
+|       table_rows:1199969                                                                                                                  |
+|       physical_range_rows:1199969                                                                                                         |
+|       logical_range_rows:1199969                                                                                                          |
+|       index_back_rows:0                                                                                                                   |
+|       output_rows:591                                                                                                                     |
+|       table_dop:1                                                                                                                         |
+|       dop_method:Table DOP                                                                                                                |
+|       avaiable_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey, e08_lineitem]                                                            |
+|       pruned_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey]                                                                            |
+|       stats version:1794906692848172                                                                                                      |
+|       dynamic sampling level:0                                                                                                            |
+|   Plan Type:                                                                                                                              |
+|       LOCAL                                                                                                                               |
+|   Note:                                                                                                                                   |
+|       Degree of Parallelisim is 1 because of table property                                                                               |
+|   Expr Constraints:                                                                                                                       |
+|       cast(10, INT(11, 0)) = 10 result is TRUE                                                                                            |
++-------------------------------------------------------------------------------------------------------------------------------------------+
+77 rows in set (0.004 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ LEADING(supplier e08_lineitem) USE_NL(e08_lineitem) INDEX(e08_lineitem idx_e08_l_suppkey) */ DISTINCT l_suppkey, s_phone
+  FROM e08_lineitem, supplier WHERE l_suppkey = 10 AND l_suppkey = supplier.s_suppkey
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------+
+| ========================================================================================                                           |
+| |ID|OPERATOR                     |NAME                           |EST.ROWS|EST.TIME(us)|                                           |
+| ----------------------------------------------------------------------------------------                                           |
+| |0 |LIMIT                        |                               |1       |42          |                                           |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |                               |1       |42          |                                           |
+| |2 |  ├─TABLE GET                |supplier                       |1       |2           |                                           |
+| |3 |  └─TABLE RANGE SCAN         |e08_lineitem(idx_e08_l_suppkey)|591     |24          |                                           |
+| ========================================================================================                                           |
+| Outputs & filters:                                                                                                                 |
+| -------------------------------------                                                                                              |
+|   0 - output([e08_lineitem.l_suppkey(0x772f4a2104f0)], [supplier.s_phone(0x772f4a212390)]), filter(nil), rowset=256                |
+|       limit(1), offset(nil)                                                                                                        |
+|   1 - output([e08_lineitem.l_suppkey(0x772f4a2104f0)], [supplier.s_phone(0x772f4a212390)]), filter(nil), rowset=256                |
+|       conds(nil), nl_params_(nil), use_batch=false                                                                                 |
+|   2 - output([supplier.s_phone(0x772f4a212390)]), filter(nil), rowset=256                                                          |
+|       access([supplier.s_phone(0x772f4a212390)]), partitions(p0)                                                                   |
+|       is_index_back=false, is_global_index=false,                                                                                  |
+|       range_key([supplier.s_suppkey(0x772f4a2117e0)]), range[10 ; 10],                                                             |
+|       range_cond([10 = supplier.s_suppkey(0x772f4a2117e0)(0x772f4a211080)])                                                        |
+|   3 - output([e08_lineitem.l_suppkey(0x772f4a2104f0)]), filter(nil), rowset=256                                                    |
+|       access([e08_lineitem.l_suppkey(0x772f4a2104f0)]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false,                                                                                  |
+|       range_key([e08_lineitem.l_suppkey(0x772f4a2104f0)], [e08_lineitem.__pk_increment(0x772f4a212d20)]), range(10,MIN ; 10,MAX),  |
+|       range_cond([e08_lineitem.l_suppkey(0x772f4a2104f0) = 10(0x772f4a20fda0)])                                                    |
+| Used Hint:                                                                                                                         |
+| -------------------------------------                                                                                              |
+|   /*+                                                                                                                              |
+|                                                                                                                                    |
+|       LEADING(("supplier" "e08_lineitem"))                                                                                         |
+|       USE_NL("e08_lineitem")                                                                                                       |
+|       INDEX("e08_lineitem" "idx_e08_l_suppkey")                                                                                    |
+|   */                                                                                                                               |
+| Qb name trace:                                                                                                                     |
+| -------------------------------------                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$E230E5BA                                                                                                  |
+| Outline Data:                                                                                                                      |
+| -------------------------------------                                                                                              |
+|   /*+                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                           |
+|       LEADING(@"SEL$E230E5BA" ("tpch_2024212936"."supplier"@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1"))                     |
+|       USE_NL(@"SEL$E230E5BA" "tpch_2024212936"."e08_lineitem"@"SEL$1")                                                             |
+|       FULL(@"SEL$E230E5BA" "tpch_2024212936"."supplier"@"SEL$1")                                                                   |
+|       INDEX(@"SEL$E230E5BA" "tpch_2024212936"."e08_lineitem"@"SEL$1" "idx_e08_l_suppkey")                                          |
+|       REPLACE_CONST(@"SEL$1")                                                                                                      |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                         |
+|       END_OUTLINE_DATA                                                                                                             |
+|   */                                                                                                                               |
+| Optimization Info:                                                                                                                 |
+| -------------------------------------                                                                                              |
+|   supplier:                                                                                                                        |
+|       table_rows:2000                                                                                                              |
+|       physical_range_rows:1                                                                                                        |
+|       logical_range_rows:1                                                                                                         |
+|       index_back_rows:0                                                                                                            |
+|       output_rows:1                                                                                                                |
+|       table_dop:1                                                                                                                  |
+|       dop_method:Table DOP                                                                                                         |
+|       avaiable_index_name:[supplier]                                                                                               |
+|       stats version:1794905335024161                                                                                               |
+|       dynamic sampling level:0                                                                                                     |
+|   e08_lineitem:                                                                                                                    |
+|       table_rows:1199969                                                                                                           |
+|       physical_range_rows:591                                                                                                      |
+|       logical_range_rows:591                                                                                                       |
+|       index_back_rows:0                                                                                                            |
+|       output_rows:591                                                                                                              |
+|       table_dop:1                                                                                                                  |
+|       dop_method:Table DOP                                                                                                         |
+|       avaiable_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey, e08_lineitem]                                                     |
+|       pruned_index_name:[idx_e08_l_partkey, e08_lineitem]                                                                          |
+|       stats version:1794906692848172                                                                                               |
+|       dynamic sampling level:0                                                                                                     |
+|   Plan Type:                                                                                                                       |
+|       LOCAL                                                                                                                        |
+|   Note:                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                        |
+|   Expr Constraints:                                                                                                                |
+|       cast(10, INT(11, 0)) = 10 result is TRUE                                                                                     |
++------------------------------------------------------------------------------------------------------------------------------------+
+79 rows in set (0.003 sec)
+
+--------------
+-- ===== 加做：只有连接条件（供应商名 → 明细），索引用于连接 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT DISTINCT l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.116 sec)
+
+--------------
+SELECT DISTINCT l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------+-----------------+
+| l_suppkey | s_phone         |
++-----------+-----------------+
+|        10 | 34-852-489-8585 |
++-----------+-----------------+
+1 row in set (0.010 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l.l_suppkey, s.s_phone FROM lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                      |
++-------------------------------------------------------------------------------------------------+
+| ===================================================                                             |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                             |
+| ---------------------------------------------------                                             |
+| |0 |HASH DISTINCT      |    |1       |144099      |                                             |
+| |1 |└─HASH JOIN        |    |575     |144051      |                                             |
+| |2 |  ├─TABLE FULL SCAN|s   |1       |121         |                                             |
+| |3 |  └─TABLE FULL SCAN|l   |1199969 |43468       |                                             |
+| ===================================================                                             |
+| Outputs & filters:                                                                              |
+| -------------------------------------                                                           |
+|   0 - output([l.l_suppkey], [s.s_phone]), filter(nil), rowset=256                               |
+|       distinct([l.l_suppkey])                                                                   |
+|   1 - output([l.l_suppkey], [s.s_phone]), filter(nil), rowset=256                               |
+|       equal_conds([l.l_suppkey = s.s_suppkey]), other_conds(nil)                                |
+|   2 - output([s.s_suppkey], [s.s_phone]), filter([s.s_name = 'Supplier#000000010']), rowset=256 |
+|       access([s.s_suppkey], [s.s_name], [s.s_phone]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],               |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                                     |
+|   3 - output([l.l_suppkey]), filter(nil), rowset=256                                            |
+|       access([l.l_suppkey]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                               |
+|       range_key([l.l_orderkey], [l.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true          |
++-------------------------------------------------------------------------------------------------+
+22 rows in set (0.004 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT DISTINCT l.l_suppkey, s.s_phone FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ================================================================================                                                                                |
+| |ID|OPERATOR                        |NAME                |EST.ROWS|EST.TIME(us)|                                                                                |
+| --------------------------------------------------------------------------------                                                                                |
+| |0 |MERGE DISTINCT                  |                    |1       |181         |                                                                                |
+| |1 |└─NESTED-LOOP JOIN              |                    |575     |174         |                                                                                |
+| |2 |  ├─TABLE FULL SCAN             |s                   |1       |121         |                                                                                |
+| |3 |  └─DISTRIBUTED TABLE RANGE SCAN|l(idx_e08_l_suppkey)|592     |38          |                                                                                |
+| ================================================================================                                                                                |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([l.l_suppkey(0x772f17810fb0)], [s.s_phone(0x772f17811e50)]), filter(nil), rowset=256                                                               |
+|       distinct([l.l_suppkey(0x772f17810fb0)])                                                                                                                   |
+|   1 - output([l.l_suppkey(0x772f17810fb0)], [s.s_phone(0x772f17811e50)]), filter(nil), rowset=256                                                               |
+|       conds(nil), nl_params_([s.s_suppkey(0x772f178112a0)(:1)]), use_batch=true                                                                                 |
+|   2 - output([s.s_suppkey(0x772f178112a0)], [s.s_phone(0x772f17811e50)]), filter([s.s_name(0x772f1780fcd0) = 'Supplier#000000010'(0x772f1780f580)]), rowset=256 |
+|       access([s.s_suppkey(0x772f178112a0)], [s.s_name(0x772f1780fcd0)], [s.s_phone(0x772f17811e50)]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                               |
+|       range_key([s.s_suppkey(0x772f178112a0)]), range(MIN ; MAX)always true                                                                                     |
+|   3 - output([l.l_suppkey(0x772f17810fb0)]), filter(nil), rowset=256                                                                                            |
+|       access([GROUP_ID(0x772f17907fe0)], [l.l_suppkey(0x772f17810fb0)]), partitions(p0)                                                                         |
+|       is_index_back=false, is_global_index=false,                                                                                                               |
+|       range_key([l.l_suppkey(0x772f17810fb0)], [l.__pk_increment(0x772f178124c0)]), range(MIN ; MAX),                                                           |
+|       range_cond([l.l_suppkey(0x772f17810fb0) = :1(0x772f178cd8e0)])                                                                                            |
+| Used Hint:                                                                                                                                                      |
+| -------------------------------------                                                                                                                           |
+|   /*+                                                                                                                                                           |
+|                                                                                                                                                                 |
+|   */                                                                                                                                                            |
+| Qb name trace:                                                                                                                                                  |
+| -------------------------------------                                                                                                                           |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                |
+|   stmt_id:1, SEL$1                                                                                                                                              |
+| Outline Data:                                                                                                                                                   |
+| -------------------------------------                                                                                                                           |
+|   /*+                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                        |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."s"@"SEL$1" "tpch_2024212936"."l"@"SEL$1"))                                                                           |
+|       USE_NL(@"SEL$1" "tpch_2024212936"."l"@"SEL$1")                                                                                                            |
+|       FULL(@"SEL$1" "s"@"SEL$1")                                                                                                                                |
+|       INDEX(@"SEL$1" "l"@"SEL$1" "idx_e08_l_suppkey")                                                                                                           |
+|       USE_DAS(@"SEL$1" "l"@"SEL$1")                                                                                                                             |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                          |
+|   */                                                                                                                                                            |
+| Optimization Info:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   s:                                                                                                                                                            |
+|       table_rows:2000                                                                                                                                           |
+|       physical_range_rows:2000                                                                                                                                  |
+|       logical_range_rows:2000                                                                                                                                   |
+|       index_back_rows:0                                                                                                                                         |
+|       output_rows:0                                                                                                                                             |
+|       table_dop:1                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                      |
+|       avaiable_index_name:[supplier]                                                                                                                            |
+|       stats version:1794905335024161                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                  |
+|   l:                                                                                                                                                            |
+|       table_rows:1199969                                                                                                                                        |
+|       physical_range_rows:591                                                                                                                                   |
+|       logical_range_rows:591                                                                                                                                    |
+|       index_back_rows:0                                                                                                                                         |
+|       output_rows:591                                                                                                                                           |
+|       table_dop:1                                                                                                                                               |
+|       dop_method:DAS DOP                                                                                                                                        |
+|       avaiable_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey, e08_lineitem]                                                                                  |
+|       pruned_index_name:[idx_e08_l_partkey, e08_lineitem]                                                                                                       |
+|       stats version:1794906692848172                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                  |
+|   Plan Type:                                                                                                                                                    |
+|       LOCAL                                                                                                                                                     |
+|   Note:                                                                                                                                                         |
+|       Degree of Parallelisim is 1 because of table property                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+73 rows in set (0.003 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ LEADING(s l) USE_HASH(l) FULL(l) */ DISTINCT l.l_suppkey, s.s_phone
+  FROM e08_lineitem l, supplier s WHERE s.s_name = 'Supplier#000000010' AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |HASH DISTINCT      |    |1       |144209      |                                                                                                             |
+| |1 |└─HASH JOIN        |    |575     |144161      |                                                                                                             |
+| |2 |  ├─TABLE FULL SCAN|s   |1       |121         |                                                                                                             |
+| |3 |  └─TABLE FULL SCAN|l   |1199969 |43578       |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([l.l_suppkey(0x772f64611f90)], [s.s_phone(0x772f64612e30)]), filter(nil), rowset=256                                                               |
+|       distinct([l.l_suppkey(0x772f64611f90)])                                                                                                                   |
+|   1 - output([l.l_suppkey(0x772f64611f90)], [s.s_phone(0x772f64612e30)]), filter(nil), rowset=256                                                               |
+|       equal_conds([l.l_suppkey(0x772f64611f90) = s.s_suppkey(0x772f64612280)(0x772f64611840)]), other_conds(nil)                                                |
+|   2 - output([s.s_suppkey(0x772f64612280)], [s.s_phone(0x772f64612e30)]), filter([s.s_name(0x772f64610cb0) = 'Supplier#000000010'(0x772f64610560)]), rowset=256 |
+|       access([s.s_suppkey(0x772f64612280)], [s.s_name(0x772f64610cb0)], [s.s_phone(0x772f64612e30)]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                               |
+|       range_key([s.s_suppkey(0x772f64612280)]), range(MIN ; MAX)always true                                                                                     |
+|   3 - output([l.l_suppkey(0x772f64611f90)]), filter(nil), rowset=256                                                                                            |
+|       access([l.l_suppkey(0x772f64611f90)]), partitions(p0)                                                                                                     |
+|       is_index_back=false, is_global_index=false,                                                                                                               |
+|       range_key([l.__pk_increment(0x772f646137c0)]), range(MIN ; MAX)always true                                                                                |
+| Used Hint:                                                                                                                                                      |
+| -------------------------------------                                                                                                                           |
+|   /*+                                                                                                                                                           |
+|                                                                                                                                                                 |
+|       LEADING(("s" "l"))                                                                                                                                        |
+|       USE_HASH("l")                                                                                                                                             |
+|       FULL("l")                                                                                                                                                 |
+|   */                                                                                                                                                            |
+| Qb name trace:                                                                                                                                                  |
+| -------------------------------------                                                                                                                           |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                |
+|   stmt_id:1, SEL$1                                                                                                                                              |
+| Outline Data:                                                                                                                                                   |
+| -------------------------------------                                                                                                                           |
+|   /*+                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                        |
+|       USE_HASH_DISTINCT(@"SEL$1")                                                                                                                               |
+|       LEADING(@"SEL$1" ("tpch_2024212936"."s"@"SEL$1" "tpch_2024212936"."l"@"SEL$1"))                                                                           |
+|       USE_HASH(@"SEL$1" "tpch_2024212936"."l"@"SEL$1")                                                                                                          |
+|       FULL(@"SEL$1" "s"@"SEL$1")                                                                                                                                |
+|       FULL(@"SEL$1" "l"@"SEL$1")                                                                                                                                |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                          |
+|   */                                                                                                                                                            |
+| Optimization Info:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   s:                                                                                                                                                            |
+|       table_rows:2000                                                                                                                                           |
+|       physical_range_rows:2000                                                                                                                                  |
+|       logical_range_rows:2000                                                                                                                                   |
+|       index_back_rows:0                                                                                                                                         |
+|       output_rows:0                                                                                                                                             |
+|       table_dop:1                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                      |
+|       avaiable_index_name:[supplier]                                                                                                                            |
+|       stats version:1794905335024161                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                  |
+|   l:                                                                                                                                                            |
+|       table_rows:1199969                                                                                                                                        |
+|       physical_range_rows:1199969                                                                                                                               |
+|       logical_range_rows:1199969                                                                                                                                |
+|       index_back_rows:0                                                                                                                                         |
+|       output_rows:1199969                                                                                                                                       |
+|       table_dop:1                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                      |
+|       avaiable_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey, e08_lineitem]                                                                                  |
+|       pruned_index_name:[idx_e08_l_suppkey, idx_e08_l_partkey]                                                                                                  |
+|       stats version:1794906692848172                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                  |
+|   Plan Type:                                                                                                                                                    |
+|       LOCAL                                                                                                                                                     |
+|   Note:                                                                                                                                                         |
+|       Degree of Parallelisim is 1 because of table property                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+75 rows in set (0.003 sec)
+
+--------------
+-- 外表变大时：日本的全部供应商（约 80 家，约 4.8 万条明细）——NL + 索引查找 vs HASH JOIN + 全表扫描，优化器自选哪个
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS n, SUM(l.l_extendedprice) AS s FROM e08_lineitem l, supplier s, nation n
+ WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++-------+---------------+
+| n     | s             |
++-------+---------------+
+| 53831 | 1916397306.21 |
++-------+---------------+
+1 row in set (0.187 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n
+ WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------------------------------------------------------------------------------------+
+| Query Plan                                                                              |
++-----------------------------------------------------------------------------------------+
+| =====================================================                                   |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                   |
+| -----------------------------------------------------                                   |
+| |0 |SCALAR GROUP BY      |    |1       |166614      |                                   |
+| |1 |└─HASH JOIN          |    |47290   |165025      |                                   |
+| |2 |  ├─HASH JOIN        |    |80      |300         |                                   |
+| |3 |  │ ├─TABLE FULL SCAN|n   |1       |6           |                                   |
+| |4 |  │ └─TABLE FULL SCAN|s   |2000    |124         |                                   |
+| |5 |  └─TABLE FULL SCAN  |l   |1199969 |62812       |                                   |
+| =====================================================                                   |
+| Outputs & filters:                                                                      |
+| -------------------------------------                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(l.l_extendedprice)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(l.l_extendedprice)])            |
+|   1 - output([l.l_extendedprice]), filter(nil), rowset=256                              |
+|       equal_conds([l.l_suppkey = s.s_suppkey]), other_conds(nil)                        |
+|   2 - output([s.s_suppkey]), filter(nil), rowset=256                                    |
+|       equal_conds([s.s_nationkey = n.n_nationkey]), other_conds(nil)                    |
+|   3 - output([n.n_nationkey]), filter([n.n_name = 'JAPAN']), rowset=256                 |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],       |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                           |
+|   4 - output([s.s_suppkey], [s.s_nationkey]), filter(nil), rowset=256                   |
+|       access([s.s_suppkey], [s.s_nationkey]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                       |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                             |
+|   5 - output([l.l_suppkey], [l.l_extendedprice]), filter(nil), rowset=256               |
+|       access([l.l_suppkey], [l.l_extendedprice]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                                       |
+|       range_key([l.__pk_increment]), range(MIN ; MAX)always true                        |
++-----------------------------------------------------------------------------------------+
+30 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n
+ WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++-----------------------------------------------------------------------------------------+
+| Query Plan                                                                              |
++-----------------------------------------------------------------------------------------+
+| =====================================================                                   |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                   |
+| -----------------------------------------------------                                   |
+| |0 |SCALAR GROUP BY      |    |1       |166504      |                                   |
+| |1 |└─HASH JOIN          |    |47290   |164915      |                                   |
+| |2 |  ├─HASH JOIN        |    |80      |300         |                                   |
+| |3 |  │ ├─TABLE FULL SCAN|n   |1       |6           |                                   |
+| |4 |  │ └─TABLE FULL SCAN|s   |2000    |124         |                                   |
+| |5 |  └─TABLE FULL SCAN  |l   |1199969 |62702       |                                   |
+| =====================================================                                   |
+| Outputs & filters:                                                                      |
+| -------------------------------------                                                   |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(l.l_extendedprice)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(l.l_extendedprice)])            |
+|   1 - output([l.l_extendedprice]), filter(nil), rowset=256                              |
+|       equal_conds([l.l_suppkey = s.s_suppkey]), other_conds(nil)                        |
+|   2 - output([s.s_suppkey]), filter(nil), rowset=256                                    |
+|       equal_conds([s.s_nationkey = n.n_nationkey]), other_conds(nil)                    |
+|   3 - output([n.n_nationkey]), filter([n.n_name = 'JAPAN']), rowset=256                 |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],       |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                           |
+|   4 - output([s.s_suppkey], [s.s_nationkey]), filter(nil), rowset=256                   |
+|       access([s.s_suppkey], [s.s_nationkey]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                       |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                             |
+|   5 - output([l.l_suppkey], [l.l_extendedprice]), filter(nil), rowset=256               |
+|       access([l.l_suppkey], [l.l_extendedprice]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                                       |
+|       range_key([l.l_orderkey], [l.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true  |
++-----------------------------------------------------------------------------------------+
+30 rows in set (0.003 sec)
+
+--------------
+-- ===== (2) l_partkey = 928 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT DISTINCT l_partkey, p_name FROM lineitem, part WHERE l_partkey = 928 AND l_partkey = part.p_partkey
+--------------
+
++-----------+---------------------------------------+
+| l_partkey | p_name                                |
++-----------+---------------------------------------+
+|       928 | almond antique aquamarine azure beige |
++-----------+---------------------------------------+
+1 row in set (0.033 sec)
+
+--------------
+SELECT DISTINCT l_partkey, p_name FROM e08_lineitem, part WHERE l_partkey = 928 AND l_partkey = part.p_partkey
+--------------
+
++-----------+---------------------------------------+
+| l_partkey | p_name                                |
++-----------+---------------------------------------+
+|       928 | almond antique aquamarine azure beige |
++-----------+---------------------------------------+
+1 row in set (0.011 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_partkey, p_name FROM lineitem, part WHERE l_partkey = 928 AND l_partkey = part.p_partkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =================================================================                                    |
+| |ID|OPERATOR                     |NAME    |EST.ROWS|EST.TIME(us)|                                    |
+| -----------------------------------------------------------------                                    |
+| |0 |LIMIT                        |        |1       |2091        |                                    |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |        |1       |2091        |                                    |
+| |2 |  ├─TABLE FULL SCAN          |lineitem|1       |2086        |                                    |
+| |3 |  └─MATERIAL                 |        |1       |5           |                                    |
+| |4 |    └─TABLE GET              |part    |1       |5           |                                    |
+| =================================================================                                    |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([lineitem.l_partkey], [part.p_name]), filter(nil), rowset=16                            |
+|       limit(1), offset(nil)                                                                          |
+|   1 - output([lineitem.l_partkey], [part.p_name]), filter(nil), rowset=16                            |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   2 - output([lineitem.l_partkey]), filter([lineitem.l_partkey = 928]), rowset=16                    |
+|       access([lineitem.l_partkey]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
+|   3 - output([part.p_name]), filter(nil), rowset=16                                                  |
+|   4 - output([part.p_name]), filter(nil), rowset=16                                                  |
+|       access([part.p_name]), partitions(p0)                                                          |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([part.p_partkey]), range[928 ; 928],                                                 |
+|       range_cond([928 = part.p_partkey])                                                             |
++------------------------------------------------------------------------------------------------------+
+25 rows in set (0.007 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT l_partkey, p_name FROM e08_lineitem, part WHERE l_partkey = 928 AND l_partkey = part.p_partkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| ========================================================================================             |
+| |ID|OPERATOR                     |NAME                           |EST.ROWS|EST.TIME(us)|             |
+| ----------------------------------------------------------------------------------------             |
+| |0 |LIMIT                        |                               |1       |9           |             |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |                               |1       |9           |             |
+| |2 |  ├─TABLE RANGE SCAN         |e08_lineitem(idx_e08_l_partkey)|1       |4           |             |
+| |3 |  └─MATERIAL                 |                               |1       |5           |             |
+| |4 |    └─TABLE GET              |part                           |1       |5           |             |
+| ========================================================================================             |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([e08_lineitem.l_partkey], [part.p_name]), filter(nil), rowset=16                        |
+|       limit(1), offset(nil)                                                                          |
+|   1 - output([e08_lineitem.l_partkey], [part.p_name]), filter(nil), rowset=16                        |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   2 - output([e08_lineitem.l_partkey]), filter(nil), rowset=16                                       |
+|       access([e08_lineitem.l_partkey]), partitions(p0)                                               |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([e08_lineitem.l_partkey], [e08_lineitem.__pk_increment]), range(928,MIN ; 928,MAX),  |
+|       range_cond([e08_lineitem.l_partkey = 928])                                                     |
+|   3 - output([part.p_name]), filter(nil), rowset=16                                                  |
+|   4 - output([part.p_name]), filter(nil), rowset=16                                                  |
+|       access([part.p_name]), partitions(p0)                                                          |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([part.p_partkey]), range[928 ; 928],                                                 |
+|       range_cond([928 = part.p_partkey])                                                             |
++------------------------------------------------------------------------------------------------------+
+26 rows in set (0.003 sec)
+
+--------------
+SELECT COUNT(DISTINCT p_name) AS p_name_values FROM part
+--------------
+
++---------------+
+| p_name_values |
++---------------+
+|             1 |
++---------------+
+1 row in set (0.128 sec)
+
+--------------
+SELECT NOW() AS t232_end
+--------------
+
++---------------------+
+| t232_end            |
++---------------------+
+| 2026-11-17 17:11:33 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:11:33 +0800 | exit=0 | wall=16s | log=logs/exp08/t232_join_index.log

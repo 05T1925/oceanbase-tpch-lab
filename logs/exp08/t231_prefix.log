@@ -1,0 +1,845 @@
+-- run_sql.sh | start=2026-11-17 17:01:48 +0800 | sql=sql/exp08/t231_prefix.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:01:49 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 8 章 · 2.3.1 复合索引的最左前缀（lineitem）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书：lineitem_new（无主键、无索引）上建 (l_quantity, l_tax, l_extendedprice)，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   (1) 前缀条件 l_quantity = 24（预期 24333 行，2.0%）：无索引的 lineitem vs 有前缀索引的 lineitem_new；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   (2) 非前缀条件 l_tax = 0.02（预期 133336 行，11.1%）：同上。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 本章：e08_lineitem = 指导书的 lineitem_new（t0_copies.sql：LIKE + INSERT + DROP PRIMARY KEY）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 控制变量（方法论 2）：除"金表 vs 副本"外，再在同一张 e08_lineitem 上用 FULL / INDEX Hint 切换；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- SELECT * 的结果太大，计时与等价性都用"行数 + 整行 CRC 和"包装（读全部列，回表行为与 SELECT * 相同，见下方 EXPLAIN 对照）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 另做只取索引列的"覆盖"查询。计时：sql/exp08/timing/t831_qty_prefix.sql、t832_tax_nonprefix.sql。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 小节开始前的索引（应为空：e08_lineitem 无主键、无二级索引）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
+Empty set (0.019 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM lineitem WHERE l_quantity = 24) AS qty24, (SELECT COUNT(*) FROM lineitem WHERE l_tax = 0.02) AS tax002,
+       (SELECT COUNT(*) FROM lineitem) AS total
+--------------
+
++-------+--------+---------+
+| qty24 | tax002 | total   |
++-------+--------+---------+
+| 24333 | 133336 | 1199969 |
++-------+--------+---------+
+1 row in set (0.196 sec)
+
+--------------
+CREATE INDEX idx_e08_l_qty_tax_price ON e08_lineitem (l_quantity, l_tax, l_extendedprice)
+--------------
+
+Query OK, 0 rows affected (8.833 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_lineitem', cascade => TRUE)
+--------------
+
+Query OK, 0 rows affected (2.603 sec)
+
+--------------
+SHOW INDEX FROM e08_lineitem
+--------------
+
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| Table        | Non_unique | Key_name                | Seq_in_index | Column_name     | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment   | Index_comment | Visible | Expression |
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            1 | l_quantity      | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            2 | l_tax           | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
+| e08_lineitem |          1 | idx_e08_l_qty_tax_price |            3 | l_extendedprice | A         |        NULL | NULL     | NULL   |      | BTREE      | available |               | YES     | NULL       |
++--------------+------------+-------------------------+--------------+-----------------+-----------+-------------+----------+--------+------+------------+-----------+---------------+---------+------------+
+3 rows in set (0.003 sec)
+
+--------------
+SELECT index_name, num_rows, leaf_blocks, distinct_keys, last_analyzed FROM oceanbase.DBA_IND_STATISTICS
+ WHERE table_owner = DATABASE() AND table_name = 'e08_lineitem'
+--------------
+
++-------------------------+----------+-------------+---------------+----------------------------+
+| index_name              | num_rows | leaf_blocks | distinct_keys | last_analyzed              |
++-------------------------+----------+-------------+---------------+----------------------------+
+| idx_e08_l_qty_tax_price |  1199969 |        NULL |          NULL | 2026-11-17 17:02:00.725071 |
++-------------------------+----------+-------------+---------------+----------------------------+
+1 row in set (0.121 sec)
+
+--------------
+-- ===== (1) 前缀条件 l_quantity = 24 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 指导书的两条：无索引的 lineitem / 有索引的 lineitem_new
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT * FROM lineitem WHERE l_quantity = 24
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                         |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                         |
+| ---------------------------------------------------                                                                                                                         |
+| |0 |TABLE FULL SCAN|lineitem|24333   |57764       |                                                                                                                         |
+| ===================================================                                                                                                                         |
+| Outputs & filters:                                                                                                                                                          |
+| -------------------------------------                                                                                                                                       |
+|   0 - output([lineitem.l_orderkey], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_linenumber], [lineitem.l_quantity], [lineitem.l_extendedprice],                 |
+|        [lineitem.l_discount], [lineitem.l_tax], [lineitem.l_returnflag], [lineitem.l_linestatus], [lineitem.l_shipdate], [lineitem.l_commitdate], [lineitem.l_receiptdate], |
+|        [lineitem.l_shipinstruct], [lineitem.l_shipmode], [lineitem.l_comment]), filter([lineitem.l_quantity = cast(24, DECIMAL(2, 0))]), rowset=256                         |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_quantity], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_extendedprice],                 |
+|        [lineitem.l_discount], [lineitem.l_tax], [lineitem.l_returnflag], [lineitem.l_linestatus], [lineitem.l_shipdate], [lineitem.l_commitdate], [lineitem.l_receiptdate], |
+|        [lineitem.l_shipinstruct], [lineitem.l_shipmode], [lineitem.l_comment]), partitions(p0)                                                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                           |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                        |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT * FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                                             |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                             |
+| -------------------------------------------------------                                                                                                                             |
+| |0 |TABLE FULL SCAN|e08_lineitem|24333   |57691       |                                                                                                                             |
+| =======================================================                                                                                                                             |
+| Outputs & filters:                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                               |
+|   0 - output([e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_quantity], [e08_lineitem.l_extendedprice], |
+|        [e08_lineitem.l_discount], [e08_lineitem.l_tax], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate],           |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), filter([e08_lineitem.l_quantity = cast(24,                |
+|        DECIMAL(2, 0))]), rowset=256                                                                                                                                                 |
+|       access([e08_lineitem.l_quantity], [e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_extendedprice], |
+|        [e08_lineitem.l_discount], [e08_lineitem.l_tax], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate],           |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                   |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                                                                         |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.022 sec)
+
+--------------
+-- 同一张 e08_lineitem 上的 Hint 对照（EXTENDED 看 Used Hint、range、is_index_back）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ FULL(e08_lineitem) */ * FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                                                                         |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                                                         |
+| -------------------------------------------------------                                                                                                                                                         |
+| |0 |TABLE FULL SCAN|e08_lineitem|23529   |57691       |                                                                                                                                                         |
+| =======================================================                                                                                                                                                         |
+| Outputs & filters:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   0 - output([e08_lineitem.l_orderkey(0x772ef940f520)], [e08_lineitem.l_partkey(0x772ef940f800)], [e08_lineitem.l_suppkey(0x772ef940fae0)], [e08_lineitem.l_linenumber(0x772ef940fdc0)],                        |
+|        [e08_lineitem.l_quantity(0x772ef940e460)], [e08_lineitem.l_extendedprice(0x772ef94100a0)], [e08_lineitem.l_discount(0x772ef9410380)], [e08_lineitem.l_tax(0x772ef9410660)],                              |
+|        [e08_lineitem.l_returnflag(0x772ef9410940)], [e08_lineitem.l_linestatus(0x772ef9410c20)], [e08_lineitem.l_shipdate(0x772ef9410f00)], [e08_lineitem.l_commitdate(0x772ef94111e0)],                        |
+|        [e08_lineitem.l_receiptdate(0x772ef94114c0)], [e08_lineitem.l_shipinstruct(0x772ef94117a0)], [e08_lineitem.l_shipmode(0x772ef9411a80)], [e08_lineitem.l_comment(0x772ef9411d60)]), filter([e08_lineitem. |
+|       l_quantity(0x772ef940e460) = cast(24, DECIMAL(2, 0))(0x772ef940e9d0)(0x772ef940dd10)]), rowset=256                                                                                                        |
+|       access([e08_lineitem.l_quantity(0x772ef940e460)], [e08_lineitem.l_orderkey(0x772ef940f520)], [e08_lineitem.l_partkey(0x772ef940f800)], [e08_lineitem.l_suppkey(0x772ef940fae0)],                          |
+|        [e08_lineitem.l_linenumber(0x772ef940fdc0)], [e08_lineitem.l_extendedprice(0x772ef94100a0)], [e08_lineitem.l_discount(0x772ef9410380)], [e08_lineitem.l_tax(0x772ef9410660)],                            |
+|        [e08_lineitem.l_returnflag(0x772ef9410940)], [e08_lineitem.l_linestatus(0x772ef9410c20)], [e08_lineitem.l_shipdate(0x772ef9410f00)], [e08_lineitem.l_commitdate(0x772ef94111e0)],                        |
+|        [e08_lineitem.l_receiptdate(0x772ef94114c0)], [e08_lineitem.l_shipinstruct(0x772ef94117a0)], [e08_lineitem.l_shipmode(0x772ef9411a80)], [e08_lineitem.l_comment(0x772ef9411d60)]), partitions(p0)        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                                               |
+|       range_key([e08_lineitem.__pk_increment(0x772ef9412410)]), range(MIN ; MAX)always true                                                                                                                     |
+| Used Hint:                                                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|                                                                                                                                                                                                                 |
+|       FULL("e08_lineitem")                                                                                                                                                                                      |
+|   */                                                                                                                                                                                                            |
+| Qb name trace:                                                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                                                           |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                |
+|   stmt_id:1, SEL$1                                                                                                                                                                                              |
+| Outline Data:                                                                                                                                                                                                   |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                        |
+|       FULL(@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1")                                                                                                                                                   |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                                                                          |
+|   */                                                                                                                                                                                                            |
+| Optimization Info:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   e08_lineitem:                                                                                                                                                                                                 |
+|       table_rows:1199969                                                                                                                                                                                        |
+|       physical_range_rows:1199969                                                                                                                                                                               |
+|       logical_range_rows:1199969                                                                                                                                                                                |
+|       index_back_rows:0                                                                                                                                                                                         |
+|       output_rows:23528                                                                                                                                                                                         |
+|       table_dop:1                                                                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                                                                      |
+|       avaiable_index_name:[idx_e08_l_qty_tax_price, e08_lineitem]                                                                                                                                               |
+|       pruned_index_name:[idx_e08_l_qty_tax_price]                                                                                                                                                               |
+|       stats version:1794906120638696                                                                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                                                                  |
+|   Plan Type:                                                                                                                                                                                                    |
+|       LOCAL                                                                                                                                                                                                     |
+|   Note:                                                                                                                                                                                                         |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+54 rows in set (0.006 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ * FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                        |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================================                                                                                                                                 |
+| |ID|OPERATOR        |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                                                                                 |
+| ---------------------------------------------------------------------------------                                                                                                                                 |
+| |0 |TABLE RANGE SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|24333   |89478       |                                                                                                                                 |
+| =================================================================================                                                                                                                                 |
+| Outputs & filters:                                                                                                                                                                                                |
+| -------------------------------------                                                                                                                                                                             |
+|   0 - output([e08_lineitem.l_orderkey(0x772f2680f630)], [e08_lineitem.l_partkey(0x772f2680f910)], [e08_lineitem.l_suppkey(0x772f2680fbf0)], [e08_lineitem.l_linenumber(0x772f2680fed0)],                          |
+|        [e08_lineitem.l_quantity(0x772f2680e570)], [e08_lineitem.l_extendedprice(0x772f268101b0)], [e08_lineitem.l_discount(0x772f26810490)], [e08_lineitem.l_tax(0x772f26810770)],                                |
+|        [e08_lineitem.l_returnflag(0x772f26810a50)], [e08_lineitem.l_linestatus(0x772f26810d30)], [e08_lineitem.l_shipdate(0x772f26811010)], [e08_lineitem.l_commitdate(0x772f268112f0)],                          |
+|        [e08_lineitem.l_receiptdate(0x772f268115d0)], [e08_lineitem.l_shipinstruct(0x772f268118b0)], [e08_lineitem.l_shipmode(0x772f26811b90)], [e08_lineitem.l_comment(0x772f26811e70)]), filter(nil), rowset=256 |
+|       access([e08_lineitem.__pk_increment(0x772f26812520)], [e08_lineitem.l_quantity(0x772f2680e570)], [e08_lineitem.l_orderkey(0x772f2680f630)], [e08_lineitem.l_partkey(0x772f2680f910)],                       |
+|        [e08_lineitem.l_suppkey(0x772f2680fbf0)], [e08_lineitem.l_linenumber(0x772f2680fed0)], [e08_lineitem.l_extendedprice(0x772f268101b0)], [e08_lineitem.l_discount(0x772f26810490)],                          |
+|        [e08_lineitem.l_tax(0x772f26810770)], [e08_lineitem.l_returnflag(0x772f26810a50)], [e08_lineitem.l_linestatus(0x772f26810d30)], [e08_lineitem.l_shipdate(0x772f26811010)],                                 |
+|        [e08_lineitem.l_commitdate(0x772f268112f0)], [e08_lineitem.l_receiptdate(0x772f268115d0)], [e08_lineitem.l_shipinstruct(0x772f268118b0)], [e08_lineitem.l_shipmode(0x772f26811b90)],                       |
+|        [e08_lineitem.l_comment(0x772f26811e70)]), partitions(p0)                                                                                                                                                  |
+|       is_index_back=true, is_global_index=false,                                                                                                                                                                  |
+|       range_key([e08_lineitem.l_quantity(0x772f2680e570)], [e08_lineitem.l_tax(0x772f26810770)], [e08_lineitem.l_extendedprice(0x772f268101b0)], [e08_lineitem.__pk_increment(0x772f26812520)]),                  |
+|        range(24,MIN,MIN,MIN ; 24,MAX,MAX,MAX),                                                                                                                                                                    |
+|       range_cond([e08_lineitem.l_quantity(0x772f2680e570) = cast(24, DECIMAL(2, 0))(0x772f2680eae0)(0x772f2680de20)])                                                                                             |
+| Used Hint:                                                                                                                                                                                                        |
+| -------------------------------------                                                                                                                                                                             |
+|   /*+                                                                                                                                                                                                             |
+|                                                                                                                                                                                                                   |
+|       INDEX("e08_lineitem" "idx_e08_l_qty_tax_price")                                                                                                                                                             |
+|   */                                                                                                                                                                                                              |
+| Qb name trace:                                                                                                                                                                                                    |
+| -------------------------------------                                                                                                                                                                             |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                  |
+|   stmt_id:1, SEL$1                                                                                                                                                                                                |
+| Outline Data:                                                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                                                             |
+|   /*+                                                                                                                                                                                                             |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                          |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1" "idx_e08_l_qty_tax_price")                                                                                                                          |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                        |
+|       END_OUTLINE_DATA                                                                                                                                                                                            |
+|   */                                                                                                                                                                                                              |
+| Optimization Info:                                                                                                                                                                                                |
+| -------------------------------------                                                                                                                                                                             |
+|   e08_lineitem:                                                                                                                                                                                                   |
+|       table_rows:1199969                                                                                                                                                                                          |
+|       physical_range_rows:24333                                                                                                                                                                                   |
+|       logical_range_rows:24333                                                                                                                                                                                    |
+|       index_back_rows:24333                                                                                                                                                                                       |
+|       output_rows:24333                                                                                                                                                                                           |
+|       table_dop:1                                                                                                                                                                                                 |
+|       dop_method:Table DOP                                                                                                                                                                                        |
+|       avaiable_index_name:[idx_e08_l_qty_tax_price, e08_lineitem]                                                                                                                                                 |
+|       pruned_index_name:[e08_lineitem]                                                                                                                                                                            |
+|       stats version:1794906120638696                                                                                                                                                                              |
+|       dynamic sampling level:0                                                                                                                                                                                    |
+|   Plan Type:                                                                                                                                                                                                      |
+|       LOCAL                                                                                                                                                                                                       |
+|   Note:                                                                                                                                                                                                           |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                       |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+56 rows in set (0.011 sec)
+
+--------------
+-- 计时用的包装写法：与 SELECT * 的访问路径相同（同样读全部列）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                    |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                                                                     |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                                     |
+| ---------------------------------------------------------                                                                                                                                     |
+| |0 |SCALAR GROUP BY  |            |1       |58508       |                                                                                                                                     |
+| |1 |└─TABLE FULL SCAN|e08_lineitem|24333   |57691       |                                                                                                                                     |
+| =========================================================                                                                                                                                     |
+| Outputs & filters:                                                                                                                                                                            |
+| -------------------------------------                                                                                                                                                         |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(CRC32(CONCAT_WS('|', cast(e08_lineitem.l_orderkey, VARCHAR(1048576)), cast(e08_lineitem.l_partkey, VARCHAR(1048576)),                               |
+|        cast(e08_lineitem.l_suppkey, VARCHAR(1048576)), cast(e08_lineitem.l_linenumber, VARCHAR(1048576)), cast(e08_lineitem.l_quantity, VARCHAR(1048576)), cast(e08_lineitem.l_extendedprice, |
+|        VARCHAR(1048576)), cast(e08_lineitem.l_discount, VARCHAR(1048576)), cast(e08_lineitem.l_tax, VARCHAR(1048576)), cast(e08_lineitem.l_returnflag, VARCHAR(1048576)),                     |
+|        cast(e08_lineitem.l_linestatus, VARCHAR(1048576)), cast(e08_lineitem.l_shipdate, VARCHAR(1048576)), cast(e08_lineitem.l_commitdate, VARCHAR(1048576)),                                 |
+|       cast(e08_lineitem.l_receiptdate, VARCHAR(1048576)), cast(e08_lineitem.l_shipinstruct, VARCHAR(1048576)), cast(e08_lineitem.l_shipmode, VARCHAR(1048576)),                               |
+|        e08_lineitem.l_comment)))]), filter(nil), rowset=256                                                                                                                                   |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(CRC32(CONCAT_WS('|', cast(e08_lineitem.l_orderkey, VARCHAR(1048576)), cast(e08_lineitem.l_partkey,                                    |
+|        VARCHAR(1048576)), cast(e08_lineitem.l_suppkey, VARCHAR(1048576)), cast(e08_lineitem.l_linenumber, VARCHAR(1048576)), cast(e08_lineitem.l_quantity, VARCHAR(1048576)),                 |
+|        cast(e08_lineitem.l_extendedprice, VARCHAR(1048576)), cast(e08_lineitem.l_discount, VARCHAR(1048576)), cast(e08_lineitem.l_tax, VARCHAR(1048576)), cast(e08_lineitem.l_returnflag,     |
+|        VARCHAR(1048576)), cast(e08_lineitem.l_linestatus, VARCHAR(1048576)), cast(e08_lineitem.l_shipdate, VARCHAR(1048576)), cast(e08_lineitem.l_commitdate,                                 |
+|       VARCHAR(1048576)), cast(e08_lineitem.l_receiptdate, VARCHAR(1048576)), cast(e08_lineitem.l_shipinstruct, VARCHAR(1048576)), cast(e08_lineitem.l_shipmode,                               |
+|        VARCHAR(1048576)), e08_lineitem.l_comment)))])                                                                                                                                         |
+|   1 - output([e08_lineitem.l_quantity], [e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_extendedprice],           |
+|        [e08_lineitem.l_discount], [e08_lineitem.l_tax], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate],                     |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), filter([e08_lineitem.l_quantity = cast(24,                          |
+|        DECIMAL(2, 0))]), rowset=256                                                                                                                                                           |
+|       access([e08_lineitem.l_quantity], [e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_extendedprice],           |
+|        [e08_lineitem.l_discount], [e08_lineitem.l_tax], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate],                     |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), partitions(p0)                                                      |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                             |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                                                                                   |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+29 rows in set (0.011 sec)
+
+--------------
+-- 覆盖查询：只要索引列，不回表
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT l_quantity, l_tax, l_extendedprice FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                               |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================================                                                                        |
+| |ID|OPERATOR        |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                        |
+| ---------------------------------------------------------------------------------                                                                        |
+| |0 |TABLE RANGE SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|24333   |1451        |                                                                        |
+| =================================================================================                                                                        |
+| Outputs & filters:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   0 - output([e08_lineitem.l_quantity], [e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), filter(nil), rowset=256                                   |
+|       access([e08_lineitem.l_quantity], [e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false,                                                                                                        |
+|       range_key([e08_lineitem.l_quantity], [e08_lineitem.l_tax], [e08_lineitem.l_extendedprice], [e08_lineitem.__pk_increment]), range(24,MIN,MIN,MIN ;  |
+|       24,MAX,MAX,MAX),                                                                                                                                   |
+|       range_cond([e08_lineitem.l_quantity = cast(24, DECIMAL(2, 0))])                                                                                    |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+13 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_lineitem) */ COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                  |
++---------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                   |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                   |
+| ---------------------------------------------------------                                                                                   |
+| |0 |SCALAR GROUP BY  |            |1       |54621       |                                                                                   |
+| |1 |└─TABLE FULL SCAN|e08_lineitem|23529   |53466       |                                                                                   |
+| =========================================================                                                                                   |
+| Outputs & filters:                                                                                                                          |
+| -------------------------------------                                                                                                       |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_tax)], [T_FUN_SUM(e08_lineitem.l_extendedprice)]), filter(nil), rowset=256         |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_tax)], [T_FUN_SUM(e08_lineitem.l_extendedprice)])                    |
+|   1 - output([e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), filter([e08_lineitem.l_quantity = cast(24, DECIMAL(2, 0))]), rowset=256 |
+|       access([e08_lineitem.l_quantity], [e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                           |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                                 |
++---------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(l_tax), SUM(l_extendedprice) FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                               |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================================================                                                                      |
+| |ID|OPERATOR          |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                      |
+| -----------------------------------------------------------------------------------                                                                      |
+| |0 |SCALAR GROUP BY   |                                     |1       |2645        |                                                                      |
+| |1 |└─TABLE RANGE SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|24333   |1451        |                                                                      |
+| ===================================================================================                                                                      |
+| Outputs & filters:                                                                                                                                       |
+| -------------------------------------                                                                                                                    |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_tax)], [T_FUN_SUM(e08_lineitem.l_extendedprice)]), filter(nil), rowset=256                      |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_tax)], [T_FUN_SUM(e08_lineitem.l_extendedprice)])                                 |
+|   1 - output([e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), filter(nil), rowset=256                                                              |
+|       access([e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), partitions(p0)                                                                       |
+|       is_index_back=false, is_global_index=false,                                                                                                        |
+|       range_key([e08_lineitem.l_quantity], [e08_lineitem.l_tax], [e08_lineitem.l_extendedprice], [e08_lineitem.__pk_increment]), range(24,MIN,MIN,MIN ;  |
+|       24,MAX,MAX,MAX),                                                                                                                                   |
+|       range_cond([e08_lineitem.l_quantity = cast(24, DECIMAL(2, 0))])                                                                                    |
++----------------------------------------------------------------------------------------------------------------------------------------------------------+
+16 rows in set (0.008 sec)
+
+--------------
+-- 结果等价：金表（无索引）、副本走索引、副本全表
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'gold' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) AS crc FROM lineitem WHERE l_quantity = 24
+--------------
+
++------+-------+----------------+
+| w    | n     | crc            |
++------+-------+----------------+
+| gold | 24333 | 52594066829299 |
++------+-------+----------------+
+1 row in set (0.152 sec)
+
+--------------
+SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ 'e08_index' AS w, COUNT(*) AS n,
+       SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) AS crc FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++-----------+-------+----------------+
+| w         | n     | crc            |
++-----------+-------+----------------+
+| e08_index | 24333 | 52594066829299 |
++-----------+-------+----------------+
+1 row in set (1.035 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ 'e08_full' AS w, COUNT(*) AS n,
+       SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) AS crc FROM e08_lineitem WHERE l_quantity = 24
+--------------
+
++----------+-------+----------------+
+| w        | n     | crc            |
++----------+-------+----------------+
+| e08_full | 24333 | 52594066829299 |
++----------+-------+----------------+
+1 row in set (0.173 sec)
+
+--------------
+-- ===== (2) 非前缀条件 l_tax = 0.02 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT * FROM lineitem WHERE l_tax = 0.02
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                           |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                                  |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                                  |
+| ---------------------------------------------------                                                                                                                                  |
+| |0 |TABLE FULL SCAN|lineitem|149997  |86368       |                                                                                                                                  |
+| ===================================================                                                                                                                                  |
+| Outputs & filters:                                                                                                                                                                   |
+| -------------------------------------                                                                                                                                                |
+|   0 - output([lineitem.l_orderkey], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_linenumber], [lineitem.l_quantity], [lineitem.l_extendedprice],                          |
+|        [lineitem.l_discount], [lineitem.l_tax], [lineitem.l_returnflag], [lineitem.l_linestatus], [lineitem.l_shipdate], [lineitem.l_commitdate], [lineitem.l_receiptdate],          |
+|        [lineitem.l_shipinstruct], [lineitem.l_shipmode], [lineitem.l_comment]), filter([lineitem.l_tax = 0.02]), rowset=256                                                          |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_tax], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_quantity], [lineitem.l_extendedprice],        |
+|        [lineitem.l_discount], [lineitem.l_returnflag], [lineitem.l_linestatus], [lineitem.l_shipdate], [lineitem.l_commitdate], [lineitem.l_receiptdate], [lineitem.l_shipinstruct], |
+|        [lineitem.l_shipmode], [lineitem.l_comment]), partitions(p0)                                                                                                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                                 |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT * FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                                             |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                             |
+| -------------------------------------------------------                                                                                                                             |
+| |0 |TABLE FULL SCAN|e08_lineitem|149997  |86478       |                                                                                                                             |
+| =======================================================                                                                                                                             |
+| Outputs & filters:                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                               |
+|   0 - output([e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_quantity], [e08_lineitem.l_extendedprice], |
+|        [e08_lineitem.l_discount], [e08_lineitem.l_tax], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate],           |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), filter([e08_lineitem.l_tax = 0.02]), rowset=256           |
+|       access([e08_lineitem.l_tax], [e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey], [e08_lineitem.l_linenumber], [e08_lineitem.l_quantity],           |
+|        [e08_lineitem.l_extendedprice], [e08_lineitem.l_discount], [e08_lineitem.l_returnflag], [e08_lineitem.l_linestatus], [e08_lineitem.l_shipdate], [e08_lineitem.l_commitdate], |
+|        [e08_lineitem.l_receiptdate], [e08_lineitem.l_shipinstruct], [e08_lineitem.l_shipmode], [e08_lineitem.l_comment]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                   |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                                                                         |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+15 rows in set (0.003 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX(e08_lineitem idx_e08_l_qty_tax_price) */ * FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ================================================================================                                                                                                                                |
+| |ID|OPERATOR       |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                                                                                |
+| --------------------------------------------------------------------------------                                                                                                                                |
+| |0 |TABLE FULL SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|149997  |610807      |                                                                                                                                |
+| ================================================================================                                                                                                                                |
+| Outputs & filters:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   0 - output([e08_lineitem.l_orderkey(0x772f4380ead0)], [e08_lineitem.l_partkey(0x772f4380edb0)], [e08_lineitem.l_suppkey(0x772f4380f090)], [e08_lineitem.l_linenumber(0x772f4380f370)],                        |
+|        [e08_lineitem.l_quantity(0x772f4380f650)], [e08_lineitem.l_extendedprice(0x772f4380f930)], [e08_lineitem.l_discount(0x772f4380fc10)], [e08_lineitem.l_tax(0x772f4380e560)],                              |
+|        [e08_lineitem.l_returnflag(0x772f4380fef0)], [e08_lineitem.l_linestatus(0x772f438101d0)], [e08_lineitem.l_shipdate(0x772f438104b0)], [e08_lineitem.l_commitdate(0x772f43810790)],                        |
+|        [e08_lineitem.l_receiptdate(0x772f43810a70)], [e08_lineitem.l_shipinstruct(0x772f43810d50)], [e08_lineitem.l_shipmode(0x772f43811030)], [e08_lineitem.l_comment(0x772f43811310)]), filter([e08_lineitem. |
+|       l_tax(0x772f4380e560) = 0.02(0x772f4380de10)]), rowset=256                                                                                                                                                |
+|       access([e08_lineitem.__pk_increment(0x772f438118a0)], [e08_lineitem.l_tax(0x772f4380e560)], [e08_lineitem.l_orderkey(0x772f4380ead0)], [e08_lineitem.l_partkey(0x772f4380edb0)],                          |
+|        [e08_lineitem.l_suppkey(0x772f4380f090)], [e08_lineitem.l_linenumber(0x772f4380f370)], [e08_lineitem.l_quantity(0x772f4380f650)], [e08_lineitem.l_extendedprice(0x772f4380f930)],                        |
+|        [e08_lineitem.l_discount(0x772f4380fc10)], [e08_lineitem.l_returnflag(0x772f4380fef0)], [e08_lineitem.l_linestatus(0x772f438101d0)], [e08_lineitem.l_shipdate(0x772f438104b0)],                          |
+|        [e08_lineitem.l_commitdate(0x772f43810790)], [e08_lineitem.l_receiptdate(0x772f43810a70)], [e08_lineitem.l_shipinstruct(0x772f43810d50)], [e08_lineitem.l_shipmode(0x772f43811030)],                     |
+|        [e08_lineitem.l_comment(0x772f43811310)]), partitions(p0)                                                                                                                                                |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true],                                                                                                                                 |
+|       range_key([e08_lineitem.l_quantity(0x772f4380f650)], [e08_lineitem.l_tax(0x772f4380e560)], [e08_lineitem.l_extendedprice(0x772f4380f930)], [e08_lineitem.__pk_increment(0x772f438118a0)]),                |
+|        range(MIN,MIN,MIN,MIN ; MAX,MAX,MAX,MAX)always true                                                                                                                                                      |
+| Used Hint:                                                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|                                                                                                                                                                                                                 |
+|       INDEX("e08_lineitem" "idx_e08_l_qty_tax_price")                                                                                                                                                           |
+|   */                                                                                                                                                                                                            |
+| Qb name trace:                                                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                                                           |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                |
+|   stmt_id:1, SEL$1                                                                                                                                                                                              |
+| Outline Data:                                                                                                                                                                                                   |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                        |
+|       INDEX(@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1" "idx_e08_l_qty_tax_price")                                                                                                                        |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                                                                          |
+|   */                                                                                                                                                                                                            |
+| Optimization Info:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   e08_lineitem:                                                                                                                                                                                                 |
+|       table_rows:1199969                                                                                                                                                                                        |
+|       physical_range_rows:1199969                                                                                                                                                                               |
+|       logical_range_rows:1199969                                                                                                                                                                                |
+|       index_back_rows:149996                                                                                                                                                                                    |
+|       output_rows:149996                                                                                                                                                                                        |
+|       table_dop:1                                                                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                                                                      |
+|       avaiable_index_name:[idx_e08_l_qty_tax_price, e08_lineitem]                                                                                                                                               |
+|       pruned_index_name:[e08_lineitem]                                                                                                                                                                          |
+|       stats version:1794906120638696                                                                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                                                                  |
+|   Plan Type:                                                                                                                                                                                                    |
+|       LOCAL                                                                                                                                                                                                     |
+|   Note:                                                                                                                                                                                                         |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+56 rows in set (0.002 sec)
+
+--------------
+-- 跳跃扫描 Hint：是否被识别看 Used Hint 段；计划里是否出现 skip scan
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX_SS(e08_lineitem idx_e08_l_qty_tax_price) */ * FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ================================================================================                                                                                                                                |
+| |ID|OPERATOR       |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                                                                                |
+| --------------------------------------------------------------------------------                                                                                                                                |
+| |0 |TABLE SKIP SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|149997  |671258      |                                                                                                                                |
+| ================================================================================                                                                                                                                |
+| Outputs & filters:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   0 - output([e08_lineitem.l_orderkey(0x772f3800ead0)], [e08_lineitem.l_partkey(0x772f3800edb0)], [e08_lineitem.l_suppkey(0x772f3800f090)], [e08_lineitem.l_linenumber(0x772f3800f370)],                        |
+|        [e08_lineitem.l_quantity(0x772f3800f650)], [e08_lineitem.l_extendedprice(0x772f3800f930)], [e08_lineitem.l_discount(0x772f3800fc10)], [e08_lineitem.l_tax(0x772f3800e560)],                              |
+|        [e08_lineitem.l_returnflag(0x772f3800fef0)], [e08_lineitem.l_linestatus(0x772f380101d0)], [e08_lineitem.l_shipdate(0x772f380104b0)], [e08_lineitem.l_commitdate(0x772f38010790)],                        |
+|        [e08_lineitem.l_receiptdate(0x772f38010a70)], [e08_lineitem.l_shipinstruct(0x772f38010d50)], [e08_lineitem.l_shipmode(0x772f38011030)], [e08_lineitem.l_comment(0x772f38011310)]), filter([e08_lineitem. |
+|       l_tax(0x772f3800e560) = 0.02(0x772f3800de10)]), rowset=256                                                                                                                                                |
+|       access([e08_lineitem.__pk_increment(0x772f380118a0)], [e08_lineitem.l_tax(0x772f3800e560)], [e08_lineitem.l_orderkey(0x772f3800ead0)], [e08_lineitem.l_partkey(0x772f3800edb0)],                          |
+|        [e08_lineitem.l_suppkey(0x772f3800f090)], [e08_lineitem.l_linenumber(0x772f3800f370)], [e08_lineitem.l_quantity(0x772f3800f650)], [e08_lineitem.l_extendedprice(0x772f3800f930)],                        |
+|        [e08_lineitem.l_discount(0x772f3800fc10)], [e08_lineitem.l_returnflag(0x772f3800fef0)], [e08_lineitem.l_linestatus(0x772f380101d0)], [e08_lineitem.l_shipdate(0x772f380104b0)],                          |
+|        [e08_lineitem.l_commitdate(0x772f38010790)], [e08_lineitem.l_receiptdate(0x772f38010a70)], [e08_lineitem.l_shipinstruct(0x772f38010d50)], [e08_lineitem.l_shipmode(0x772f38011030)],                     |
+|        [e08_lineitem.l_comment(0x772f38011310)]), partitions(p0)                                                                                                                                                |
+|       is_index_back=true, is_global_index=false, filter_before_indexback[true],                                                                                                                                 |
+|       range_key([e08_lineitem.l_quantity(0x772f3800f650)], [e08_lineitem.l_tax(0x772f3800e560)], [e08_lineitem.l_extendedprice(0x772f3800f930)], [e08_lineitem.__pk_increment(0x772f380118a0)]),                |
+|        range(MIN,MIN,MIN,MIN ; MAX,MAX,MAX,MAX)always true                                                                                                                                                      |
+|       prefix_columns_cnt = 1 , skip_scan_range(0.02,MIN,MIN ; 0.02,MAX,MAX)                                                                                                                                     |
+| Used Hint:                                                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|                                                                                                                                                                                                                 |
+|       INDEX_SS("e08_lineitem" "idx_e08_l_qty_tax_price")                                                                                                                                                        |
+|   */                                                                                                                                                                                                            |
+| Qb name trace:                                                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                                                           |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                |
+|   stmt_id:1, SEL$1                                                                                                                                                                                              |
+| Outline Data:                                                                                                                                                                                                   |
+| -------------------------------------                                                                                                                                                                           |
+|   /*+                                                                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                        |
+|       INDEX_SS(@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1" "idx_e08_l_qty_tax_price")                                                                                                                     |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                                                                          |
+|   */                                                                                                                                                                                                            |
+| Optimization Info:                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                           |
+|   e08_lineitem:                                                                                                                                                                                                 |
+|       table_rows:1199969                                                                                                                                                                                        |
+|       physical_range_rows:149996                                                                                                                                                                                |
+|       logical_range_rows:149996                                                                                                                                                                                 |
+|       index_back_rows:149996                                                                                                                                                                                    |
+|       output_rows:149996                                                                                                                                                                                        |
+|       table_dop:1                                                                                                                                                                                               |
+|       dop_method:Table DOP                                                                                                                                                                                      |
+|       avaiable_index_name:[idx_e08_l_qty_tax_price, e08_lineitem]                                                                                                                                               |
+|       pruned_index_name:[e08_lineitem]                                                                                                                                                                          |
+|       stats version:1794906120638696                                                                                                                                                                            |
+|       dynamic sampling level:0                                                                                                                                                                                  |
+|   Plan Type:                                                                                                                                                                                                    |
+|       LOCAL                                                                                                                                                                                                     |
+|   Note:                                                                                                                                                                                                         |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                     |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+57 rows in set (0.021 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ INDEX_SS(e08_lineitem idx_e08_l_qty_tax_price) */ COUNT(*), SUM(l_extendedprice) FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                       |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==================================================================================                                                                                                               |
+| |ID|OPERATOR         |NAME                                 |EST.ROWS|EST.TIME(us)|                                                                                                               |
+| ----------------------------------------------------------------------------------                                                                                                               |
+| |0 |SCALAR GROUP BY  |                                     |1       |11810       |                                                                                                               |
+| |1 |└─TABLE SKIP SCAN|e08_lineitem(idx_e08_l_qty_tax_price)|149997  |6770        |                                                                                                               |
+| ==================================================================================                                                                                                               |
+| Outputs & filters:                                                                                                                                                                               |
+| -------------------------------------                                                                                                                                                            |
+|   0 - output([T_FUN_COUNT(*)(0x772efaa0f020)], [T_FUN_SUM(e08_lineitem.l_extendedprice(0x772efaa0fac0))(0x772efaa0f3e0)]), filter(nil), rowset=256                                               |
+|       group(nil), agg_func([T_FUN_COUNT(*)(0x772efaa0f020)], [T_FUN_SUM(e08_lineitem.l_extendedprice(0x772efaa0fac0))(0x772efaa0f3e0)])                                                          |
+|   1 - output([e08_lineitem.l_extendedprice(0x772efaa0fac0)]), filter([e08_lineitem.l_tax(0x772efaa0eaa0) = 0.02(0x772efaa0e350)]), rowset=256                                                    |
+|       access([e08_lineitem.l_tax(0x772efaa0eaa0)], [e08_lineitem.l_extendedprice(0x772efaa0fac0)]), partitions(p0)                                                                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                                |
+|       range_key([e08_lineitem.l_quantity(0x772efaa22020)], [e08_lineitem.l_tax(0x772efaa0eaa0)], [e08_lineitem.l_extendedprice(0x772efaa0fac0)], [e08_lineitem.__pk_increment(0x772efaa10110)]), |
+|        range(MIN,MIN,MIN,MIN ; MAX,MAX,MAX,MAX)always true                                                                                                                                       |
+|       prefix_columns_cnt = 1 , skip_scan_range(0.02,MIN,MIN ; 0.02,MAX,MAX)                                                                                                                      |
+| Used Hint:                                                                                                                                                                                       |
+| -------------------------------------                                                                                                                                                            |
+|   /*+                                                                                                                                                                                            |
+|                                                                                                                                                                                                  |
+|       INDEX_SS("e08_lineitem" "idx_e08_l_qty_tax_price")                                                                                                                                         |
+|   */                                                                                                                                                                                             |
+| Qb name trace:                                                                                                                                                                                   |
+| -------------------------------------                                                                                                                                                            |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                 |
+|   stmt_id:1, SEL$1                                                                                                                                                                               |
+| Outline Data:                                                                                                                                                                                    |
+| -------------------------------------                                                                                                                                                            |
+|   /*+                                                                                                                                                                                            |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                         |
+|       INDEX_SS(@"SEL$1" "tpch_2024212936"."e08_lineitem"@"SEL$1" "idx_e08_l_qty_tax_price")                                                                                                      |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                       |
+|       END_OUTLINE_DATA                                                                                                                                                                           |
+|   */                                                                                                                                                                                             |
+| Optimization Info:                                                                                                                                                                               |
+| -------------------------------------                                                                                                                                                            |
+|   e08_lineitem:                                                                                                                                                                                  |
+|       table_rows:1199969                                                                                                                                                                         |
+|       physical_range_rows:149996                                                                                                                                                                 |
+|       logical_range_rows:149996                                                                                                                                                                  |
+|       index_back_rows:0                                                                                                                                                                          |
+|       output_rows:149996                                                                                                                                                                         |
+|       table_dop:1                                                                                                                                                                                |
+|       dop_method:Table DOP                                                                                                                                                                       |
+|       avaiable_index_name:[idx_e08_l_qty_tax_price, e08_lineitem]                                                                                                                                |
+|       pruned_index_name:[e08_lineitem]                                                                                                                                                           |
+|       stats version:1794906120638696                                                                                                                                                             |
+|       dynamic sampling level:0                                                                                                                                                                   |
+|   Plan Type:                                                                                                                                                                                     |
+|       LOCAL                                                                                                                                                                                      |
+|   Note:                                                                                                                                                                                          |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                      |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+52 rows in set (0.003 sec)
+
+--------------
+-- 覆盖查询：索引里有 l_tax 与 l_extendedprice，可以只扫索引（索引比表窄）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(l_extendedprice) FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| =========================================================                                          |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                          |
+| ---------------------------------------------------------                                          |
+| |0 |SCALAR GROUP BY  |            |1       |62183       |                                          |
+| |1 |└─TABLE FULL SCAN|e08_lineitem|149997  |57143       |                                          |
+| =========================================================                                          |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_extendedprice)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_extendedprice)])            |
+|   1 - output([e08_lineitem.l_extendedprice]), filter([e08_lineitem.l_tax = 0.02]), rowset=256      |
+|       access([e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                  |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                        |
++----------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT /*+ FULL(e08_lineitem) */ COUNT(*), SUM(l_extendedprice) FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| =========================================================                                          |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                          |
+| ---------------------------------------------------------                                          |
+| |0 |SCALAR GROUP BY  |            |1       |62183       |                                          |
+| |1 |└─TABLE FULL SCAN|e08_lineitem|149997  |57143       |                                          |
+| =========================================================                                          |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_extendedprice)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(e08_lineitem.l_extendedprice)])            |
+|   1 - output([e08_lineitem.l_extendedprice]), filter([e08_lineitem.l_tax = 0.02]), rowset=256      |
+|       access([e08_lineitem.l_tax], [e08_lineitem.l_extendedprice]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                  |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                        |
++----------------------------------------------------------------------------------------------------+
+14 rows in set (0.025 sec)
+
+--------------
+SELECT /*+ FULL(e08_lineitem) */ 'e08_full' AS w, COUNT(*) AS n,
+       SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) AS crc FROM e08_lineitem WHERE l_tax = 0.02
+--------------
+
++----------+--------+-----------------+
+| w        | n      | crc             |
++----------+--------+-----------------+
+| e08_full | 133336 | 285656126157665 |
++----------+--------+-----------------+
+1 row in set (0.362 sec)
+
+--------------
+SELECT 'gold' AS w, COUNT(*) AS n,
+       SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+        l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) AS crc FROM lineitem WHERE l_tax = 0.02
+--------------
+
++------+--------+-----------------+
+| w    | n      | crc             |
++------+--------+-----------------+
+| gold | 133336 | 285656126157665 |
++------+--------+-----------------+
+1 row in set (0.327 sec)
+
+--------------
+SELECT NOW() AS t231_end
+--------------
+
++---------------------+
+| t231_end            |
++---------------------+
+| 2026-11-17 17:02:03 |
++---------------------+
+1 row in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:02:03 +0800 | exit=0 | wall=15s | log=logs/exp08/t231_prefix.log

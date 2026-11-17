@@ -1,0 +1,321 @@
+-- run_sql.sh | start=2026-11-17 16:48:53 +0800 | sql=sql/exp08/t0_gather_gold_stats.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 16:48:54 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.005 sec)
+
+--------------
+-- 第 8 章 · T0-4 显式收集 8 张金表的统计信息（本章第一项改变全局状态的操作，故单独成文件留证）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 为什么：金表此前从未收集统计信息（t0_stats_before.log），而 test 租户的自动收集窗口今晚 22:00 开启
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--         （TUESDAY_WINDOW，GATHER_DATABASE_STATS_JOB_PROC 会给无统计信息的表收集）。若不先收集，
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--         跨过 22:00 的实验在金表上的计划会中途改变。显式收集后全章处于同一状态。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 不改数据、不改结构：DBMS_STATS 只写统计信息字典；check_gold.sh 的 ddl.indexes 查的是 information_schema.STATISTICS
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--         （索引元数据），不受影响（E24 ②）。自 P7 起金表有统计信息；第 3、4、7 章的计划是在无统计信息时取得的。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 参数：只给库名、表名，其余用默认值（method_opt 默认 FOR ALL COLUMNS SIZE AUTO，NDV 为近似值）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'region')
+--------------
+
+Query OK, 0 rows affected (0.304 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'nation')
+--------------
+
+Query OK, 0 rows affected (0.270 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'supplier')
+--------------
+
+Query OK, 0 rows affected (0.139 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'customer')
+--------------
+
+Query OK, 0 rows affected (0.213 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'part')
+--------------
+
+Query OK, 0 rows affected (0.258 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'partsupp')
+--------------
+
+Query OK, 0 rows affected (0.357 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'orders')
+--------------
+
+Query OK, 0 rows affected (0.781 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'lineitem')
+--------------
+
+Query OK, 0 rows affected (3.172 sec)
+
+--------------
+-- ① 收集后的表级统计（num_rows 应与真实行数一致：5 / 25 / 2000 / 30000 / 40000 / 160000 / 300000 / 1199969）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, object_type, num_rows, avg_row_len, sample_size, last_analyzed, stattype_locked, stale_stats
+  FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY num_rows
+--------------
+
++------------+-------------+----------+-------------+-------------+----------------------------+-----------------+-------------+
+| table_name | object_type | num_rows | avg_row_len | sample_size | last_analyzed              | stattype_locked | stale_stats |
++------------+-------------+----------+-------------+-------------+----------------------------+-----------------+-------------+
+| region     | TABLE       |        5 |          79 |        NULL | 2026-11-17 16:48:54.592938 | NULL            | NO          |
+| nation     | TABLE       |       25 |         151 |        NULL | 2026-11-17 16:48:54.787761 | NULL            | NO          |
+| supplier   | TABLE       |     2000 |         217 |        NULL | 2026-11-17 16:48:55.024161 | NULL            | NO          |
+| customer   | TABLE       |    30000 |         264 |        NULL | 2026-11-17 16:48:55.238483 | NULL            | NO          |
+| part       | TABLE       |    40000 |         238 |        NULL | 2026-11-17 16:48:55.488176 | NULL            | NO          |
+| partsupp   | TABLE       |   160000 |         220 |        NULL | 2026-11-17 16:48:55.852504 | NULL            | NO          |
+| orders     | TABLE       |   300000 |         191 |        NULL | 2026-11-17 16:48:56.649307 | NULL            | NO          |
+| lineitem   | TABLE       |  1199969 |         322 |        NULL | 2026-11-17 16:48:59.789592 | NULL            | NO          |
++------------+-------------+----------+-------------+-------------+----------------------------+-----------------+-------------+
+8 rows in set (0.072 sec)
+
+--------------
+-- ② 列级统计概况
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT table_name, COUNT(*) AS cols, SUM(num_distinct IS NOT NULL) AS cols_with_ndv,
+       SUM(histogram IS NOT NULL AND histogram <> 'NONE') AS cols_with_histogram, MAX(last_analyzed) AS last_analyzed
+  FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ GROUP BY table_name ORDER BY table_name
+--------------
+
++------------+------+---------------+---------------------+----------------------------+
+| table_name | cols | cols_with_ndv | cols_with_histogram | last_analyzed              |
++------------+------+---------------+---------------------+----------------------------+
+| customer   |    8 |             8 |                   2 | 2026-11-17 16:48:55.238483 |
+| lineitem   |   16 |            16 |                   5 | 2026-11-17 16:48:59.789592 |
+| nation     |    4 |             4 |                   4 | 2026-11-17 16:48:54.787761 |
+| orders     |    9 |             9 |                   3 | 2026-11-17 16:48:56.649307 |
+| part       |    9 |             9 |                   4 | 2026-11-17 16:48:55.488176 |
+| partsupp   |    5 |             5 |                   0 | 2026-11-17 16:48:55.852504 |
+| region     |    3 |             3 |                   3 | 2026-11-17 16:48:54.592938 |
+| supplier   |    7 |             7 |                   2 | 2026-11-17 16:48:55.024161 |
++------------+------+---------------+---------------------+----------------------------+
+8 rows in set (0.050 sec)
+
+--------------
+-- ③ 本章要用到的列：NDV（近似）与直方图，和真实不同值个数对照（真实值由同一文件下方的 COUNT(DISTINCT) 给出）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, column_name, num_distinct, num_nulls, low_value, high_value, histogram, num_buckets
+  FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE()
+   AND ((table_name = 'lineitem' AND column_name IN ('l_orderkey', 'l_partkey', 'l_suppkey', 'l_quantity', 'l_extendedprice', 'l_discount', 'l_tax', 'l_shipinstruct'))
+     OR (table_name = 'orders' AND column_name IN ('o_orderkey', 'o_custkey', 'o_orderstatus', 'o_orderpriority', 'o_orderdate', 'o_comment'))
+     OR (table_name = 'customer' AND column_name IN ('c_custkey', 'c_nationkey', 'c_acctbal'))
+     OR (table_name = 'part' AND column_name IN ('p_partkey', 'p_name', 'p_retailprice'))
+     OR (table_name = 'partsupp' AND column_name IN ('ps_partkey', 'ps_suppkey'))
+     OR (table_name = 'supplier' AND column_name IN ('s_suppkey', 's_nationkey', 's_acctbal')))
+ ORDER BY table_name, column_name
+--------------
+
++------------+-----------------+--------------+-----------+-----------------------------------------+-----------------------------------------+-----------+-------------+
+| table_name | column_name     | num_distinct | num_nulls | low_value                               | high_value                              | histogram | num_buckets |
++------------+-----------------+--------------+-----------+-----------------------------------------+-----------------------------------------+-----------+-------------+
+| customer   | c_acctbal       |        30159 |         0 | -999.95                                 | 9999.72                                 | NULL      |           0 |
+| customer   | c_custkey       |        30884 |         0 | 1                                       | 30000                                   | NULL      |           0 |
+| customer   | c_nationkey     |            1 |         0 | 0                                       | 0                                       | FREQUENCY |           1 |
+| lineitem   | l_discount      |           10 |         0 | 0.00                                    | 0.10                                    | FREQUENCY |          11 |
+| lineitem   | l_extendedprice |       223809 |         0 | 901.00                                  | 96949.50                                | NULL      |           0 |
+| lineitem   | l_orderkey      |       306814 |         0 | 1                                       | 1200000                                 | NULL      |           0 |
+| lineitem   | l_partkey       |        41146 |         0 | 1                                       | 40000                                   | NULL      |           0 |
+| lineitem   | l_quantity      |           51 |         0 | 1.00                                    | 50.00                                   | FREQUENCY |          50 |
+| lineitem   | l_shipinstruct  |            1 |         0 | 'DELIVER IN PERSON'                     | 'DELIVER IN PERSON'                     | NULL      |           0 |
+| lineitem   | l_suppkey       |         2030 |         0 | 1                                       | 2000                                    | NULL      |           0 |
+| lineitem   | l_tax           |            8 |         0 | 0.00                                    | 0.08                                    | NULL      |           0 |
+| orders     | o_comment       |            1 |         0 | 'furiously special f'                   | 'furiously special f'                   | FREQUENCY |           1 |
+| orders     | o_custkey       |        19809 |         0 | 1                                       | 29999                                   | NULL      |           0 |
+| orders     | o_orderdate     |         2392 |         0 | '2015-01-01'                            | '2021-08-02'                            | NULL      |           0 |
+| orders     | o_orderkey      |       306814 |         0 | 1                                       | 1200000                                 | NULL      |           0 |
+| orders     | o_orderpriority |            5 |         0 | '1-URGENT'                              | '5-LOW'                                 | FREQUENCY |           5 |
+| orders     | o_orderstatus   |            3 |         0 | 'F'                                     | 'P'                                     | FREQUENCY |           3 |
+| part       | p_name          |            1 |         0 | 'almond antique aquamarine azure beige' | 'almond antique aquamarine azure beige' | NULL      |           0 |
+| part       | p_partkey       |        41146 |         0 | 1                                       | 40000                                   | NULL      |           0 |
+| part       | p_retailprice   |         4935 |         0 | 901.00                                  | 1938.99                                 | NULL      |           0 |
+| partsupp   | ps_partkey      |        41146 |         0 | 1                                       | 40000                                   | NULL      |           0 |
+| partsupp   | ps_suppkey      |         2030 |         0 | 1                                       | 2000                                    | NULL      |           0 |
+| supplier   | s_acctbal       |         1946 |         0 | -990.13                                 | 9993.46                                 | NULL      |           0 |
+| supplier   | s_nationkey     |           25 |         0 | 0                                       | 24                                      | FREQUENCY |          25 |
+| supplier   | s_suppkey       |         2030 |         0 | 1                                       | 2000                                    | NULL      |           0 |
++------------+-----------------+--------------+-----------+-----------------------------------------+-----------------------------------------+-----------+-------------+
+25 rows in set (0.060 sec)
+
+--------------
+SELECT 'lineitem' AS t, COUNT(DISTINCT l_orderkey) AS orderkey, COUNT(DISTINCT l_partkey) AS partkey, COUNT(DISTINCT l_suppkey) AS suppkey,
+       COUNT(DISTINCT l_quantity) AS quantity, COUNT(DISTINCT l_extendedprice) AS extendedprice,
+       COUNT(DISTINCT l_discount) AS discount, COUNT(DISTINCT l_tax) AS tax, COUNT(DISTINCT l_shipinstruct) AS shipinstruct
+  FROM lineitem
+--------------
+
++----------+----------+---------+---------+----------+---------------+----------+------+--------------+
+| t        | orderkey | partkey | suppkey | quantity | extendedprice | discount | tax  | shipinstruct |
++----------+----------+---------+---------+----------+---------------+----------+------+--------------+
+| lineitem |   300000 |   40000 |    2000 |       50 |        223734 |       11 |    9 |            1 |
++----------+----------+---------+---------+----------+---------------+----------+------+--------------+
+1 row in set (10.914 sec)
+
+--------------
+SELECT 'orders' AS t, COUNT(DISTINCT o_custkey) AS custkey, COUNT(DISTINCT o_orderstatus) AS orderstatus,
+       COUNT(DISTINCT o_orderpriority) AS orderpriority, COUNT(DISTINCT o_orderdate) AS orderdate, COUNT(DISTINCT o_comment) AS comment_
+  FROM orders
+--------------
+
++--------+---------+-------------+---------------+-----------+----------+
+| t      | custkey | orderstatus | orderpriority | orderdate | comment_ |
++--------+---------+-------------+---------------+-----------+----------+
+| orders |   19999 |           3 |             5 |      2406 |        1 |
++--------+---------+-------------+---------------+-----------+----------+
+1 row in set (2.522 sec)
+
+--------------
+SELECT 'part' AS t, COUNT(DISTINCT p_name) AS p_name, COUNT(DISTINCT p_retailprice) AS retailprice FROM part
+--------------
+
++------+--------+-------------+
+| t    | p_name | retailprice |
++------+--------+-------------+
+| part |      1 |        4899 |
++------+--------+-------------+
+1 row in set (0.131 sec)
+
+--------------
+-- ④ information_schema.TABLES.TABLE_ROWS 随之更新
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, table_rows, avg_row_length
+  FROM information_schema.TABLES
+ WHERE table_schema = DATABASE() AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY table_rows
+--------------
+
++------------+------------+----------------+
+| table_name | table_rows | avg_row_length |
++------------+------------+----------------+
+| region     |          5 |             79 |
+| nation     |         25 |            151 |
+| supplier   |       2000 |            217 |
+| customer   |      30000 |            264 |
+| part       |      40000 |            238 |
+| partsupp   |     160000 |            220 |
+| orders     |     300000 |            191 |
+| lineitem   |    1199969 |            322 |
++------------+------------+----------------+
+8 rows in set (0.048 sec)
+
+--------------
+-- ⑤ 收集任务记录（MANUAL GATHER，每张表一个任务）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT owner, table_name, status, start_time, end_time, TIMESTAMPDIFF(MICROSECOND, start_time, end_time) / 1000000 AS secs
+  FROM oceanbase.DBA_OB_TABLE_OPT_STAT_GATHER_HISTORY
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY start_time
+--------------
+
++-----------------+------------+---------+----------------------------+----------------------------+--------+
+| owner           | table_name | status  | start_time                 | end_time                   | secs   |
++-----------------+------------+---------+----------------------------+----------------------------+--------+
+| tpch_2024212936 | region     | SUCCESS | 2026-11-17 16:48:54.380335 | 2026-11-17 16:48:54.665315 | 0.2850 |
+| tpch_2024212936 | nation     | SUCCESS | 2026-11-17 16:48:54.693987 | 2026-11-17 16:48:54.932036 | 0.2380 |
+| tpch_2024212936 | supplier   | SUCCESS | 2026-11-17 16:48:54.955005 | 2026-11-17 16:48:55.070185 | 0.1152 |
+| tpch_2024212936 | customer   | SUCCESS | 2026-11-17 16:48:55.093953 | 2026-11-17 16:48:55.275064 | 0.1811 |
+| tpch_2024212936 | part       | SUCCESS | 2026-11-17 16:48:55.310160 | 2026-11-17 16:48:55.547004 | 0.2368 |
+| tpch_2024212936 | partsupp   | SUCCESS | 2026-11-17 16:48:55.565461 | 2026-11-17 16:48:55.884761 | 0.3193 |
+| tpch_2024212936 | orders     | SUCCESS | 2026-11-17 16:48:55.922131 | 2026-11-17 16:48:56.678237 | 0.7561 |
+| tpch_2024212936 | lineitem   | SUCCESS | 2026-11-17 16:48:56.703168 | 2026-11-17 16:48:59.853302 | 3.1501 |
++-----------------+------------+---------+----------------------------+----------------------------+--------+
+8 rows in set (0.039 sec)
+
+--------------
+SELECT NOW() AS t0_gather_gold_end
+--------------
+
++---------------------+
+| t0_gather_gold_end  |
++---------------------+
+| 2026-11-17 16:49:13 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 16:49:13 +0800 | exit=0 | wall=20s | log=logs/exp08/t0_gather_gold_stats.log

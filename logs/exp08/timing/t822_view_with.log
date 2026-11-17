@@ -1,0 +1,447 @@
+-- run_sql.sh | start=2026-11-17 16:59:59 +0800 | sql=sql/exp08/timing/t822_view_with.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t822_view_with：2.2 带过滤的非聚合视图 / WITH / 直接查询：BUILDING 且余额 > 9000 的客户（520 行，包成行数 + 校验和）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A 视图（被合并）；B 视图 + NO_MERGE(@"SEL$2")（SUBPLAN SCAN）；C WITH（内联）；D 直接查询；E WITH + MATERIALIZE（临时表）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t822_view_with.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:00:00 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.015 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221515717 |
++------------+
+1 row in set (0.021 sec)
+
+--------------
+SELECT /* T822-A r0 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.018 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r0 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.053 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r0 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.010 sec)
+
+--------------
+SELECT /* T822-D r0 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.004 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r0 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT /* T822-A r1 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r1 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r1 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T822-D r1 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r1 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T822-A r2 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r2 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r2 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T822-D r2 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r2 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T822-A r3 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r3 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r3 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T822-D r3 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r3 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T822-A r4 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r4 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r4 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T822-D r4 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r4 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT /* T822-A r5 view */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.009 sec)
+
+--------------
+SELECT /*+ NO_MERGE(@"SEL$2") */ /* T822-B r5 view_nomerge */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-C r5 with */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT /* T822-D r5 direct */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.003 sec)
+
+--------------
+WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') SELECT /* T822-E r5 with_materialize */ COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM v WHERE c_acctbal > 9000
+--------------
+
++----------+---------------------------------------------+
+| COUNT(*) | SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) |
++----------+---------------------------------------------+
+|      520 |                               1127832902896 |
++----------+---------------------------------------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T822', '-%')
+  ORDER BY request_time
+--------------
+
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                       | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T822-A r0 view             |    6314 |           0 |        17688 |        15083 |           1 |         1 |
+| T822-B r0 view_nomerge     |    6315 |           0 |        53077 |        11252 |           1 |         1 |
+| T822-C r0 with             |    6317 |           0 |         9262 |         2062 |           1 |         1 |
+| T822-D r0 direct           |    6318 |           0 |         3968 |         2034 |           1 |         1 |
+| T822-E r0 with_materialize |    6319 |           0 |         8316 |         2276 |           1 |         1 |
+| T822-A r1 view             |    6314 |           1 |         2739 |         2589 |           1 |         1 |
+| T822-B r1 view_nomerge     |    6315 |           1 |         3023 |         2334 |           1 |         1 |
+| T822-C r1 with             |    6317 |           1 |         2143 |         2007 |           1 |         1 |
+| T822-D r1 direct           |    6318 |           1 |         1911 |         1803 |           1 |         1 |
+| T822-E r1 with_materialize |    6319 |           1 |         1887 |         1803 |           1 |         1 |
+| T822-A r2 view             |    6314 |           1 |         1987 |         1881 |           1 |         1 |
+| T822-B r2 view_nomerge     |    6315 |           1 |         1973 |         1860 |           1 |         1 |
+| T822-C r2 with             |    6317 |           1 |         2682 |         2526 |           1 |         1 |
+| T822-D r2 direct           |    6318 |           1 |         2069 |         1930 |           1 |         1 |
+| T822-E r2 with_materialize |    6319 |           1 |         2303 |         2178 |           1 |         1 |
+| T822-A r3 view             |    6314 |           1 |         2215 |         2003 |           1 |         1 |
+| T822-B r3 view_nomerge     |    6315 |           1 |         2271 |         2112 |           1 |         1 |
+| T822-C r3 with             |    6317 |           1 |         2296 |         2161 |           1 |         1 |
+| T822-D r3 direct           |    6318 |           1 |         2292 |         2143 |           1 |         1 |
+| T822-E r3 with_materialize |    6319 |           1 |         2564 |         2001 |           1 |         1 |
+| T822-A r4 view             |    6314 |           1 |         1960 |         1864 |           1 |         1 |
+| T822-B r4 view_nomerge     |    6315 |           1 |         2539 |         2416 |           1 |         1 |
+| T822-C r4 with             |    6317 |           1 |         2184 |         2002 |           1 |         1 |
+| T822-D r4 direct           |    6318 |           1 |         1914 |         1802 |           1 |         1 |
+| T822-E r4 with_materialize |    6319 |           1 |         2600 |         2494 |           1 |         1 |
+| T822-A r5 view             |    6314 |           1 |         8340 |         2059 |           1 |         1 |
+| T822-B r5 view_nomerge     |    6315 |           1 |         2444 |         2305 |           1 |         1 |
+| T822-C r5 with             |    6317 |           1 |         2227 |         2057 |           1 |         1 |
+| T822-D r5 direct           |    6318 |           1 |         3093 |         2963 |           1 |         1 |
+| T822-E r5 with_materialize |    6319 |           1 |         2058 |         1951 |           1 |         1 |
++----------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+30 rows in set (0.006 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:00:00 +0800 | exit=0 | wall=1s | log=logs/exp08/timing/t822_view_with.log

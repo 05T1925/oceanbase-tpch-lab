@@ -1,0 +1,511 @@
+-- run_sql.sh | start=2026-11-17 16:47:39 +0800 | sql=sql/exp08/t0_stats_compare.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 16:47:40 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 第 8 章 · T0-3 / 2.1 "有无统计信息"对照：在副本 e08_customer ⋈ e08_nation 上做，金表不动。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 步骤：建副本（LIKE + INSERT，E14：LIKE 复制主键、不复制外键）→ 确认副本无统计信息 → EXPLAIN（估行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       → 执行（真实 5496 行）→ GATHER_TABLE_STATS → 再 EXPLAIN → 再执行。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 预探结论 3：索引列（主键）范围条件的估行不依赖统计信息；差别出在非索引列过滤、连接基数、NDV 上。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e08_customer
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.119 sec)
+
+--------------
+DROP TABLE IF EXISTS e08_nation
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.037 sec)
+
+--------------
+CREATE TABLE e08_nation LIKE nation
+--------------
+
+Query OK, 0 rows affected (0.553 sec)
+
+--------------
+CREATE TABLE e08_customer LIKE customer
+--------------
+
+Query OK, 0 rows affected (0.640 sec)
+
+--------------
+INSERT INTO e08_nation SELECT * FROM nation
+--------------
+
+Query OK, 25 rows affected (0.465 sec)
+Records: 25  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO e08_customer SELECT * FROM customer
+--------------
+
+Query OK, 30000 rows affected (0.984 sec)
+Records: 30000  Duplicates: 0  Warnings: 0
+
+--------------
+-- 副本与金表逐行一致（行数 + 整行 CRC 和）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'nation' AS t,
+       (SELECT COUNT(*) FROM nation) AS gold_rows, (SELECT COUNT(*) FROM e08_nation) AS copy_rows,
+       (SELECT SUM(CRC32(CONCAT_WS('|', n_nationkey, n_name, n_regionkey, n_comment))) FROM nation) AS gold_crc,
+       (SELECT SUM(CRC32(CONCAT_WS('|', n_nationkey, n_name, n_regionkey, n_comment))) FROM e08_nation) AS copy_crc
+UNION ALL
+SELECT 'customer',
+       (SELECT COUNT(*) FROM customer), (SELECT COUNT(*) FROM e08_customer),
+       (SELECT SUM(CRC32(CONCAT_WS('|', c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment))) FROM customer),
+       (SELECT SUM(CRC32(CONCAT_WS('|', c_custkey, c_name, c_address, c_nationkey, c_phone, c_acctbal, c_mktsegment, c_comment))) FROM e08_customer)
+--------------
+
++----------+-----------+-----------+----------------+----------------+
+| t        | gold_rows | copy_rows | gold_crc       | copy_crc       |
++----------+-----------+-----------+----------------+----------------+
+| nation   |        25 |        25 |    54858902867 |    54858902867 |
+| customer |     30000 |     30000 | 64659130927079 | 64659130927079 |
++----------+-----------+-----------+----------------+----------------+
+2 rows in set (0.136 sec)
+
+--------------
+-- ① 副本此时没有统计信息（P6：INSERT … SELECT 后统计为空）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT table_name, num_rows, last_analyzed FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE() AND table_name IN ('e08_customer', 'e08_nation') ORDER BY table_name
+--------------
+
++--------------+----------+---------------+
+| table_name   | num_rows | last_analyzed |
++--------------+----------+---------------+
+| e08_customer |     NULL | NULL          |
+| e08_nation   |     NULL | NULL          |
++--------------+----------+---------------+
+2 rows in set (0.088 sec)
+
+--------------
+-- ② 无统计信息时的计划：2.1 第二条查询 + 拆开的单表条件
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT c.c_name, c.c_phone FROM e08_customer c, e08_nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                     |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                     |
+| -------------------------------------------------                                                                     |
+| |0 |HASH JOIN        |    |2973    |1742        |                                                                     |
+| |1 |├─TABLE FULL SCAN|n   |1       |6           |                                                                     |
+| |2 |└─TABLE FULL SCAN|c   |3001    |1394        |                                                                     |
+| =================================================                                                                     |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
++-----------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.036 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_acctbal < 1000
+--------------
+
++---------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                    |
++---------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                       |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                       |
+| -------------------------------------------------------                                                       |
+| |0 |TABLE FULL SCAN|e08_customer|3001    |1311        |                                                       |
+| =======================================================                                                       |
+| Outputs & filters:                                                                                            |
+| -------------------------------------                                                                         |
+|   0 - output([e08_customer.c_name]), filter([e08_customer.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([e08_customer.c_acctbal], [e08_customer.c_name]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                             |
+|       range_key([e08_customer.c_custkey]), range(MIN ; MAX)always true                                        |
++---------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_nationkey = 0
+--------------
+
++-----------------------------------------------------------------------------------------+
+| Query Plan                                                                              |
++-----------------------------------------------------------------------------------------+
+| =======================================================                                 |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                 |
+| -------------------------------------------------------                                 |
+| |0 |TABLE FULL SCAN|e08_customer|298     |1465        |                                 |
+| =======================================================                                 |
+| Outputs & filters:                                                                      |
+| -------------------------------------                                                   |
+|   0 - output([e08_customer.c_name]), filter([e08_customer.c_nationkey = 0]), rowset=256 |
+|       access([e08_customer.c_nationkey], [e08_customer.c_name]), partitions(p0)         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],       |
+|       range_key([e08_customer.c_custkey]), range(MIN ; MAX)always true                  |
++-----------------------------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_custkey < 5000
+--------------
+
++-----------------------------------------------------------------+
+| Query Plan                                                      |
++-----------------------------------------------------------------+
+| ========================================================        |
+| |ID|OPERATOR        |NAME        |EST.ROWS|EST.TIME(us)|        |
+| --------------------------------------------------------        |
+| |0 |TABLE RANGE SCAN|e08_customer|5478    |229         |        |
+| ========================================================        |
+| Outputs & filters:                                              |
+| -------------------------------------                           |
+|   0 - output([e08_customer.c_name]), filter(nil), rowset=256    |
+|       access([e08_customer.c_name]), partitions(p0)             |
+|       is_index_back=false, is_global_index=false,               |
+|       range_key([e08_customer.c_custkey]), range(NULL ; 5000),  |
+|       range_cond([e08_customer.c_custkey < 5000])               |
++-----------------------------------------------------------------+
+12 rows in set (0.009 sec)
+
+--------------
+EXPLAIN SELECT n_nationkey FROM e08_nation WHERE n_name = 'ALGERIA'
+--------------
+
++--------------------------------------------------------------------------------------------+
+| Query Plan                                                                                 |
++--------------------------------------------------------------------------------------------+
+| =====================================================                                      |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                      |
+| -----------------------------------------------------                                      |
+| |0 |TABLE FULL SCAN|e08_nation|1       |6           |                                      |
+| =====================================================                                      |
+| Outputs & filters:                                                                         |
+| -------------------------------------                                                      |
+|   0 - output([e08_nation.n_nationkey]), filter([e08_nation.n_name = 'ALGERIA']), rowset=16 |
+|       access([e08_nation.n_nationkey], [e08_nation.n_name]), partitions(p0)                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],          |
+|       range_key([e08_nation.n_nationkey]), range(MIN ; MAX)always true                     |
++--------------------------------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+-- ③ 真实结果（无统计信息时执行一次；先清空本租户计划缓存，事后查审计 plan_id）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.227 sec)
+
+--------------
+SELECT /* T0-nostats */ COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', c.c_name, c.c_phone))) AS crc
+  FROM e08_customer c, e08_nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++------+----------------+
+| n    | crc            |
++------+----------------+
+| 5496 | 11826255780991 |
++------+----------------+
+1 row in set (0.033 sec)
+
+--------------
+SELECT 'acctbal<1000' AS cond, COUNT(*) AS real_rows FROM e08_customer WHERE c_acctbal < 1000
+UNION ALL SELECT 'nationkey=0', COUNT(*) FROM e08_customer WHERE c_nationkey = 0
+UNION ALL SELECT 'custkey<5000', COUNT(*) FROM e08_customer WHERE c_custkey < 5000
+UNION ALL SELECT 'n_name=ALGERIA', COUNT(*) FROM e08_nation WHERE n_name = 'ALGERIA'
+--------------
+
++----------------+-----------+
+| cond           | real_rows |
++----------------+-----------+
+| acctbal<1000   |      5496 |
+| nationkey=0    |     30000 |
+| custkey<5000   |      4999 |
+| n_name=ALGERIA |         1 |
++----------------+-----------+
+4 rows in set (0.035 sec)
+
+--------------
+-- ④ 收集统计信息（MySQL 模式的写法；ANALYZE TABLE … COMPUTE STATISTICS 为 Oracle 模式语法，E24 ②）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_customer')
+--------------
+
+Query OK, 0 rows affected (0.896 sec)
+
+--------------
+CALL DBMS_STATS.GATHER_TABLE_STATS('tpch_2024212936', 'e08_nation')
+--------------
+
+Query OK, 0 rows affected (0.228 sec)
+
+--------------
+SELECT table_name, num_rows, avg_row_len, sample_size, last_analyzed FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE() AND table_name IN ('e08_customer', 'e08_nation') ORDER BY table_name
+--------------
+
++--------------+----------+-------------+-------------+----------------------------+
+| table_name   | num_rows | avg_row_len | sample_size | last_analyzed              |
++--------------+----------+-------------+-------------+----------------------------+
+| e08_customer |    30000 |         264 |        NULL | 2026-11-17 16:47:44.457414 |
+| e08_nation   |       25 |         151 |        NULL | 2026-11-17 16:47:45.075685 |
++--------------+----------+-------------+-------------+----------------------------+
+2 rows in set (0.030 sec)
+
+--------------
+SELECT table_name, column_name, num_distinct, num_nulls, low_value, high_value, histogram, num_buckets
+  FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE() AND table_name IN ('e08_customer', 'e08_nation')
+   AND column_name IN ('c_custkey', 'c_nationkey', 'c_acctbal', 'n_nationkey', 'n_name')
+ ORDER BY table_name, column_name
+--------------
+
++--------------+-------------+--------------+-----------+-----------+------------+-----------+-------------+
+| table_name   | column_name | num_distinct | num_nulls | low_value | high_value | histogram | num_buckets |
++--------------+-------------+--------------+-----------+-----------+------------+-----------+-------------+
+| e08_customer | c_acctbal   |        30159 |         0 | -999.95   | 9999.72    | NULL      |           0 |
+| e08_customer | c_custkey   |        30884 |         0 | 1         | 30000      | NULL      |           0 |
+| e08_customer | c_nationkey |            1 |         0 | 0         | 0          | FREQUENCY |           1 |
+| e08_nation   | n_name      |           24 |         0 | 'ALGERIA' | 'VIETNAM'  | FREQUENCY |          25 |
+| e08_nation   | n_nationkey |           25 |         0 | 0         | 24         | NULL      |           0 |
++--------------+-------------+--------------+-----------+-----------+------------+-----------+-------------+
+5 rows in set (0.065 sec)
+
+--------------
+-- ⑤ 有统计信息后的同一组计划
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT c.c_name, c.c_phone FROM e08_customer c, e08_nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                     |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                     |
+| -------------------------------------------------                                                                     |
+| |0 |HASH JOIN        |    |5457    |2148        |                                                                     |
+| |1 |├─TABLE FULL SCAN|n   |1       |6           |                                                                     |
+| |2 |└─TABLE FULL SCAN|c   |5457    |1518        |                                                                     |
+| =================================================                                                                     |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
++-----------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.054 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_acctbal < 1000
+--------------
+
++---------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                    |
++---------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                       |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                                       |
+| -------------------------------------------------------                                                       |
+| |0 |TABLE FULL SCAN|e08_customer|5457    |1368        |                                                       |
+| =======================================================                                                       |
+| Outputs & filters:                                                                                            |
+| -------------------------------------                                                                         |
+|   0 - output([e08_customer.c_name]), filter([e08_customer.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([e08_customer.c_acctbal], [e08_customer.c_name]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                             |
+|       range_key([e08_customer.c_custkey]), range(MIN ; MAX)always true                                        |
++---------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_nationkey = 0
+--------------
+
++-----------------------------------------------------------------------------------------+
+| Query Plan                                                                              |
++-----------------------------------------------------------------------------------------+
+| =======================================================                                 |
+| |ID|OPERATOR       |NAME        |EST.ROWS|EST.TIME(us)|                                 |
+| -------------------------------------------------------                                 |
+| |0 |TABLE FULL SCAN|e08_customer|30009   |2362        |                                 |
+| =======================================================                                 |
+| Outputs & filters:                                                                      |
+| -------------------------------------                                                   |
+|   0 - output([e08_customer.c_name]), filter([e08_customer.c_nationkey = 0]), rowset=256 |
+|       access([e08_customer.c_nationkey], [e08_customer.c_name]), partitions(p0)         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],       |
+|       range_key([e08_customer.c_custkey]), range(MIN ; MAX)always true                  |
++-----------------------------------------------------------------------------------------+
+11 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM e08_customer WHERE c_custkey < 5000
+--------------
+
++-----------------------------------------------------------------+
+| Query Plan                                                      |
++-----------------------------------------------------------------+
+| ========================================================        |
+| |ID|OPERATOR        |NAME        |EST.ROWS|EST.TIME(us)|        |
+| --------------------------------------------------------        |
+| |0 |TABLE RANGE SCAN|e08_customer|5478    |229         |        |
+| ========================================================        |
+| Outputs & filters:                                              |
+| -------------------------------------                           |
+|   0 - output([e08_customer.c_name]), filter(nil), rowset=256    |
+|       access([e08_customer.c_name]), partitions(p0)             |
+|       is_index_back=false, is_global_index=false,               |
+|       range_key([e08_customer.c_custkey]), range(NULL ; 5000),  |
+|       range_cond([e08_customer.c_custkey < 5000])               |
++-----------------------------------------------------------------+
+12 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT n_nationkey FROM e08_nation WHERE n_name = 'ALGERIA'
+--------------
+
++--------------------------------------------------------------------------------------------+
+| Query Plan                                                                                 |
++--------------------------------------------------------------------------------------------+
+| =====================================================                                      |
+| |ID|OPERATOR       |NAME      |EST.ROWS|EST.TIME(us)|                                      |
+| -----------------------------------------------------                                      |
+| |0 |TABLE FULL SCAN|e08_nation|1       |6           |                                      |
+| =====================================================                                      |
+| Outputs & filters:                                                                         |
+| -------------------------------------                                                      |
+|   0 - output([e08_nation.n_nationkey]), filter([e08_nation.n_name = 'ALGERIA']), rowset=16 |
+|       access([e08_nation.n_nationkey], [e08_nation.n_name]), partitions(p0)                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],          |
+|       range_key([e08_nation.n_nationkey]), range(MIN ; MAX)always true                     |
++--------------------------------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+-- ⑥ 有统计信息后再执行一次，并查本会话两次执行的审计（plan_id 不同 = 收集后重新生成了计划）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT /* T0-stats */ COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', c.c_name, c.c_phone))) AS crc
+  FROM e08_customer c, e08_nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++------+----------------+
+| n    | crc            |
++------+----------------+
+| 5496 | 11826255780991 |
++------+----------------+
+1 row in set (0.054 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark, plan_id, is_hit_plan, elapsed_time, return_rows
+  FROM oceanbase.GV$OB_SQL_AUDIT
+ WHERE sid = CONNECTION_ID() AND query_sql LIKE '%/* T0-%' ORDER BY request_time
+--------------
+
++------------+---------+-------------+--------------+-------------+
+| mark       | plan_id | is_hit_plan | elapsed_time | return_rows |
++------------+---------+-------------+--------------+-------------+
+| T0-nostats |    5850 |           0 |        32305 |           1 |
+| T0-stats   |    5903 |           0 |        49974 |           1 |
++------------+---------+-------------+--------------+-------------+
+2 rows in set (0.029 sec)
+
+--------------
+SELECT NOW() AS t0_stats_compare_end
+--------------
+
++----------------------+
+| t0_stats_compare_end |
++----------------------+
+| 2026-11-17 16:47:45  |
++----------------------+
+1 row in set (0.006 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 16:47:45 +0800 | exit=0 | wall=6s | log=logs/exp08/t0_stats_compare.log

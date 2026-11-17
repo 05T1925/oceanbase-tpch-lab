@@ -1,0 +1,295 @@
+-- run_sql.sh | start=2026-11-17 16:46:23 +0800 | sql=sql/exp08/t0_stats_before.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 16:46:24 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.005 sec)
+
+--------------
+-- 第 8 章 · T0-1 金表统计信息现状（只读）。
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- 目的：在本章第一次收集统计信息之前，记录 8 张金表在 DBA_TAB_STATISTICS / DBA_TAB_COL_STATISTICS /
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--       information_schema.TABLES 中的状态，以及自动收集窗口（今晚 22:00 的 TUESDAY_WINDOW）与历史收集任务。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 结论写在 notes/exp08.md 4.1；之后的 t0_gather_gold_stats.sql 显式收集金表统计信息。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- ① 表级统计：num_rows / last_analyzed 全为 NULL 即"从未收集"
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT table_name, object_type, num_rows, avg_row_len, sample_size, last_analyzed, stattype_locked, stale_stats
+  FROM oceanbase.DBA_TAB_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY table_name
+--------------
+
++------------+-------------+----------+-------------+-------------+---------------+-----------------+-------------+
+| table_name | object_type | num_rows | avg_row_len | sample_size | last_analyzed | stattype_locked | stale_stats |
++------------+-------------+----------+-------------+-------------+---------------+-----------------+-------------+
+| customer   | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| lineitem   | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| nation     | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| orders     | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| part       | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| partsupp   | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| region     | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
+| supplier   | TABLE       |     NULL |        NULL |        NULL | NULL          | NULL            | NULL        |
++------------+-------------+----------+-------------+-------------+---------------+-----------------+-------------+
+8 rows in set (0.108 sec)
+
+--------------
+-- ② 列级统计：每张金表有多少列有统计（NDV / 直方图）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT table_name, COUNT(*) AS col_stat_rows, SUM(num_distinct IS NOT NULL) AS cols_with_ndv, MAX(last_analyzed) AS last_analyzed
+  FROM oceanbase.DBA_TAB_COL_STATISTICS
+ WHERE owner = DATABASE()
+   AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ GROUP BY table_name
+ ORDER BY table_name
+--------------
+
++------------+---------------+---------------+---------------+
+| table_name | col_stat_rows | cols_with_ndv | last_analyzed |
++------------+---------------+---------------+---------------+
+| customer   |             8 |             0 | NULL          |
+| lineitem   |            16 |             0 | NULL          |
+| nation     |             4 |             0 | NULL          |
+| orders     |             9 |             0 | NULL          |
+| part       |             9 |             0 | NULL          |
+| partsupp   |             5 |             0 | NULL          |
+| region     |             3 |             0 | NULL          |
+| supplier   |             7 |             0 | NULL          |
++------------+---------------+---------------+---------------+
+8 rows in set (0.051 sec)
+
+--------------
+-- ③ information_schema.TABLES 的 TABLE_ROWS（P1 记录为 0）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT table_name, table_rows, avg_row_length, data_length
+  FROM information_schema.TABLES
+ WHERE table_schema = DATABASE() AND table_name IN ('region', 'nation', 'supplier', 'part', 'partsupp', 'customer', 'orders', 'lineitem')
+ ORDER BY table_name
+--------------
+
++------------+------------+----------------+-------------+
+| table_name | table_rows | avg_row_length | data_length |
++------------+------------+----------------+-------------+
+| customer   |          0 |              0 |           0 |
+| lineitem   |          0 |              0 |           0 |
+| nation     |          0 |              0 |           0 |
+| orders     |          0 |              0 |           0 |
+| part       |          0 |              0 |           0 |
+| partsupp   |          0 |              0 |           0 |
+| region     |          0 |              0 |           0 |
+| supplier   |          0 |              0 |           0 |
++------------+------------+----------------+-------------+
+8 rows in set (0.025 sec)
+
+--------------
+-- ④ 自动收集：维护窗口与调度作业（DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT window_name, next_run_date, last_start_date, enabled, active, duration, repeat_interval
+  FROM oceanbase.DBA_SCHEDULER_WINDOWS ORDER BY next_run_date
+--------------
+
++------------------+----------------------------+-----------------+---------+--------+----------+-------------------------+
+| window_name      | next_run_date              | last_start_date | enabled | active | duration | repeat_interval         |
++------------------+----------------------------+-----------------+---------+--------+----------+-------------------------+
+| TUESDAY_WINDOW   | 2026-11-17 22:00:00.000000 | NULL            | 1       | NULL   |    14400 | FREQ=WEEKLY; INTERVAL=1 |
+| WEDNESDAY_WINDOW | 2026-11-18 22:00:00.000000 | NULL            | 1       | NULL   |    14400 | FREQ=WEEKLY; INTERVAL=1 |
+| THURSDAY_WINDOW  | 2026-11-19 22:00:00.000000 | NULL            | 1       | NULL   |    14400 | FREQ=WEEKLY; INTERVAL=1 |
+| FRIDAY_WINDOW    | 2026-11-20 22:00:00.000000 | NULL            | 1       | NULL   |    14400 | FREQ=WEEKLY; INTERVAL=1 |
+| SATURDAY_WINDOW  | 2026-11-21 06:00:00.000000 | NULL            | 1       | NULL   |    72000 | FREQ=WEEKLY; INTERVAL=1 |
+| SUNDAY_WINDOW    | 2026-11-22 06:00:00.000000 | NULL            | 1       | NULL   |    72000 | FREQ=WEEKLY; INTERVAL=1 |
+| MONDAY_WINDOW    | 2026-11-23 22:00:00.000000 | NULL            | 1       | NULL   |    14400 | FREQ=WEEKLY; INTERVAL=1 |
++------------------+----------------------------+-----------------+---------+--------+----------+-------------------------+
+7 rows in set (0.004 sec)
+
+--------------
+SELECT job_name, job_action, enabled, next_run_date, last_start_date, run_count
+  FROM oceanbase.DBA_SCHEDULER_JOBS ORDER BY next_run_date
+--------------
+
++---------------------------+--------------------------------------------------------+---------+----------------------------+-----------------+-----------+
+| job_name                  | job_action                                             | enabled | next_run_date              | last_start_date | run_count |
++---------------------------+--------------------------------------------------------+---------+----------------------------+-----------------+-----------+
+| TUESDAY_WINDOW            | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(14400000000) | 1       | 2026-11-17 22:00:00.000000 | NULL            |      NULL |
+| OPT_STATS_HISTORY_MANAGER | DBMS_STATS.PURGE_STATS(NULL)                           | 1       | 2026-11-18 00:53:23.568931 | NULL            |      NULL |
+| WEDNESDAY_WINDOW          | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(14400000000) | 1       | 2026-11-18 22:00:00.000000 | NULL            |      NULL |
+| THURSDAY_WINDOW           | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(14400000000) | 1       | 2026-11-19 22:00:00.000000 | NULL            |      NULL |
+| FRIDAY_WINDOW             | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(14400000000) | 1       | 2026-11-20 22:00:00.000000 | NULL            |      NULL |
+| SATURDAY_WINDOW           | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(72000000000) | 1       | 2026-11-21 06:00:00.000000 | NULL            |      NULL |
+| SUNDAY_WINDOW             | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(72000000000) | 1       | 2026-11-22 06:00:00.000000 | NULL            |      NULL |
+| MONDAY_WINDOW             | DBMS_STATS.GATHER_DATABASE_STATS_JOB_PROC(14400000000) | 1       | 2026-11-23 22:00:00.000000 | NULL            |      NULL |
++---------------------------+--------------------------------------------------------+---------+----------------------------+-----------------+-----------+
+8 rows in set (0.004 sec)
+
+--------------
+-- ⑤ 历史收集任务（本租户；P6 在 e07_ 副本上的手动收集、审查窗口预探也会在这里）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT task_id, type, status, table_count, failed_count, start_time, end_time
+  FROM oceanbase.DBA_OB_TASK_OPT_STAT_GATHER_HISTORY ORDER BY start_time
+--------------
+
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+| task_id                              | type          | status  | table_count | failed_count | start_time                 | end_time                   |
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+| 0851622f-e257-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:18:05.477399 | 2026-11-17 15:18:06.709223 |
+| 1e8360f5-e257-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:18:42.715464 | 2026-11-17 15:18:43.341723 |
+| 220e00d0-e257-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:18:48.657118 | 2026-11-17 15:18:49.960179 |
+| 14bf26d1-e258-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:25:35.826302 | 2026-11-17 15:25:37.031172 |
+| 51fa20fb-e258-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:27:18.554237 | 2026-11-17 15:27:19.229110 |
+| ab6882de-e258-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:29:48.594822 | 2026-11-17 15:29:50.337744 |
+| 0844adc9-e25c-11f1-a68e-5288a98ff6e7 | MANUAL GATHER | SUCCESS |           1 |            0 | 2026-11-17 15:53:52.877822 | 2026-11-17 15:53:53.280155 |
++--------------------------------------+---------------+---------+-------------+--------------+----------------------------+----------------------------+
+7 rows in set (0.036 sec)
+
+--------------
+SELECT owner, table_name, status, start_time, end_time
+  FROM oceanbase.DBA_OB_TABLE_OPT_STAT_GATHER_HISTORY
+ WHERE owner = DATABASE() ORDER BY start_time
+--------------
+
++-----------------+------------+--------+------------+----------+
+| owner           | table_name | status | start_time | end_time |
++-----------------+------------+--------+------------+----------+
+| tpch_2024212936 | region     | NULL   | NULL       | NULL     |
+| tpch_2024212936 | supplier   | NULL   | NULL       | NULL     |
+| tpch_2024212936 | part       | NULL   | NULL       | NULL     |
+| tpch_2024212936 | lineitem   | NULL   | NULL       | NULL     |
+| tpch_2024212936 | customer   | NULL   | NULL       | NULL     |
+| tpch_2024212936 | nation     | NULL   | NULL       | NULL     |
+| tpch_2024212936 | partsupp   | NULL   | NULL       | NULL     |
+| tpch_2024212936 | orders     | NULL   | NULL       | NULL     |
++-----------------+------------+--------+------------+----------+
+8 rows in set (0.025 sec)
+
+--------------
+-- ⑥ 无统计信息时金表上 2.1 两条查询的计划（留作对照：第 3、4、7 章的计划都是在这种状态下取得的）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT p.p_partkey
+  FROM part p, partsupp ps
+ WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey
+--------------
+
++-----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                    |
++-----------------------------------------------------------------------------------------------+
+| =======================================================                                       |
+| |ID|OPERATOR               |NAME|EST.ROWS|EST.TIME(us)|                                       |
+| -------------------------------------------------------                                       |
+| |0 |NESTED-LOOP JOIN       |    |76      |9155        |                                       |
+| |1 |├─TABLE FULL SCAN      |ps  |78      |7746        |                                       |
+| |2 |└─DISTRIBUTED TABLE GET|p   |1       |18          |                                       |
+| =======================================================                                       |
+| Outputs & filters:                                                                            |
+| -------------------------------------                                                         |
+|   0 - output([p.p_partkey]), filter(nil), rowset=256                                          |
+|       conds(nil), nl_params_([ps.ps_partkey(:1)]), use_batch=true                             |
+|   1 - output([ps.ps_partkey]), filter([ps.ps_suppkey = 5]), rowset=256                        |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true        |
+|   2 - output([p.p_partkey]), filter([p.p_retailprice < cast(920, DECIMAL(3, 0))]), rowset=256 |
+|       access([GROUP_ID], [p.p_partkey], [p.p_retailprice]), partitions(p0)                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],             |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                             |
+|       range_cond([p.p_partkey = :1])                                                          |
++-----------------------------------------------------------------------------------------------+
+20 rows in set (0.030 sec)
+
+--------------
+EXPLAIN SELECT c.c_name, c.c_phone
+  FROM customer c, nation n
+ WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------+
+| =================================================                                                                     |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                                     |
+| -------------------------------------------------                                                                     |
+| |0 |HASH JOIN        |    |2941    |1740        |                                                                     |
+| |1 |├─TABLE FULL SCAN|n   |2       |6           |                                                                     |
+| |2 |└─TABLE FULL SCAN|c   |3000    |1393        |                                                                     |
+| =================================================                                                                     |
+| Outputs & filters:                                                                                                    |
+| -------------------------------------                                                                                 |
+|   0 - output([c.c_name], [c.c_phone]), filter(nil), rowset=256                                                        |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                  |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                             |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                         |
+|   2 - output([c.c_nationkey], [c.c_name], [c.c_phone]), filter([c.c_acctbal < cast(1000, DECIMAL(4, 0))]), rowset=256 |
+|       access([c.c_acctbal], [c.c_nationkey], [c.c_name], [c.c_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                     |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                           |
++-----------------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.007 sec)
+
+--------------
+SELECT NOW() AS t0_stats_before_end
+--------------
+
++---------------------+
+| t0_stats_before_end |
++---------------------+
+| 2026-11-17 16:46:24 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 16:46:24 +0800 | exit=0 | wall=2s | log=logs/exp08/t0_stats_before.log

@@ -1,0 +1,900 @@
+-- run_sql.sh | start=2026-11-17 16:58:54 +0800 | sql=sql/exp08/t22_view_with.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 16:58:55 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.2 视图 / WITH 临时视图 / 直接查询（指导书示例用 orders，本章按要求换成 customer）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 照指导书的形式：SELECT * 的视图 / WITH，只取一列 —— 看视图是否被合并成对基表的扫描。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ② 任务卡要求的"不带聚合、带过滤的视图"：视图里有 c_mktsegment = 'BUILDING'，外层再加 c_acctbal > 9000；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--    合并后两个条件下推到同一个 TABLE SCAN；用 NO_MERGE 阻止合并作对照（预探结论 5：聚合视图本来就不能合并，故不用聚合视图）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ③ 加做：WITH 被引用两次（TPC-H Q15 形式）→ 自动物化（TEMP TABLE TRANSFORMATION），对照 INLINE Hint 与"写两遍子查询"。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时见 sql/exp08/timing/t822_view_with.sql、t823_with_twice.sql。视图名带 e08_ 前缀，阶段末由 clean_copies.sh 删除。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP VIEW IF EXISTS e08_v_customer
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.034 sec)
+
+--------------
+DROP VIEW IF EXISTS e08_v_customer_building
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.029 sec)
+
+--------------
+CREATE VIEW e08_v_customer AS SELECT * FROM customer
+--------------
+
+Query OK, 0 rows affected (0.098 sec)
+
+--------------
+CREATE VIEW e08_v_customer_building AS
+  SELECT c_custkey, c_name, c_phone, c_acctbal, c_mktsegment FROM customer WHERE c_mktsegment = 'BUILDING'
+--------------
+
+Query OK, 0 rows affected (0.062 sec)
+
+--------------
+-- ===== ① 指导书形式 =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT c_custkey FROM e08_v_customer
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| ===================================================                |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                |
+| ---------------------------------------------------                |
+| |0 |TABLE FULL SCAN|customer|30000   |1165        |                |
+| ===================================================                |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([customer.c_custkey]), filter(nil), rowset=256        |
+|       access([customer.c_custkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true |
++--------------------------------------------------------------------+
+11 rows in set (0.037 sec)
+
+--------------
+EXPLAIN WITH customer_temview AS (SELECT * FROM customer) SELECT c_custkey FROM customer_temview
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| ===================================================                |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                |
+| ---------------------------------------------------                |
+| |0 |TABLE FULL SCAN|customer|30000   |1165        |                |
+| ===================================================                |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([customer.c_custkey]), filter(nil), rowset=256        |
+|       access([customer.c_custkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true |
++--------------------------------------------------------------------+
+11 rows in set (0.013 sec)
+
+--------------
+EXPLAIN SELECT c_custkey FROM customer
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| ===================================================                |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                |
+| ---------------------------------------------------                |
+| |0 |TABLE FULL SCAN|customer|30000   |1165        |                |
+| ===================================================                |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([customer.c_custkey]), filter(nil), rowset=256        |
+|       access([customer.c_custkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true |
++--------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+-- ===== ② 带过滤的非聚合视图 =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 结果等价：行数 + 校验和（四种写法应完全相同）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'view' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) AS crc FROM e08_v_customer_building WHERE c_acctbal > 9000
+UNION ALL
+SELECT 'with', COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone)))
+  FROM (WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING')
+        SELECT c_name, c_phone FROM v WHERE c_acctbal > 9000) t
+UNION ALL
+SELECT 'direct', COUNT(*), SUM(CRC32(CONCAT_WS('|', c_name, c_phone))) FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++--------+------+---------------+
+| w      | n    | crc           |
++--------+------+---------------+
+| view   |  520 | 1127832902896 |
+| with   |  520 | 1127832902896 |
+| direct |  520 | 1127832902896 |
++--------+------+---------------+
+3 rows in set (0.052 sec)
+
+--------------
+EXPLAIN SELECT c_name, c_phone FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |TABLE FULL SCAN|customer|556     |1598        |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([customer.c_name], [customer.c_phone]), filter([customer.c_acctbal > cast(9000, DECIMAL(4, 0))], [customer.c_mktsegment = 'BUILDING']), rowset=256 |
+|       access([customer.c_mktsegment], [customer.c_name], [customer.c_phone], [customer.c_acctbal]), partitions(p0)                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.008 sec)
+
+--------------
+EXPLAIN WITH v AS (SELECT c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING')
+        SELECT c_name, c_phone FROM v WHERE c_acctbal > 9000
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |TABLE FULL SCAN|customer|556     |1598        |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([customer.c_name], [customer.c_phone]), filter([customer.c_acctbal > cast(9000, DECIMAL(4, 0))], [customer.c_mktsegment = 'BUILDING']), rowset=256 |
+|       access([customer.c_mktsegment], [customer.c_name], [customer.c_phone], [customer.c_acctbal]), partitions(p0)                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.017 sec)
+
+--------------
+EXPLAIN SELECT c_name, c_phone FROM customer WHERE c_mktsegment = 'BUILDING' AND c_acctbal > 9000
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |TABLE FULL SCAN|customer|556     |2223        |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([customer.c_name], [customer.c_phone]), filter([customer.c_acctbal > cast(9000, DECIMAL(4, 0))], [customer.c_mktsegment = 'BUILDING']), rowset=256 |
+|       access([customer.c_mktsegment], [customer.c_acctbal], [customer.c_name], [customer.c_phone]), partitions(p0)                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                                                                              |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.003 sec)
+
+--------------
+-- NO_MERGE 的几种写法：哪一种被识别，看 EXPLAIN EXTENDED 的 Used Hint 段与计划中是否出现 SUBPLAN SCAN
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ NO_MERGE(v) */ c_name, c_phone FROM e08_v_customer_building v WHERE c_acctbal > 9000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                                |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                                |
+| ---------------------------------------------------                                                                                                                                |
+| |0 |TABLE FULL SCAN|customer|556     |1598        |                                                                                                                                |
+| ===================================================                                                                                                                                |
+| Outputs & filters:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   0 - output([customer.c_name(0x772f55a13210)], [customer.c_phone(0x772f55a13810)]), filter([customer.c_acctbal(0x772f55a48050) > cast(9000, DECIMAL(4,                            |
+|       0))(0x772f55a4a320)(0x772f55a49660)], [customer.c_mktsegment(0x772f55a123c0) = 'BUILDING'(0x772f55a11c70)]), rowset=256                                                      |
+|       access([customer.c_mktsegment(0x772f55a123c0)], [customer.c_name(0x772f55a13210)], [customer.c_phone(0x772f55a13810)], [customer.c_acctbal(0x772f55a48050)]), partitions(p0) |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                            |
+|       range_key([customer.c_custkey(0x772f55a12c10)]), range(MIN ; MAX)always true                                                                                                 |
+| Used Hint:                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|                                                                                                                                                                                    |
+|   */                                                                                                                                                                               |
+| Qb name trace:                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$33582AE5                                                                                                                                                  |
+|   stmt_id:2, SEL$2 > SEL$2F8A4177                                                                                                                                                  |
+| Outline Data:                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                           |
+|       FULL(@"SEL$33582AE5" "tpch_2024212936"."customer"@"SEL$2")                                                                                                                   |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                                      |
+|       MERGE(@"SEL$2F8A4177" > "SEL$1")                                                                                                                                             |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                         |
+|       END_OUTLINE_DATA                                                                                                                                                             |
+|   */                                                                                                                                                                               |
+| Optimization Info:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   customer:                                                                                                                                                                        |
+|       table_rows:30000                                                                                                                                                             |
+|       physical_range_rows:30000                                                                                                                                                    |
+|       logical_range_rows:30000                                                                                                                                                     |
+|       index_back_rows:0                                                                                                                                                            |
+|       output_rows:555                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                  |
+|       dop_method:Table DOP                                                                                                                                                         |
+|       avaiable_index_name:[customer]                                                                                                                                               |
+|       stats version:1794905335238483                                                                                                                                               |
+|       dynamic sampling level:0                                                                                                                                                     |
+|   Plan Type:                                                                                                                                                                       |
+|       LOCAL                                                                                                                                                                        |
+|   Note:                                                                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+49 rows in set (0.005 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT /*+ NO_MERGE(@"SEL$2") */ c_name, c_phone FROM e08_v_customer_building v WHERE c_acctbal > 9000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ====================================================================                                                                                                               |
+| |ID|OPERATOR         |NAME                   |EST.ROWS|EST.TIME(us)|                                                                                                               |
+| --------------------------------------------------------------------                                                                                                               |
+| |0 |SUBPLAN SCAN     |e08_v_customer_building|556     |1600        |                                                                                                               |
+| |1 |└─TABLE FULL SCAN|customer               |556     |1598        |                                                                                                               |
+| ====================================================================                                                                                                               |
+| Outputs & filters:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   0 - output([v.c_name(0x772f2824ae90)], [v.c_phone(0x772f2824b490)]), filter(nil), rowset=256                                                                                     |
+|       access([v.c_name(0x772f2824ae90)], [v.c_phone(0x772f2824b490)])                                                                                                              |
+|   1 - output([customer.c_name(0x772f282130b0)], [customer.c_phone(0x772f282136b0)]), filter([customer.c_acctbal(0x772f28213cb0) > cast(9000, DECIMAL(4,                            |
+|       0))(0x772f2824a020)(0x772f2824e2d0)], [customer.c_mktsegment(0x772f28212260) = 'BUILDING'(0x772f28211b10)]), rowset=256                                                      |
+|       access([customer.c_mktsegment(0x772f28212260)], [customer.c_name(0x772f282130b0)], [customer.c_phone(0x772f282136b0)], [customer.c_acctbal(0x772f28213cb0)]), partitions(p0) |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                            |
+|       range_key([customer.c_custkey(0x772f28212ab0)]), range(MIN ; MAX)always true                                                                                                 |
+| Used Hint:                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|                                                                                                                                                                                    |
+|       NO_MERGE(@"SEL$2")                                                                                                                                                           |
+|   */                                                                                                                                                                               |
+| Qb name trace:                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$0208448F                                                                                                                                                  |
+|   stmt_id:2, SEL$2 > SEL$2F8A4177 > SEL$ED434F45 > SEL$ECB627EE                                                                                                                    |
+| Outline Data:                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                           |
+|       FULL(@"SEL$ECB627EE" "tpch_2024212936"."customer"@"SEL$2")                                                                                                                   |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                                      |
+|       PRED_DEDUCE(@"SEL$1")                                                                                                                                                        |
+|       PRED_DEDUCE(@"SEL$2F8A4177")                                                                                                                                                 |
+|       PROJECT_PRUNE(@"SEL$ED434F45")                                                                                                                                               |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                         |
+|       END_OUTLINE_DATA                                                                                                                                                             |
+|   */                                                                                                                                                                               |
+| Optimization Info:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   customer:                                                                                                                                                                        |
+|       table_rows:30000                                                                                                                                                             |
+|       physical_range_rows:30000                                                                                                                                                    |
+|       logical_range_rows:30000                                                                                                                                                     |
+|       index_back_rows:0                                                                                                                                                            |
+|       output_rows:555                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                  |
+|       dop_method:Table DOP                                                                                                                                                         |
+|       avaiable_index_name:[customer]                                                                                                                                               |
+|       stats version:1794905335238483                                                                                                                                               |
+|       dynamic sampling level:0                                                                                                                                                     |
+|   Plan Type:                                                                                                                                                                       |
+|       LOCAL                                                                                                                                                                        |
+|   Note:                                                                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+55 rows in set (0.006 sec)
+
+--------------
+EXPLAIN EXTENDED SELECT c_name, c_phone
+  FROM (SELECT /*+ NO_MERGE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING') v
+ WHERE c_acctbal > 9000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                              |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                              |
+| -----------------------------------------------------                                                                                                                              |
+| |0 |SUBPLAN SCAN     |v       |556     |1600        |                                                                                                                              |
+| |1 |└─TABLE FULL SCAN|customer|556     |1598        |                                                                                                                              |
+| =====================================================                                                                                                                              |
+| Outputs & filters:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   0 - output([v.c_name(0x772eec448550)], [v.c_phone(0x772eec448b50)]), filter(nil), rowset=256                                                                                     |
+|       access([v.c_name(0x772eec448550)], [v.c_phone(0x772eec448b50)])                                                                                                              |
+|   1 - output([customer.c_name(0x772eec411110)], [customer.c_phone(0x772eec411710)]), filter([customer.c_acctbal(0x772eec411d10) > cast(9000, DECIMAL(4,                            |
+|       0))(0x772eec413640)(0x772eec44b920)], [customer.c_mktsegment(0x772eec410280) = 'BUILDING'(0x772eec40fb30)]), rowset=256                                                      |
+|       access([customer.c_mktsegment(0x772eec410280)], [customer.c_name(0x772eec411110)], [customer.c_phone(0x772eec411710)], [customer.c_acctbal(0x772eec411d10)]), partitions(p0) |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                            |
+|       range_key([customer.c_custkey(0x772eec410b10)]), range(MIN ; MAX)always true                                                                                                 |
+| Used Hint:                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|                                                                                                                                                                                    |
+|       NO_MERGE                                                                                                                                                                     |
+|   */                                                                                                                                                                               |
+| Qb name trace:                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$0208448F                                                                                                                                                  |
+|   stmt_id:2, SEL$2 > SEL$2F8A4177 > SEL$ED434F45 > SEL$ECB627EE                                                                                                                    |
+| Outline Data:                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                           |
+|       FULL(@"SEL$ECB627EE" "tpch_2024212936"."customer"@"SEL$2")                                                                                                                   |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                                      |
+|       PRED_DEDUCE(@"SEL$1")                                                                                                                                                        |
+|       PRED_DEDUCE(@"SEL$2F8A4177")                                                                                                                                                 |
+|       PROJECT_PRUNE(@"SEL$ED434F45")                                                                                                                                               |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                         |
+|       END_OUTLINE_DATA                                                                                                                                                             |
+|   */                                                                                                                                                                               |
+| Optimization Info:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   customer:                                                                                                                                                                        |
+|       table_rows:30000                                                                                                                                                             |
+|       physical_range_rows:30000                                                                                                                                                    |
+|       logical_range_rows:30000                                                                                                                                                     |
+|       index_back_rows:0                                                                                                                                                            |
+|       output_rows:555                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                  |
+|       dop_method:Table DOP                                                                                                                                                         |
+|       avaiable_index_name:[customer]                                                                                                                                               |
+|       stats version:1794905335238483                                                                                                                                               |
+|       dynamic sampling level:0                                                                                                                                                     |
+|   Plan Type:                                                                                                                                                                       |
+|       LOCAL                                                                                                                                                                        |
+|   Note:                                                                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+55 rows in set (0.007 sec)
+
+--------------
+EXPLAIN EXTENDED WITH v AS (SELECT /*+ NO_MERGE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING')
+        SELECT c_name, c_phone FROM v WHERE c_acctbal > 9000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                                              |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                              |
+| -----------------------------------------------------                                                                                                                              |
+| |0 |SUBPLAN SCAN     |v       |556     |1600        |                                                                                                                              |
+| |1 |└─TABLE FULL SCAN|customer|556     |1598        |                                                                                                                              |
+| =====================================================                                                                                                                              |
+| Outputs & filters:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   0 - output([v.c_name(0x772f03448ec0)], [v.c_phone(0x772f034494c0)]), filter(nil), rowset=256                                                                                     |
+|       access([v.c_name(0x772f03448ec0)], [v.c_phone(0x772f034494c0)])                                                                                                              |
+|   1 - output([customer.c_name(0x772f03411480)], [customer.c_phone(0x772f03411a80)]), filter([customer.c_acctbal(0x772f03412080) > cast(9000, DECIMAL(4,                            |
+|       0))(0x772f03448050)(0x772f0344c640)], [customer.c_mktsegment(0x772f034105f0) = 'BUILDING'(0x772f0340fea0)]), rowset=256                                                      |
+|       access([customer.c_mktsegment(0x772f034105f0)], [customer.c_name(0x772f03411480)], [customer.c_phone(0x772f03411a80)], [customer.c_acctbal(0x772f03412080)]), partitions(p0) |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                            |
+|       range_key([customer.c_custkey(0x772f03410e80)]), range(MIN ; MAX)always true                                                                                                 |
+| Used Hint:                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|                                                                                                                                                                                    |
+|       NO_MERGE                                                                                                                                                                     |
+|   */                                                                                                                                                                               |
+| Qb name trace:                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$0208448F                                                                                                                                                  |
+|   stmt_id:2, SEL$2 > SEL$E02A8D2F > SEL$F7F32BB7 > SEL$ED434F45 > SEL$ECB627EE                                                                                                     |
+| Outline Data:                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                           |
+|       FULL(@"SEL$ECB627EE" "tpch_2024212936"."customer"@"SEL$2")                                                                                                                   |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                                      |
+|       INLINE(@"SEL$E02A8D2F")                                                                                                                                                      |
+|       PRED_DEDUCE(@"SEL$1")                                                                                                                                                        |
+|       PRED_DEDUCE(@"SEL$F7F32BB7")                                                                                                                                                 |
+|       PROJECT_PRUNE(@"SEL$ED434F45")                                                                                                                                               |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                         |
+|       END_OUTLINE_DATA                                                                                                                                                             |
+|   */                                                                                                                                                                               |
+| Optimization Info:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   customer:                                                                                                                                                                        |
+|       table_rows:30000                                                                                                                                                             |
+|       physical_range_rows:30000                                                                                                                                                    |
+|       logical_range_rows:30000                                                                                                                                                     |
+|       index_back_rows:0                                                                                                                                                            |
+|       output_rows:555                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                  |
+|       dop_method:Table DOP                                                                                                                                                         |
+|       avaiable_index_name:[customer]                                                                                                                                               |
+|       stats version:1794905335238483                                                                                                                                               |
+|       dynamic sampling level:0                                                                                                                                                     |
+|   Plan Type:                                                                                                                                                                       |
+|       LOCAL                                                                                                                                                                        |
+|   Note:                                                                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+56 rows in set (0.003 sec)
+
+--------------
+EXPLAIN EXTENDED WITH v AS (SELECT /*+ MATERIALIZE */ c_custkey, c_name, c_phone, c_acctbal FROM customer WHERE c_mktsegment = 'BUILDING')
+        SELECT c_name, c_phone FROM v WHERE c_acctbal > 9000
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                         |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                                                                      |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                      |
+| -------------------------------------------------------------                                                                                                                      |
+| |0 |TEMP TABLE TRANSFORMATION|        |556     |2372        |                                                                                                                      |
+| |1 |├─TEMP TABLE INSERT      |v       |556     |2371        |                                                                                                                      |
+| |2 |│ └─TABLE FULL SCAN      |customer|556     |2236        |                                                                                                                      |
+| |3 |└─TEMP TABLE ACCESS      |v       |556     |2           |                                                                                                                      |
+| =============================================================                                                                                                                      |
+| Outputs & filters:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   0 - output([v.c_name(0x772f56448ec0)], [v.c_phone(0x772f564494c0)]), filter(nil), rowset=256                                                                                     |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                                                         |
+|   2 - output([customer.c_name(0x772f564114a0)], [customer.c_phone(0x772f56411aa0)]), filter([customer.c_acctbal(0x772f564120a0) > cast(9000, DECIMAL(4,                            |
+|       0))(0x772f56448050)(0x772f5644c240)], [customer.c_mktsegment(0x772f56410610) = 'BUILDING'(0x772f5640fec0)]), rowset=256                                                      |
+|       access([customer.c_mktsegment(0x772f56410610)], [customer.c_name(0x772f564114a0)], [customer.c_phone(0x772f56411aa0)], [customer.c_acctbal(0x772f564120a0)]), partitions(p0) |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                            |
+|       range_key([customer.c_custkey(0x772f56410ea0)]), range(MIN ; MAX)always true                                                                                                 |
+|   3 - output([v.c_name(0x772f56448ec0)], [v.c_phone(0x772f564494c0)]), filter(nil), rowset=256                                                                                     |
+|       access([v.c_name(0x772f56448ec0)], [v.c_phone(0x772f564494c0)])                                                                                                              |
+| Used Hint:                                                                                                                                                                         |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|                                                                                                                                                                                    |
+|       MATERIALIZE                                                                                                                                                                  |
+|   */                                                                                                                                                                               |
+| Qb name trace:                                                                                                                                                                     |
+| -------------------------------------                                                                                                                                              |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                   |
+|   stmt_id:1, SEL$1 > SEL$0208448F                                                                                                                                                  |
+|   stmt_id:2, SEL$2 > SEL$E02A8D2F > SEL$ED434F45 > SEL$2316EBB6                                                                                                                    |
+| Outline Data:                                                                                                                                                                      |
+| -------------------------------------                                                                                                                                              |
+|   /*+                                                                                                                                                                              |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                           |
+|       FULL(@"SEL$2316EBB6" "tpch_2024212936"."customer"@"SEL$2")                                                                                                                   |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                                      |
+|       PRED_DEDUCE(@"SEL$1")                                                                                                                                                        |
+|       PRED_DEDUCE(@"SEL$E02A8D2F")                                                                                                                                                 |
+|       PROJECT_PRUNE(@"SEL$ED434F45")                                                                                                                                               |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                         |
+|       END_OUTLINE_DATA                                                                                                                                                             |
+|   */                                                                                                                                                                               |
+| Optimization Info:                                                                                                                                                                 |
+| -------------------------------------                                                                                                                                              |
+|   customer:                                                                                                                                                                        |
+|       table_rows:30000                                                                                                                                                             |
+|       physical_range_rows:30000                                                                                                                                                    |
+|       logical_range_rows:30000                                                                                                                                                     |
+|       index_back_rows:0                                                                                                                                                            |
+|       output_rows:555                                                                                                                                                              |
+|       table_dop:1                                                                                                                                                                  |
+|       dop_method:Table DOP                                                                                                                                                         |
+|       avaiable_index_name:[customer]                                                                                                                                               |
+|       stats version:1794905335238483                                                                                                                                               |
+|       dynamic sampling level:0                                                                                                                                                     |
+|   Plan Type:                                                                                                                                                                       |
+|       LOCAL                                                                                                                                                                        |
+|   Note:                                                                                                                                                                            |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                        |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+59 rows in set (0.008 sec)
+
+--------------
+-- 视图合并的 Outline：MERGE 类改写记录在 Outline Data 中
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT c_name, c_phone FROM e08_v_customer_building WHERE c_acctbal > 9000
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                      |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                             |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| ---------------------------------------------------                                                                                                             |
+| |0 |TABLE FULL SCAN|customer|556     |1598        |                                                                                                             |
+| ===================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                              |
+| -------------------------------------                                                                                                                           |
+|   0 - output([customer.c_name], [customer.c_phone]), filter([customer.c_acctbal > cast(9000, DECIMAL(4, 0))], [customer.c_mktsegment = 'BUILDING']), rowset=256 |
+|       access([customer.c_mktsegment], [customer.c_name], [customer.c_phone], [customer.c_acctbal]), partitions(p0)                                              |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                                                                              |
+| Outline Data:                                                                                                                                                   |
+| -------------------------------------                                                                                                                           |
+|   /*+                                                                                                                                                           |
+|       BEGIN_OUTLINE_DATA                                                                                                                                        |
+|       FULL(@"SEL$33582AE5" "tpch_2024212936"."customer"@"SEL$2")                                                                                                |
+|       PROJECT_PRUNE(@"SEL$2")                                                                                                                                   |
+|       MERGE(@"SEL$2F8A4177" > "SEL$1")                                                                                                                          |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                      |
+|       END_OUTLINE_DATA                                                                                                                                          |
+|   */                                                                                                                                                            |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+21 rows in set (0.003 sec)
+
+--------------
+-- ===== ③ WITH 被引用两次：2019 年第 1 季度营收最高的供应商（TPC-H Q15 形式，lineitem 全表扫描） =====
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 三种写法结果应相同（1 行）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+               FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey)
+SELECT supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.357 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+               FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey)
+SELECT supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.627 sec)
+
+--------------
+SELECT r.supplier_no, r.total_revenue
+  FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+          FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r
+ WHERE r.total_revenue = (SELECT MAX(r2.total_revenue)
+                            FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+                                    FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.307 sec)
+
+--------------
+EXPLAIN WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+               FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey)
+SELECT supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                    |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                                                                 |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                 |
+| -------------------------------------------------------------                                                                                                                 |
+| |0 |TEMP TABLE TRANSFORMATION|        |1       |99968       |                                                                                                                 |
+| |1 |├─TEMP TABLE INSERT      |rev     |2030    |99885       |                                                                                                                 |
+| |2 |│ └─HASH GROUP BY        |        |2030    |99694       |                                                                                                                 |
+| |3 |│   └─TABLE FULL SCAN    |lineitem|310973  |68274       |                                                                                                                 |
+| |4 |└─NESTED-LOOP JOIN       |        |1       |84          |                                                                                                                 |
+| |5 |  ├─SUBPLAN SCAN         |VIEW1   |1       |43          |                                                                                                                 |
+| |6 |  │ └─SCALAR GROUP BY    |        |1       |43          |                                                                                                                 |
+| |7 |  │   └─TEMP TABLE ACCESS|rev     |2030    |6           |                                                                                                                 |
+| |8 |  └─TEMP TABLE ACCESS    |rev     |2030    |6           |                                                                                                                 |
+| =============================================================                                                                                                                 |
+| Outputs & filters:                                                                                                                                                            |
+| -------------------------------------                                                                                                                                         |
+|   0 - output([rev.supplier_no], [rev.total_revenue]), filter(nil), rowset=256                                                                                                 |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                                                    |
+|   2 - output([lineitem.l_suppkey], [T_FUN_SUM(lineitem.l_extendedprice * cast(1, DECIMAL(1, 0)) - lineitem.l_discount)]), filter(nil), rowset=256                             |
+|       group([lineitem.l_suppkey]), agg_func([T_FUN_SUM(lineitem.l_extendedprice * cast(1, DECIMAL(1, 0)) - lineitem.l_discount)])                                             |
+|   3 - output([lineitem.l_suppkey], [lineitem.l_extendedprice], [lineitem.l_discount]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', |
+|        114, 17)], [cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)]), rowset=256                                                       |
+|       access([lineitem.l_shipdate], [lineitem.l_suppkey], [lineitem.l_extendedprice], [lineitem.l_discount]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                       |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                          |
+|   4 - output([rev.supplier_no], [rev.total_revenue]), filter(nil), rowset=256                                                                                                 |
+|       conds([rev.total_revenue = VIEW1.MAX(total_revenue)]), nl_params_(nil), use_batch=false                                                                                 |
+|   5 - output([VIEW1.MAX(total_revenue)]), filter(nil), rowset=256                                                                                                             |
+|       access([VIEW1.MAX(total_revenue)])                                                                                                                                      |
+|   6 - output([T_FUN_MAX(rev.total_revenue)]), filter(nil), rowset=256                                                                                                         |
+|       group(nil), agg_func([T_FUN_MAX(rev.total_revenue)])                                                                                                                    |
+|   7 - output([rev.total_revenue]), filter(nil), rowset=256                                                                                                                    |
+|       access([rev.total_revenue])                                                                                                                                             |
+|   8 - output([rev.total_revenue], [rev.supplier_no]), filter(nil), rowset=256                                                                                                 |
+|       access([rev.total_revenue], [rev.supplier_no])                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+34 rows in set (0.008 sec)
+
+--------------
+EXPLAIN EXTENDED WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+               FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey)
+SELECT supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                                                  |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                                                                                                               |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                                                                               |
+| -------------------------------------------------------------                                                                                                                                                               |
+| |0 |NESTED-LOOP JOIN         |        |1       |199471      |                                                                                                                                                               |
+| |1 |├─SUBPLAN SCAN           |VIEW1   |1       |99737       |                                                                                                                                                               |
+| |2 |│ └─SCALAR GROUP BY      |        |1       |99737       |                                                                                                                                                               |
+| |3 |│   └─SUBPLAN SCAN       |rev     |2030    |99700       |                                                                                                                                                               |
+| |4 |│     └─HASH GROUP BY    |        |2030    |99694       |                                                                                                                                                               |
+| |5 |│       └─TABLE FULL SCAN|lineitem|310973  |68274       |                                                                                                                                                               |
+| |6 |└─SUBPLAN SCAN           |rev     |2030    |99700       |                                                                                                                                                               |
+| |7 |  └─HASH GROUP BY        |        |2030    |99694       |                                                                                                                                                               |
+| |8 |    └─TABLE FULL SCAN    |lineitem|310973  |68274       |                                                                                                                                                               |
+| =============================================================                                                                                                                                                               |
+| Outputs & filters:                                                                                                                                                                                                          |
+| -------------------------------------                                                                                                                                                                                       |
+|   0 - output([rev.supplier_no(0x772f64253850)], [rev.total_revenue(0x772f64252f40)]), filter(nil), rowset=256                                                                                                               |
+|       conds([rev.total_revenue(0x772f64252f40) = VIEW1.MAX(total_revenue)(0x772f64294790)(0x772f642516e0)]), nl_params_(nil), use_batch=false                                                                               |
+|   1 - output([VIEW1.MAX(total_revenue)(0x772f64294790)]), filter(nil), rowset=256                                                                                                                                           |
+|       access([VIEW1.MAX(total_revenue)(0x772f64294790)])                                                                                                                                                                    |
+|   2 - output([T_FUN_MAX(rev.total_revenue(0x772f64252b30))(0x772f64252450)]), filter(nil), rowset=256                                                                                                                       |
+|       group(nil), agg_func([T_FUN_MAX(rev.total_revenue(0x772f64252b30))(0x772f64252450)])                                                                                                                                  |
+|   3 - output([rev.total_revenue(0x772f64252b30)]), filter(nil), rowset=256                                                                                                                                                  |
+|       access([rev.total_revenue(0x772f64252b30)])                                                                                                                                                                           |
+|   4 - output([T_FUN_SUM(lineitem.l_extendedprice(0x772f642151f0) * cast(1, DECIMAL(1, 0))(0x772f6421b4d0) - lineitem.l_discount(0x772f642154d0)(0x772f6421ac00)(0x772f6421a330))(0x772f64219f50)]), filter(nil), rowset=256 |
+|       group([lineitem.l_suppkey(0x772f64214f10)]), agg_func([T_FUN_SUM(lineitem.l_extendedprice(0x772f642151f0) * cast(1, DECIMAL(1, 0))(0x772f6421b4d0)                                                                    |
+|       - lineitem.l_discount(0x772f642154d0)(0x772f6421ac00)(0x772f6421a330))(0x772f64219f50)])                                                                                                                              |
+|   5 - output([lineitem.l_suppkey(0x772f64214f10)], [lineitem.l_extendedprice(0x772f642151f0)], [lineitem.l_discount(0x772f642154d0)]), filter([cast(lineitem.l_shipdate(0x772f64214c30),                                    |
+|        DATETIME(-1, -1))(0x772f64216070) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)(0x772f64216b90)(0x772f642157b0)], [cast(lineitem.l_shipdate(0x772f64214c30),                                                           |
+|        DATETIME(-1, -1))(0x772f64218440) < INTERNAL_FUNCTION('2019-04-01', 113, 17)(0x772f64218f60)(0x772f64217b80)]), rowset=256                                                                                           |
+|       access([lineitem.l_shipdate(0x772f64214c30)], [lineitem.l_suppkey(0x772f64214f10)], [lineitem.l_extendedprice(0x772f642151f0)], [lineitem.l_discount(0x772f642154d0)]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                                                                     |
+|       range_key([lineitem.l_orderkey(0x772f64214670)], [lineitem.l_linenumber(0x772f64214950)]), range(MIN,MIN ; MAX,MAX)always true                                                                                        |
+|   6 - output([rev.total_revenue(0x772f64252f40)], [rev.supplier_no(0x772f64253850)]), filter(nil), rowset=256                                                                                                               |
+|       access([rev.total_revenue(0x772f64252f40)], [rev.supplier_no(0x772f64253850)])                                                                                                                                        |
+|   7 - output([lineitem.l_suppkey(0x772f6424a3f0)], [T_FUN_SUM(lineitem.l_extendedprice(0x772f6424c1c0) * cast(1, DECIMAL(1, 0))(0x772f6424d5a0) - lineitem.l_discount(0x772f6424c4b0)(0x772f6424b310)(0x7                   |
+|       72f6424ba10))(0x772f6424a6e0)]), filter(nil), rowset=256                                                                                                                                                              |
+|       group([lineitem.l_suppkey(0x772f6424a3f0)]), agg_func([T_FUN_SUM(lineitem.l_extendedprice(0x772f6424c1c0) * cast(1, DECIMAL(1, 0))(0x772f6424d5a0)                                                                    |
+|       - lineitem.l_discount(0x772f6424c4b0)(0x772f6424b310)(0x772f6424ba10))(0x772f6424a6e0)])                                                                                                                              |
+|   8 - output([lineitem.l_suppkey(0x772f6424a3f0)], [lineitem.l_extendedprice(0x772f6424c1c0)], [lineitem.l_discount(0x772f6424c4b0)]), filter([cast(lineitem.l_shipdate(0x772f64211960),                                    |
+|        DATETIME(-1, -1))(0x772f64211ed0) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)(0x772f64254e20)(0x772f64211210)], [cast(lineitem.l_shipdate(0x772f64211960),                                                           |
+|        DATETIME(-1, -1))(0x772f64248a30) < INTERNAL_FUNCTION('2019-04-01', 113, 17)(0x772f64255a50)(0x772f64248050)]), rowset=256                                                                                           |
+|       access([lineitem.l_shipdate(0x772f64211960)], [lineitem.l_suppkey(0x772f6424a3f0)], [lineitem.l_extendedprice(0x772f6424c1c0)], [lineitem.l_discount(0x772f6424c4b0)]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                                                                     |
+|       range_key([lineitem.l_orderkey(0x772f64254620)], [lineitem.l_linenumber(0x772f64254900)]), range(MIN,MIN ; MAX,MAX)always true                                                                                        |
+| Used Hint:                                                                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                                                                       |
+|   /*+                                                                                                                                                                                                                       |
+|                                                                                                                                                                                                                             |
+|       INLINE                                                                                                                                                                                                                |
+|   */                                                                                                                                                                                                                        |
+| Qb name trace:                                                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                                                       |
+|   stmt_id:0, stmt_type:T_EXPLAIN                                                                                                                                                                                            |
+|   stmt_id:1, SEL$1 > SEL$F43E19A0                                                                                                                                                                                           |
+|   stmt_id:2, SEL$2 > SEL$E02A8D2F                                                                                                                                                                                           |
+|   stmt_id:3, SEL$3                                                                                                                                                                                                          |
+|   stmt_id:4, parent:SEL$2  > SEL$0F6186E5_1 > SEL$94F865DF                                                                                                                                                                  |
+| Outline Data:                                                                                                                                                                                                               |
+| -------------------------------------                                                                                                                                                                                       |
+|   /*+                                                                                                                                                                                                                       |
+|       BEGIN_OUTLINE_DATA                                                                                                                                                                                                    |
+|       LEADING(@"SEL$F43E19A0" ("VIEW1"@"SEL$1" "rev"@"SEL$1"))                                                                                                                                                              |
+|       USE_NL(@"SEL$F43E19A0" "rev"@"SEL$1")                                                                                                                                                                                 |
+|       USE_HASH_AGGREGATION(@"SEL$94F865DF")                                                                                                                                                                                 |
+|       FULL(@"SEL$94F865DF" "tpch_2024212936"."lineitem"@"SEL$2")                                                                                                                                                            |
+|       USE_HASH_AGGREGATION(@"SEL$E02A8D2F")                                                                                                                                                                                 |
+|       FULL(@"SEL$E02A8D2F" "tpch_2024212936"."lineitem"@"SEL$2")                                                                                                                                                            |
+|       INLINE(@"SEL$2")                                                                                                                                                                                                      |
+|       PROJECT_PRUNE(@"SEL$0F6186E5_1")                                                                                                                                                                                      |
+|       AGGR_FIRST_UNNEST(@"SEL$3")                                                                                                                                                                                           |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                                                                                                                                                  |
+|       END_OUTLINE_DATA                                                                                                                                                                                                      |
+|   */                                                                                                                                                                                                                        |
+| Optimization Info:                                                                                                                                                                                                          |
+| -------------------------------------                                                                                                                                                                                       |
+|   lineitem:                                                                                                                                                                                                                 |
+|       table_rows:1199969                                                                                                                                                                                                    |
+|       physical_range_rows:1199969                                                                                                                                                                                           |
+|       logical_range_rows:1199969                                                                                                                                                                                            |
+|       index_back_rows:0                                                                                                                                                                                                     |
+|       output_rows:310972                                                                                                                                                                                                    |
+|       table_dop:1                                                                                                                                                                                                           |
+|       dop_method:Table DOP                                                                                                                                                                                                  |
+|       avaiable_index_name:[lineitem]                                                                                                                                                                                        |
+|       stats version:1794905339789592                                                                                                                                                                                        |
+|       dynamic sampling level:0                                                                                                                                                                                              |
+|   lineitem:                                                                                                                                                                                                                 |
+|       table_rows:1199969                                                                                                                                                                                                    |
+|       physical_range_rows:1199969                                                                                                                                                                                           |
+|       logical_range_rows:1199969                                                                                                                                                                                            |
+|       index_back_rows:0                                                                                                                                                                                                     |
+|       output_rows:310972                                                                                                                                                                                                    |
+|       table_dop:1                                                                                                                                                                                                           |
+|       dop_method:Table DOP                                                                                                                                                                                                  |
+|       avaiable_index_name:[lineitem]                                                                                                                                                                                        |
+|       stats version:1794905339789592                                                                                                                                                                                        |
+|       dynamic sampling level:0                                                                                                                                                                                              |
+|   Plan Type:                                                                                                                                                                                                                |
+|       LOCAL                                                                                                                                                                                                                 |
+|   Note:                                                                                                                                                                                                                     |
+|       Degree of Parallelisim is 1 because of table property                                                                                                                                                                 |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+101 rows in set (0.010 sec)
+
+--------------
+EXPLAIN SELECT r.supplier_no, r.total_revenue
+  FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+          FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r
+ WHERE r.total_revenue = (SELECT MAX(r2.total_revenue)
+                            FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue
+                                    FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                    |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =================================================================                                                                                                             |
+| |ID|OPERATOR                 |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                             |
+| -----------------------------------------------------------------                                                                                                             |
+| |0 |TEMP TABLE TRANSFORMATION|            |1       |99968       |                                                                                                             |
+| |1 |├─TEMP TABLE INSERT      |TEMP1       |2030    |99885       |                                                                                                             |
+| |2 |│ └─HASH GROUP BY        |            |2030    |99694       |                                                                                                             |
+| |3 |│   └─TABLE FULL SCAN    |lineitem    |310973  |68274       |                                                                                                             |
+| |4 |└─NESTED-LOOP JOIN       |            |1       |84          |                                                                                                             |
+| |5 |  ├─SUBPLAN SCAN         |VIEW3       |1       |43          |                                                                                                             |
+| |6 |  │ └─SCALAR GROUP BY    |            |1       |43          |                                                                                                             |
+| |7 |  │   └─TEMP TABLE ACCESS|VIEW2(TEMP1)|2030    |6           |                                                                                                             |
+| |8 |  └─TEMP TABLE ACCESS    |VIEW1(TEMP1)|2030    |6           |                                                                                                             |
+| =================================================================                                                                                                             |
+| Outputs & filters:                                                                                                                                                            |
+| -------------------------------------                                                                                                                                         |
+|   0 - output([VIEW1.lineitem.l_suppkey], [VIEW1.SEL_1]), filter(nil), rowset=256                                                                                              |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                                                    |
+|   2 - output([T_FUN_SUM(lineitem.l_extendedprice * cast(1, DECIMAL(1, 0)) - lineitem.l_discount)], [lineitem.l_suppkey]), filter(nil), rowset=256                             |
+|       group([lineitem.l_suppkey]), agg_func([T_FUN_SUM(lineitem.l_extendedprice * cast(1, DECIMAL(1, 0)) - lineitem.l_discount)])                                             |
+|   3 - output([lineitem.l_suppkey], [lineitem.l_extendedprice], [lineitem.l_discount]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', |
+|        114, 17)], [cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2019-04-01', 113, 17)]), rowset=256                                                       |
+|       access([lineitem.l_shipdate], [lineitem.l_suppkey], [lineitem.l_extendedprice], [lineitem.l_discount]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                       |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                          |
+|   4 - output([VIEW1.lineitem.l_suppkey], [VIEW1.SEL_1]), filter(nil), rowset=256                                                                                              |
+|       conds([VIEW1.SEL_1 = VIEW3.MAX(r2.total_revenue)]), nl_params_(nil), use_batch=false                                                                                    |
+|   5 - output([VIEW3.MAX(r2.total_revenue)]), filter(nil), rowset=256                                                                                                          |
+|       access([VIEW3.MAX(r2.total_revenue)])                                                                                                                                   |
+|   6 - output([T_FUN_MAX(VIEW2.SEL_1)]), filter(nil), rowset=256                                                                                                               |
+|       group(nil), agg_func([T_FUN_MAX(VIEW2.SEL_1)])                                                                                                                          |
+|   7 - output([VIEW2.SEL_1]), filter(nil), rowset=256                                                                                                                          |
+|       access([VIEW2.SEL_1])                                                                                                                                                   |
+|   8 - output([VIEW1.SEL_1], [VIEW1.lineitem.l_suppkey]), filter(nil), rowset=256                                                                                              |
+|       access([VIEW1.SEL_1], [VIEW1.lineitem.l_suppkey])                                                                                                                       |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+34 rows in set (0.028 sec)
+
+--------------
+SELECT COUNT(*) AS q1_2019_lines FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01'
+--------------
+
++---------------+
+| q1_2019_lines |
++---------------+
+|         44989 |
++---------------+
+1 row in set (0.316 sec)
+
+--------------
+SELECT NOW() AS t22_end
+--------------
+
++---------------------+
+| t22_end             |
++---------------------+
+| 2026-11-17 16:58:57 |
++---------------------+
+1 row in set (0.001 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 16:58:57 +0800 | exit=0 | wall=3s | log=logs/exp08/t22_view_with.log

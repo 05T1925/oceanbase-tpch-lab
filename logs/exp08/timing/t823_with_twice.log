@@ -1,0 +1,303 @@
+-- run_sql.sh | start=2026-11-17 17:00:06 +0800 | sql=sql/exp08/timing/t823_with_twice.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t823_with_twice：2.2 加做：WITH 被引用两次（Q15 形式，2019 年第 1 季度营收最高的供应商，1 行）——自动物化 vs INLINE vs 写两遍子查询
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A WITH（自动 TEMP TABLE）；B WITH + INLINE（两次扫描 lineitem）；C 两个相同的派生表（优化器也会提取公共子查询并物化）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t823_with_twice.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:00:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.009 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221515718 |
++------------+
+1 row in set (0.001 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r0 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.347 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r0 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.675 sec)
+
+--------------
+SELECT /* T823-C r0 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.325 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r1 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.372 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r1 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.605 sec)
+
+--------------
+SELECT /* T823-C r1 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.320 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r2 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.327 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r2 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.641 sec)
+
+--------------
+SELECT /* T823-C r2 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.346 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r3 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.332 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r3 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.619 sec)
+
+--------------
+SELECT /* T823-C r3 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.307 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r4 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.324 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r4 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.641 sec)
+
+--------------
+SELECT /* T823-C r4 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.309 sec)
+
+--------------
+WITH rev AS (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-A r5 with_auto */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.331 sec)
+
+--------------
+WITH rev AS (SELECT /*+ INLINE */ l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) SELECT /* T823-B r5 with_inline */ supplier_no, total_revenue FROM rev WHERE total_revenue = (SELECT MAX(total_revenue) FROM rev)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.642 sec)
+
+--------------
+SELECT /* T823-C r5 two_subqueries */ r.supplier_no, r.total_revenue FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r WHERE r.total_revenue = (SELECT MAX(r2.total_revenue) FROM (SELECT l_suppkey AS supplier_no, SUM(l_extendedprice * (1 - l_discount)) AS total_revenue FROM lineitem WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2019-04-01' GROUP BY l_suppkey) r2)
+--------------
+
++-------------+---------------+
+| supplier_no | total_revenue |
++-------------+---------------+
+|         987 |  1585640.9814 |
++-------------+---------------+
+1 row in set (0.307 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T823', '-%')
+  ORDER BY request_time
+--------------
+
++--------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                     | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++--------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T823-A r0 with_auto      |    6336 |           0 |       346885 |       337999 |           1 |         1 |
+| T823-B r0 with_inline    |    6346 |           0 |       674399 |       656545 |           1 |         1 |
+| T823-C r0 two_subqueries |    6352 |           0 |       324436 |       310790 |           1 |         1 |
+| T823-A r1 with_auto      |    6336 |           1 |       371015 |       359551 |           1 |         1 |
+| T823-B r1 with_inline    |    6346 |           1 |       604939 |       604724 |           1 |         1 |
+| T823-C r1 two_subqueries |    6352 |           1 |       319648 |       318428 |           1 |         1 |
+| T823-A r2 with_auto      |    6336 |           1 |       326685 |       326543 |           1 |         1 |
+| T823-B r2 with_inline    |    6346 |           1 |       640474 |       640319 |           1 |         1 |
+| T823-C r2 two_subqueries |    6352 |           1 |       345925 |       342627 |           1 |         1 |
+| T823-A r3 with_auto      |    6336 |           1 |       331347 |       331148 |           1 |         1 |
+| T823-B r3 with_inline    |    6346 |           1 |       619019 |       618891 |           1 |         1 |
+| T823-C r3 two_subqueries |    6352 |           1 |       306519 |       306302 |           1 |         1 |
+| T823-A r4 with_auto      |    6336 |           1 |       323783 |       323658 |           1 |         1 |
+| T823-B r4 with_inline    |    6346 |           1 |       640300 |       640115 |           1 |         1 |
+| T823-C r4 two_subqueries |    6352 |           1 |       308640 |       308411 |           1 |         1 |
+| T823-A r5 with_auto      |    6336 |           1 |       330913 |       330770 |           1 |         1 |
+| T823-B r5 with_inline    |    6346 |           1 |       641721 |       641560 |           1 |         1 |
+| T823-C r5 two_subqueries |    6352 |           1 |       306463 |       306290 |           1 |         1 |
++--------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+18 rows in set (0.014 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:00:14 +0800 | exit=0 | wall=9s | log=logs/exp08/timing/t823_with_twice.log

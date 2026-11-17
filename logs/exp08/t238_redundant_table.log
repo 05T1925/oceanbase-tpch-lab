@@ -1,0 +1,458 @@
+-- run_sql.sh | start=2026-11-17 17:55:16 +0800 | sql=sql/exp08/t238_redundant_table.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:55:17 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 第 8 章 · 2.3.8 FROM 中存在多余的关系表（查询非最简）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 指导书：lineitem ⋈ orders 的 DISTINCT o_custkey（预期 19999）vs 多加 part 及 l_partkey = p_partkey。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 金表的外键：lineitem (l_partkey, l_suppkey) → partsupp、lineitem.l_orderkey → orders；lineitem 到 part 没有直接外键。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 三组对照（E3 / C9 方法）：
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ① 多余表 part（无直接外键）→ 预期不能消除；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ② 多余表 partsupp，按外键的两列连接 → 内连接由外键保证"每行恰好匹配一行"，可以消除？
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   ③ 同②但用无外键的副本 e08_lineitem（LIKE 不复制外键，E14；副本上也没有 CHECK，避免 E16）→ 不能消除；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ④ 同②但连接键写成 +0 → 阻止改写。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 计时：sql/exp08/timing/t8381_redundant.sql（DISTINCT 结果 19999 行，包成 COUNT + SUM）。
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.010 sec)
+
+--------------
+SELECT constraint_name, table_name, column_name, referenced_table_name, referenced_column_name
+  FROM information_schema.KEY_COLUMN_USAGE
+ WHERE table_schema = DATABASE() AND table_name IN ('lineitem', 'e08_lineitem') AND referenced_table_name IS NOT NULL
+ ORDER BY table_name, constraint_name, ordinal_position
+--------------
+
++----------------------+------------+-------------+-----------------------+------------------------+
+| constraint_name      | table_name | column_name | referenced_table_name | referenced_column_name |
++----------------------+------------+-------------+-----------------------+------------------------+
+| fk_lineitem_orders   | lineitem   | l_orderkey  | orders                | o_orderkey             |
+| fk_lineitem_partsupp | lineitem   | l_partkey   | partsupp              | ps_partkey             |
+| fk_lineitem_partsupp | lineitem   | l_suppkey   | partsupp              | ps_suppkey             |
++----------------------+------------+-------------+-----------------------+------------------------+
+3 rows in set (0.025 sec)
+
+--------------
+SELECT COUNT(*) AS checks_on_e08_lineitem FROM information_schema.TABLE_CONSTRAINTS WHERE table_schema = DATABASE() AND table_name = 'e08_lineitem' AND constraint_type = 'CHECK'
+--------------
+
++------------------------+
+| checks_on_e08_lineitem |
++------------------------+
+|                      0 |
++------------------------+
+1 row in set (0.050 sec)
+
+--------------
+-- 结果（五种写法都应为 19999）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'base' AS w, COUNT(*) AS n, SUM(o_custkey) AS s FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey) t
+UNION ALL
+SELECT 'plus_part', COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey) t
+UNION ALL
+SELECT 'plus_partsupp_fk', COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey) t
+UNION ALL
+SELECT 'e08_nofk_partsupp', COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp
+  WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey) t
+UNION ALL
+SELECT 'plus_partsupp_plus0', COUNT(*), SUM(o_custkey) FROM (SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey) t
+--------------
+
++---------------------+-------+-----------+
+| w                   | n     | s         |
++---------------------+-------+-----------+
+| base                | 19999 | 299971198 |
+| plus_part           | 19999 | 299971198 |
+| plus_partsupp_fk    | 19999 | 299971198 |
+| e08_nofk_partsupp   | 19999 | 299971198 |
+| plus_partsupp_plus0 | 19999 | 299971198 |
++---------------------+-------+-----------+
+5 rows in set (9.649 sec)
+
+--------------
+-- 计划
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =======================================================                                              |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                              |
+| -------------------------------------------------------                                              |
+| |0 |HASH DISTINCT      |        |19809   |227239      |                                              |
+| |1 |└─MERGE JOIN       |        |1173320 |125764      |                                              |
+| |2 |  ├─TABLE FULL SCAN|orders  |300000  |17456       |                                              |
+| |3 |  └─TABLE FULL SCAN|lineitem|1199969 |43468       |                                              |
+| =======================================================                                              |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       distinct([orders.o_custkey])                                                                   |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       equal_conds([lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                       |
+|       merge_directions([ASC])                                                                        |
+|   2 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                       |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                    |
+|   3 - output([lineitem.l_orderkey]), filter(nil), rowset=256                                         |
+|       access([lineitem.l_orderkey]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+23 rows in set (0.027 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM lineitem, orders, part
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =========================================================                                            |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| ---------------------------------------------------------                                            |
+| |0 |HASH DISTINCT        |        |19809   |393982      |                                            |
+| |1 |└─HASH JOIN          |        |1140640 |295243      |                                            |
+| |2 |  ├─TABLE FULL SCAN  |part    |40000   |1410        |                                            |
+| |3 |  └─MERGE JOIN       |        |1173320 |153533      |                                            |
+| |4 |    ├─TABLE FULL SCAN|orders  |300000  |17456       |                                            |
+| |5 |    └─TABLE FULL SCAN|lineitem|1199969 |71236       |                                            |
+| =========================================================                                            |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       distinct([orders.o_custkey])                                                                   |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       equal_conds([lineitem.l_partkey = part.p_partkey]), other_conds(nil)                           |
+|   2 - output([part.p_partkey]), filter(nil), rowset=256                                              |
+|       access([part.p_partkey]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                       |
+|   3 - output([orders.o_custkey], [lineitem.l_partkey]), filter(nil), rowset=256                      |
+|       equal_conds([lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                       |
+|       merge_directions([ASC])                                                                        |
+|   4 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                       |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                    |
+|   5 - output([lineitem.l_orderkey], [lineitem.l_partkey]), filter(nil), rowset=256                   |
+|       access([lineitem.l_orderkey], [lineitem.l_partkey]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+31 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =======================================================                                              |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                              |
+| -------------------------------------------------------                                              |
+| |0 |HASH DISTINCT      |        |19809   |227239      |                                              |
+| |1 |└─MERGE JOIN       |        |1173320 |125764      |                                              |
+| |2 |  ├─TABLE FULL SCAN|orders  |300000  |17456       |                                              |
+| |3 |  └─TABLE FULL SCAN|lineitem|1199969 |43468       |                                              |
+| =======================================================                                              |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       distinct([orders.o_custkey])                                                                   |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       equal_conds([lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                       |
+|       merge_directions([ASC])                                                                        |
+|   2 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                       |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                    |
+|   3 - output([lineitem.l_orderkey]), filter(nil), rowset=256                                         |
+|       access([lineitem.l_orderkey]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+23 rows in set (0.011 sec)
+
+--------------
+EXPLAIN OUTLINE SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey AND lineitem.l_suppkey = partsupp.ps_suppkey
+--------------
+
++----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                               |
++----------------------------------------------------------------------------------------------------------+
+| =======================================================                                                  |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                                  |
+| -------------------------------------------------------                                                  |
+| |0 |HASH DISTINCT      |        |19809   |227239      |                                                  |
+| |1 |└─MERGE JOIN       |        |1173320 |125764      |                                                  |
+| |2 |  ├─TABLE FULL SCAN|orders  |300000  |17456       |                                                  |
+| |3 |  └─TABLE FULL SCAN|lineitem|1199969 |43468       |                                                  |
+| =======================================================                                                  |
+| Outputs & filters:                                                                                       |
+| -------------------------------------                                                                    |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                                |
+|       distinct([orders.o_custkey])                                                                       |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                                |
+|       equal_conds([lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                           |
+|       merge_directions([ASC])                                                                            |
+|   2 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                           |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                    |
+|       is_index_back=false, is_global_index=false,                                                        |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                        |
+|   3 - output([lineitem.l_orderkey]), filter(nil), rowset=256                                             |
+|       access([lineitem.l_orderkey]), partitions(p0)                                                      |
+|       is_index_back=false, is_global_index=false,                                                        |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true     |
+| Outline Data:                                                                                            |
+| -------------------------------------                                                                    |
+|   /*+                                                                                                    |
+|       BEGIN_OUTLINE_DATA                                                                                 |
+|       USE_HASH_DISTINCT(@"SEL$D4F8F308")                                                                 |
+|       LEADING(@"SEL$D4F8F308" ("tpch_2024212936"."orders"@"SEL$1" "tpch_2024212936"."lineitem"@"SEL$1")) |
+|       USE_MERGE(@"SEL$D4F8F308" "tpch_2024212936"."lineitem"@"SEL$1")                                    |
+|       FULL(@"SEL$D4F8F308" "tpch_2024212936"."orders"@"SEL$1")                                           |
+|       FULL(@"SEL$D4F8F308" "tpch_2024212936"."lineitem"@"SEL$1")                                         |
+|       ELIMINATE_JOIN(@"SEL$1" "tpch_2024212936"."partsupp"@"SEL$1")                                      |
+|       OPTIMIZER_FEATURES_ENABLE('4.2.1.7')                                                               |
+|       END_OUTLINE_DATA                                                                                   |
+|   */                                                                                                     |
++----------------------------------------------------------------------------------------------------------+
+36 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM e08_lineitem, orders, partsupp
+  WHERE e08_lineitem.l_orderkey = orders.o_orderkey AND e08_lineitem.l_partkey = partsupp.ps_partkey AND e08_lineitem.l_suppkey = partsupp.ps_suppkey
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                       |
+| |ID|OPERATOR             |NAME        |EST.ROWS|EST.TIME(us)|                                                                       |
+| -------------------------------------------------------------                                                                       |
+| |0 |HASH DISTINCT        |            |19809   |608155      |                                                                       |
+| |1 |└─HASH JOIN          |            |1173320 |506680      |                                                                       |
+| |2 |  ├─TABLE FULL SCAN  |partsupp    |160000  |9642        |                                                                       |
+| |3 |  └─HASH JOIN        |            |1173320 |317491      |                                                                       |
+| |4 |    ├─TABLE FULL SCAN|orders      |300000  |17456       |                                                                       |
+| |5 |    └─TABLE FULL SCAN|e08_lineitem|1199969 |99115       |                                                                       |
+| =============================================================                                                                       |
+| Outputs & filters:                                                                                                                  |
+| -------------------------------------                                                                                               |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                                                           |
+|       distinct([orders.o_custkey])                                                                                                  |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                                                           |
+|       equal_conds([e08_lineitem.l_partkey = partsupp.ps_partkey], [e08_lineitem.l_suppkey = partsupp.ps_suppkey]), other_conds(nil) |
+|   2 - output([partsupp.ps_partkey], [partsupp.ps_suppkey]), filter(nil), rowset=256                                                 |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                                                          |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true                                  |
+|   3 - output([orders.o_custkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey]), filter(nil), rowset=256                       |
+|       equal_conds([e08_lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                                                  |
+|   4 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                                                      |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                                               |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                   |
+|   5 - output([e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey]), filter(nil), rowset=256                |
+|       access([e08_lineitem.l_orderkey], [e08_lineitem.l_partkey], [e08_lineitem.l_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([e08_lineitem.__pk_increment]), range(MIN ; MAX)always true                                                         |
++-------------------------------------------------------------------------------------------------------------------------------------+
+30 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey + 0 = partsupp.ps_partkey AND lineitem.l_suppkey + 0 = partsupp.ps_suppkey
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                       |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                                                       |
+| -------------------------------------------------------------                                                                       |
+| |0 |HASH DISTINCT            |        |2133    |316596      |                                                                       |
+| |1 |└─NESTED-LOOP JOIN       |        |2248    |316057      |                                                                       |
+| |2 |  ├─HASH JOIN            |        |2299    |274066      |                                                                       |
+| |3 |  │ ├─TABLE FULL SCAN    |partsupp|160000  |9642        |                                                                       |
+| |4 |  │ └─TABLE FULL SCAN    |lineitem|1199969 |99005       |                                                                       |
+| |5 |  └─DISTRIBUTED TABLE GET|orders  |1       |18          |                                                                       |
+| =============================================================                                                                       |
+| Outputs & filters:                                                                                                                  |
+| -------------------------------------                                                                                               |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                                                           |
+|       distinct([orders.o_custkey])                                                                                                  |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                                                           |
+|       conds(nil), nl_params_([lineitem.l_orderkey(:0)]), use_batch=true                                                             |
+|   2 - output([lineitem.l_orderkey]), filter(nil), rowset=256                                                                        |
+|       equal_conds([lineitem.l_partkey + 0 = partsupp.ps_partkey], [lineitem.l_suppkey + 0 = partsupp.ps_suppkey]), other_conds(nil) |
+|   3 - output([partsupp.ps_partkey], [partsupp.ps_suppkey]), filter(nil), rowset=256                                                 |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                                                          |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true                                  |
+|   4 - output([lineitem.l_orderkey], [lineitem.l_partkey], [lineitem.l_suppkey]), filter(nil), rowset=256                            |
+|       access([lineitem.l_orderkey], [lineitem.l_partkey], [lineitem.l_suppkey]), partitions(p0)                                     |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                |
+|   5 - output([orders.o_custkey]), filter(nil), rowset=256                                                                           |
+|       access([GROUP_ID], [orders.o_custkey]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false,                                                                                   |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX),                                                                             |
+|       range_cond([:0 = orders.o_orderkey])                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------+
+31 rows in set (0.004 sec)
+
+--------------
+-- 只按外键的一列连接 partsupp（l_partkey = ps_partkey）：每行会匹配 4 行（每个零件 4 家供应商），不能消除
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT DISTINCT orders.o_custkey FROM lineitem, orders, partsupp
+  WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = partsupp.ps_partkey
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =========================================================                                            |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| ---------------------------------------------------------                                            |
+| |0 |HASH DISTINCT        |        |19809   |811203      |                                            |
+| |1 |└─HASH JOIN          |        |4562559 |426028      |                                            |
+| |2 |  ├─TABLE FULL SCAN  |partsupp|160000  |5939        |                                            |
+| |3 |  └─MERGE JOIN       |        |1173320 |153533      |                                            |
+| |4 |    ├─TABLE FULL SCAN|orders  |300000  |17456       |                                            |
+| |5 |    └─TABLE FULL SCAN|lineitem|1199969 |71236       |                                            |
+| =========================================================                                            |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       distinct([orders.o_custkey])                                                                   |
+|   1 - output([orders.o_custkey]), filter(nil), rowset=256                                            |
+|       equal_conds([lineitem.l_partkey = partsupp.ps_partkey]), other_conds(nil)                      |
+|   2 - output([partsupp.ps_partkey]), filter(nil), rowset=256                                         |
+|       access([partsupp.ps_partkey]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true   |
+|   3 - output([orders.o_custkey], [lineitem.l_partkey]), filter(nil), rowset=256                      |
+|       equal_conds([lineitem.l_orderkey = orders.o_orderkey]), other_conds(nil)                       |
+|       merge_directions([ASC])                                                                        |
+|   4 - output([orders.o_orderkey], [orders.o_custkey]), filter(nil), rowset=256                       |
+|       access([orders.o_orderkey], [orders.o_custkey]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                    |
+|   5 - output([lineitem.l_orderkey], [lineitem.l_partkey]), filter(nil), rowset=256                   |
+|       access([lineitem.l_orderkey], [lineitem.l_partkey]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+31 rows in set (0.003 sec)
+
+--------------
+-- 不带 DISTINCT 的计数：多余的连接若改变行数就不是"多余"（part 按主键连接，每行恰好 1 行，行数不变）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'base' AS w, COUNT(*) AS n FROM lineitem, orders WHERE lineitem.l_orderkey = orders.o_orderkey
+UNION ALL
+SELECT 'plus_part', COUNT(*) FROM lineitem, orders, part WHERE lineitem.l_orderkey = orders.o_orderkey AND lineitem.l_partkey = part.p_partkey
+--------------
+
++-----------+---------+
+| w         | n       |
++-----------+---------+
+| base      | 1199969 |
+| plus_part | 1199969 |
++-----------+---------+
+2 rows in set (0.213 sec)
+
+--------------
+SELECT NOW() AS t238_end
+--------------
+
++---------------------+
+| t238_end            |
++---------------------+
+| 2026-11-17 17:55:27 |
++---------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:55:27 +0800 | exit=0 | wall=11s | log=logs/exp08/t238_redundant_table.log

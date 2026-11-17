@@ -1,0 +1,8 @@
+-- t21_save_json | 2026-11-17 16:56:25 +0800 | obclient -N -s -r 原样输出 EXPLAIN FORMAT=JSON
+$ EXPLAIN FORMAT = JSON SELECT p.p_partkey FROM part p, partsupp ps WHERE p.p_retailprice < 920 AND ps.ps_suppkey = 5 AND p.p_partkey = ps.ps_partkey  > logs/exp08/t21_q1_plan.json
+exit=0 bytes=468
+json ok: 顶层算子 'NESTED-LOOP JOIN ' EST.ROWS 79 EST.TIME(us) 9685
+$ EXPLAIN FORMAT = JSON SELECT c.c_name, c.c_phone FROM customer c, nation n WHERE c.c_acctbal < 1000 AND n.n_name = 'ALGERIA' AND c.c_nationkey = n.n_nationkey  > logs/exp08/t21_q2_plan.json
+exit=0 bytes=493
+json ok: 顶层算子 'HASH JOIN ' EST.ROWS 219 EST.TIME(us) 2128
+-- end 2026-11-17 16:56:28 +0800

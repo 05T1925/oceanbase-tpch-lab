@@ -1,0 +1,303 @@
+-- run_sql.sh | start=2026-11-17 17:13:32 +0800 | sql=sql/exp08/timing/t835_join_japan.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 8 章 · 计时组 t835_join_japan：2.3.2 加做：外表变大——日本 80 家供应商的明细（53831 行）汇总：HASH JOIN + 全表扫描 vs NL + 连接键索引
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- A e08_lineitem 自选（HASH JOIN）；B e08_lineitem 强制 NL + idx_e08_l_suppkey（每家供应商查一次索引，再回表取 l_extendedprice）；C 金表
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp08/timing/gen_timing.py 生成；运行：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/t835_join_japan.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:13:33 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.008 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 先清空本租户计划缓存（E23⑦：同形语句只差常量时共享第一次生成的计划）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+ALTER SYSTEM FLUSH PLAN CACHE
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221516515 |
++------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T835-A r0 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.177 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r0 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.174 sec)
+
+--------------
+SELECT /* T835-C r0 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.150 sec)
+
+--------------
+SELECT /* T835-A r1 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.154 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r1 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.256 sec)
+
+--------------
+SELECT /* T835-C r1 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.153 sec)
+
+--------------
+SELECT /* T835-A r2 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.230 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r2 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.223 sec)
+
+--------------
+SELECT /* T835-C r2 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.150 sec)
+
+--------------
+SELECT /* T835-A r3 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.150 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r3 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.180 sec)
+
+--------------
+SELECT /* T835-C r3 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.134 sec)
+
+--------------
+SELECT /* T835-A r4 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.173 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r4 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.153 sec)
+
+--------------
+SELECT /* T835-C r4 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.142 sec)
+
+--------------
+SELECT /* T835-A r5 e08_auto_hash */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.154 sec)
+
+--------------
+SELECT /*+ LEADING(n s l) USE_NL(l) INDEX(l idx_e08_l_suppkey) */ /* T835-B r5 e08_nl_index */ COUNT(*), SUM(l.l_extendedprice) FROM e08_lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (1.091 sec)
+
+--------------
+SELECT /* T835-C r5 gold_auto */ COUNT(*), SUM(l.l_extendedprice) FROM lineitem l, supplier s, nation n WHERE n.n_name = 'JAPAN' AND s.s_nationkey = n.n_nationkey AND l.l_suppkey = s.s_suppkey
+--------------
+
++----------+------------------------+
+| COUNT(*) | SUM(l.l_extendedprice) |
++----------+------------------------+
+|    53831 |          1916397306.21 |
++----------+------------------------+
+1 row in set (0.159 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒；plan_id 相同即同一个缓存计划，is_hit_plan=1 为命中缓存）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       plan_id, is_hit_plan, elapsed_time, execute_time, return_rows, plan_type
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T835', '-%')
+  ORDER BY request_time
+--------------
+
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| mark                    | plan_id | is_hit_plan | elapsed_time | execute_time | return_rows | plan_type |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+| T835-A r0 e08_auto_hash |    6790 |           0 |       176412 |       171598 |           1 |         1 |
+| T835-B r0 e08_nl_index  |    6791 |           0 |      1173229 |      1169747 |           1 |         1 |
+| T835-C r0 gold_auto     |    6795 |           0 |       149436 |       146447 |           1 |         1 |
+| T835-A r1 e08_auto_hash |    6790 |           1 |       153501 |       153350 |           1 |         1 |
+| T835-B r1 e08_nl_index  |    6791 |           1 |      1255510 |      1255350 |           1 |         1 |
+| T835-C r1 gold_auto     |    6795 |           1 |       152468 |       152304 |           1 |         1 |
+| T835-A r2 e08_auto_hash |    6790 |           1 |       230169 |       230027 |           1 |         1 |
+| T835-B r2 e08_nl_index  |    6791 |           1 |      1222693 |      1222592 |           1 |         1 |
+| T835-C r2 gold_auto     |    6795 |           1 |       149168 |       149057 |           1 |         1 |
+| T835-A r3 e08_auto_hash |    6790 |           1 |       149604 |       149416 |           1 |         1 |
+| T835-B r3 e08_nl_index  |    6791 |           1 |      1179453 |      1179318 |           1 |         1 |
+| T835-C r3 gold_auto     |    6795 |           1 |       133945 |       133823 |           1 |         1 |
+| T835-A r4 e08_auto_hash |    6790 |           1 |       173030 |       172881 |           1 |         1 |
+| T835-B r4 e08_nl_index  |    6791 |           1 |      1152405 |      1152194 |           1 |         1 |
+| T835-C r4 gold_auto     |    6795 |           1 |       142121 |       141975 |           1 |         1 |
+| T835-A r5 e08_auto_hash |    6790 |           1 |       153317 |       153191 |           1 |         1 |
+| T835-B r5 e08_nl_index  |    6791 |           1 |      1090858 |      1090725 |           1 |         1 |
+| T835-C r5 gold_auto     |    6795 |           1 |       159175 |       159049 |           1 |         1 |
++-------------------------+---------+-------------+--------------+--------------+-------------+-----------+
+18 rows in set (0.036 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:13:42 +0800 | exit=0 | wall=10s | log=logs/exp08/timing/t835_join_japan.log

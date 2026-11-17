@@ -117,3 +117,21 @@ bash scripts/clean_copies.sh && bash scripts/check_gold.sh
 
 - 顺序有依赖：t2h 建出 `e07_orders` 供 T3 使用；t2c 建出 `e07_orders_y` 供 T2.4、T4 使用；计时组 t731～t733 要在 t3a 之后、t3e 之前跑，t734 要在 t3d 之后、t3e 之前跑，t741 / t742 在 t4a 之后、t4e 之前跑。
 - 计时文件开头会 `ALTER SYSTEM FLUSH PLAN CACHE`（只清 test 租户的计划缓存）；t3g / t3h 也会清。
+
+## 第 8 章查询优化实验（P7）复现
+
+```bash
+cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"
+bash scripts/run_sql.sh sql/exp08/t0_stats_before.sql          # 金表统计信息现状（只读）
+bash scripts/run_sql.sh sql/exp08/t0_stats_compare.sql         # e08_customer / e08_nation：有无统计信息对照
+bash scripts/run_sql.sh sql/exp08/t0_gather_gold_stats.sql     # 收集 8 张金表统计信息（P7 起保留）
+bash scripts/run_sql.sh sql/exp08/t0_copies.sql                # e08_lineitem（去主键）/ e08_supplier（去主键）/ e08_orders
+# 依次：t21 → t21_save_json.sh → t21b → t22 → t231 → t231b（再 bash sql/exp08/t231b_run_noc.sh）→ t232 → t232b → t233
+#       → t233f → t233g(-f) → t234 → t234b → t235a → t235b → t236 → t236d → t237 → t238（顺序有依赖：各节在 e08_lineitem 上增删索引）
+python sql/exp08/timing/gen_timing.py                          # 生成全部计时组；每组：bash sql/exp08/timing/run_timing.sh sql/exp08/timing/<组>.sql
+python sql/exp08/timing/parse_timing.py                        # → logs/exp08/timing_summary.md
+bash scripts/clean_copies.sh && bash scripts/check_gold.sh     # 金表统计信息保留
+```
+
+- 计时组与 SQL 小节的对应：T822/T823 在 t22 之后；T831/T832 在 t231 之后、t232 之前；T833～T836 在 t232 之后；T837 在 t233 之后；T838/T839 在 t233g 之后；T8341/T8342 任意时刻（只读金表）；T8351 在 t235a 之后、T8352 在 t235b 之后；T8361/T8362 在 t236 之后（T8362 约 10 分钟，后台运行）；T8363～T8381 在 t238 之前副本仍在时。
+- 每个计时文件开头 `ALTER SYSTEM FLUSH PLAN CACHE`（只清 test 租户）；重跑同一组时旧日志自动改名为 `*.superseded.log`。

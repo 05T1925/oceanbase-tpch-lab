@@ -1,0 +1,327 @@
+-- run_sql.sh | start=2026-11-17 17:54:44 +0800 | sql=sql/exp08/t237_union.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 17:54:46 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 第 8 章 · 2.3.7 UNION 与 UNION ALL（金表；两个要求都做）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (1) part 与 partsupp 的零件 key：UNION 40000 行 / UNION ALL 200000 行；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (2) customer 与 orders 的客户 key：UNION 30000 行 / UNION ALL 330000 行。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 两者结果不同（UNION 去重），不是"等价写法"；比较的是去重的代价。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- P2 Q5 发现"输入已按去重列有序时 UNION 不比 UNION ALL 慢"（notes/exp03）：(1) 两边都按 partkey 有序（part 主键、partsupp 主键前缀），
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- (2) 中 orders.o_custkey 无序，去重要 HASH。计时：sql/exp08/timing/t8371_union.sql（包成 COUNT + SUM，不把 20～33 万行传回客户端）。
+--------------
+
+Query OK, 0 rows affected (0.008 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.025 sec)
+
+--------------
+-- ===== (1) =====
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT 'union' AS w, COUNT(*) AS n, SUM(k) AS s FROM (SELECT p_partkey AS k FROM part UNION SELECT ps_partkey FROM partsupp) t
+UNION ALL
+SELECT 'union_all', COUNT(*), SUM(k) FROM (SELECT p_partkey AS k FROM part UNION ALL SELECT ps_partkey FROM partsupp) t
+--------------
+
++-----------+--------+------------+
+| w         | n      | s          |
++-----------+--------+------------+
+| union     |  40000 |  800020000 |
+| union_all | 200000 | 4000100000 |
++-----------+--------+------------+
+2 rows in set (0.111 sec)
+
+--------------
+EXPLAIN SELECT p_partkey FROM part UNION SELECT ps_partkey FROM partsupp
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ========================================================                                           |
+| |ID|OPERATOR            |NAME    |EST.ROWS|EST.TIME(us)|                                           |
+| --------------------------------------------------------                                           |
+| |0 |MERGE UNION DISTINCT|        |200000  |15855       |                                           |
+| |1 |├─TABLE FULL SCAN   |part    |40000   |1410        |                                           |
+| |2 |└─TABLE FULL SCAN   |partsupp|160000  |5939        |                                           |
+| ========================================================                                           |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                                                |
+|   1 - output([part.p_partkey]), filter(nil), rowset=256                                            |
+|       access([part.p_partkey]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                     |
+|   2 - output([partsupp.ps_partkey]), filter(nil), rowset=256                                       |
+|       access([partsupp.ps_partkey]), partitions(p0)                                                |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++----------------------------------------------------------------------------------------------------+
+18 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT p_partkey FROM part UNION ALL SELECT ps_partkey FROM partsupp
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| =====================================================                                              |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                              |
+| -----------------------------------------------------                                              |
+| |0 |UNION ALL        |        |200000  |7879        |                                              |
+| |1 |├─TABLE FULL SCAN|part    |40000   |1410        |                                              |
+| |2 |└─TABLE FULL SCAN|partsupp|160000  |5939        |                                              |
+| =====================================================                                              |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                                                |
+|   1 - output([part.p_partkey]), filter(nil), rowset=256                                            |
+|       access([part.p_partkey]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                     |
+|   2 - output([partsupp.ps_partkey]), filter(nil), rowset=256                                       |
+|       access([partsupp.ps_partkey]), partitions(p0)                                                |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++----------------------------------------------------------------------------------------------------+
+18 rows in set (0.004 sec)
+
+--------------
+-- ===== (2) =====
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'union' AS w, COUNT(*) AS n, SUM(k) AS s FROM (SELECT c_custkey AS k FROM customer UNION SELECT o_custkey FROM orders) t
+UNION ALL
+SELECT 'union_all', COUNT(*), SUM(k) FROM (SELECT c_custkey AS k FROM customer UNION ALL SELECT o_custkey FROM orders) t
+--------------
+
++-----------+--------+------------+
+| w         | n      | s          |
++-----------+--------+------------+
+| union     |  30000 |  450015000 |
+| union_all | 330000 | 4946615549 |
++-----------+--------+------------+
+2 rows in set (0.102 sec)
+
+--------------
+EXPLAIN SELECT c_custkey FROM customer UNION SELECT o_custkey FROM orders
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| =======================================================            |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|            |
+| -------------------------------------------------------            |
+| |0 |HASH UNION DISTINCT|        |330000  |93624       |            |
+| |1 |├─TABLE FULL SCAN  |customer|30000   |1165        |            |
+| |2 |└─TABLE FULL SCAN  |orders  |300000  |10514       |            |
+| =======================================================            |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                |
+|   1 - output([customer.c_custkey]), filter(nil), rowset=256        |
+|       access([customer.c_custkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true |
+|   2 - output([orders.o_custkey]), filter(nil), rowset=256          |
+|       access([orders.o_custkey]), partitions(p0)                   |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true  |
++--------------------------------------------------------------------+
+18 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT c_custkey FROM customer UNION ALL SELECT o_custkey FROM orders
+--------------
+
++--------------------------------------------------------------------+
+| Query Plan                                                         |
++--------------------------------------------------------------------+
+| =====================================================              |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|              |
+| -----------------------------------------------------              |
+| |0 |UNION ALL        |        |330000  |12552       |              |
+| |1 |├─TABLE FULL SCAN|customer|30000   |1165        |              |
+| |2 |└─TABLE FULL SCAN|orders  |300000  |10514       |              |
+| =====================================================              |
+| Outputs & filters:                                                 |
+| -------------------------------------                              |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                |
+|   1 - output([customer.c_custkey]), filter(nil), rowset=256        |
+|       access([customer.c_custkey]), partitions(p0)                 |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true |
+|   2 - output([orders.o_custkey]), filter(nil), rowset=256          |
+|       access([orders.o_custkey]), partitions(p0)                   |
+|       is_index_back=false, is_global_index=false,                  |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true  |
++--------------------------------------------------------------------+
+18 rows in set (0.006 sec)
+
+--------------
+-- 计时用的包装写法：集合运算部分的计划不变
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(k) FROM (SELECT p_partkey AS k FROM part UNION SELECT ps_partkey FROM partsupp) t
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ============================================================                                       |
+| |ID|OPERATOR                |NAME    |EST.ROWS|EST.TIME(us)|                                       |
+| ------------------------------------------------------------                                       |
+| |0 |SCALAR GROUP BY         |        |1       |23105       |                                       |
+| |1 |└─SUBPLAN SCAN          |t       |200000  |16385       |                                       |
+| |2 |  └─MERGE UNION DISTINCT|        |200000  |15855       |                                       |
+| |3 |    ├─TABLE FULL SCAN   |part    |40000   |1410        |                                       |
+| |4 |    └─TABLE FULL SCAN   |partsupp|160000  |5939        |                                       |
+| ============================================================                                       |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)]), filter(nil), rowset=256                          |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)])                                     |
+|   1 - output([t.k]), filter(nil), rowset=256                                                       |
+|       access([t.k])                                                                                |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                                                |
+|   3 - output([part.p_partkey]), filter(nil), rowset=256                                            |
+|       access([part.p_partkey]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                     |
+|   4 - output([partsupp.ps_partkey]), filter(nil), rowset=256                                       |
+|       access([partsupp.ps_partkey]), partitions(p0)                                                |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++----------------------------------------------------------------------------------------------------+
+24 rows in set (0.007 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(k) FROM (SELECT c_custkey AS k FROM customer UNION SELECT o_custkey FROM orders) t
+--------------
+
++---------------------------------------------------------------------------+
+| Query Plan                                                                |
++---------------------------------------------------------------------------+
+| ===========================================================               |
+| |ID|OPERATOR               |NAME    |EST.ROWS|EST.TIME(us)|               |
+| -----------------------------------------------------------               |
+| |0 |SCALAR GROUP BY        |        |1       |105586      |               |
+| |1 |└─SUBPLAN SCAN         |t       |330000  |94497       |               |
+| |2 |  └─HASH UNION DISTINCT|        |330000  |93624       |               |
+| |3 |    ├─TABLE FULL SCAN  |customer|30000   |1165        |               |
+| |4 |    └─TABLE FULL SCAN  |orders  |300000  |10514       |               |
+| ===========================================================               |
+| Outputs & filters:                                                        |
+| -------------------------------------                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)])            |
+|   1 - output([t.k]), filter(nil), rowset=256                              |
+|       access([t.k])                                                       |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                       |
+|   3 - output([customer.c_custkey]), filter(nil), rowset=256               |
+|       access([customer.c_custkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true        |
+|   4 - output([orders.o_custkey]), filter(nil), rowset=256                 |
+|       access([orders.o_custkey]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,                         |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true         |
++---------------------------------------------------------------------------+
+24 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*), SUM(k) FROM (SELECT c_custkey AS k FROM customer UNION ALL SELECT o_custkey FROM orders) t
+--------------
+
++---------------------------------------------------------------------------+
+| Query Plan                                                                |
++---------------------------------------------------------------------------+
+| =========================================================                 |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                 |
+| ---------------------------------------------------------                 |
+| |0 |SCALAR GROUP BY      |        |1       |24514       |                 |
+| |1 |└─SUBPLAN SCAN       |t       |330000  |13425       |                 |
+| |2 |  └─UNION ALL        |        |330000  |12552       |                 |
+| |3 |    ├─TABLE FULL SCAN|customer|30000   |1165        |                 |
+| |4 |    └─TABLE FULL SCAN|orders  |300000  |10514       |                 |
+| =========================================================                 |
+| Outputs & filters:                                                        |
+| -------------------------------------                                     |
+|   0 - output([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_COUNT(*)], [T_FUN_SUM(t.k)])            |
+|   1 - output([t.k]), filter(nil), rowset=256                              |
+|       access([t.k])                                                       |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                       |
+|   3 - output([customer.c_custkey]), filter(nil), rowset=256               |
+|       access([customer.c_custkey]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                         |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true        |
+|   4 - output([orders.o_custkey]), filter(nil), rowset=256                 |
+|       access([orders.o_custkey]), partitions(p0)                          |
+|       is_index_back=false, is_global_index=false,                         |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true         |
++---------------------------------------------------------------------------+
+24 rows in set (0.036 sec)
+
+--------------
+SELECT NOW() AS t237_end
+--------------
+
++---------------------+
+| t237_end            |
++---------------------+
+| 2026-11-17 17:54:46 |
++---------------------+
+1 row in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 17:54:46 +0800 | exit=0 | wall=2s | log=logs/exp08/t237_union.log
