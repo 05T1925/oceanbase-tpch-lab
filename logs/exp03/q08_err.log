@@ -1,0 +1,42 @@
+-- run_sql.sh | start=2026-11-17 10:51:14 +0800 | sql=sql/exp03/q08_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 3 章 · 查询 8（故意报错）：用原列名写 JOIN … USING —— 两表没有同名列，USING 无法使用
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp03/q08_err.sql（-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:51:15 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 预期报错：USING 里的列必须在两侧表中都存在
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+ERROR 1054 (42S22) at line 6: Unknown column 'l_orderkey' in 'from clause'
+--------------
+SELECT COUNT(*) FROM lineitem JOIN orders USING (l_orderkey)
+--------------
+
+--------------
+SELECT COUNT(*) FROM lineitem JOIN orders USING (o_orderkey)
+--------------
+
+Bye
+ERROR 1054 (42S22) at line 7: Unknown column 'o_orderkey' in 'from clause'
+-- run_sql.sh | end=2026-11-17 10:51:15 +0800 | exit=0 | wall=1s | log=logs/exp03/q08_err.log

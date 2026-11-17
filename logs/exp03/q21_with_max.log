@@ -1,0 +1,188 @@
+-- run_sql.sh | start=2026-11-17 10:59:09 +0800 | sql=sql/exp03/q21_with_max.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 21：WITH 临时视图 —— 零件供应数量最多的供应商 key 及其供应数量 —— 指导书 03 §2.3.7
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   "供应数量" 取 SUM(ps_availqty)（该供应商所有零件的可供数量之和）；"最多" = 等于最大值（并列全部列出）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q21_with_max.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:10 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ① 主答案：行数 + 前 20 个（预期 2000 家全部并列，total = 80）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+WITH s AS (SELECT ps_suppkey, SUM(ps_availqty) AS total FROM partsupp GROUP BY ps_suppkey)
+SELECT COUNT(*) AS suppliers_with_max, MIN(total) AS total_value FROM s WHERE total = (SELECT MAX(total) FROM s)
+--------------
+
++--------------------+-------------+
+| suppliers_with_max | total_value |
++--------------------+-------------+
+|               2000 |          80 |
++--------------------+-------------+
+1 row in set (0.053 sec)
+
+--------------
+WITH s AS (SELECT ps_suppkey, SUM(ps_availqty) AS total FROM partsupp GROUP BY ps_suppkey)
+SELECT ps_suppkey, total FROM s WHERE total = (SELECT MAX(total) FROM s) ORDER BY ps_suppkey LIMIT 20
+--------------
+
++------------+-------+
+| ps_suppkey | total |
++------------+-------+
+|          1 |    80 |
+|          2 |    80 |
+|          3 |    80 |
+|          4 |    80 |
+|          5 |    80 |
+|          6 |    80 |
+|          7 |    80 |
+|          8 |    80 |
+|          9 |    80 |
+|         10 |    80 |
+|         11 |    80 |
+|         12 |    80 |
+|         13 |    80 |
+|         14 |    80 |
+|         15 |    80 |
+|         16 |    80 |
+|         17 |    80 |
+|         18 |    80 |
+|         19 |    80 |
+|         20 |    80 |
++------------+-------+
+20 rows in set (0.031 sec)
+
+--------------
+-- ② 数据特征：ps_availqty 全为 1（A5），每家供应商恰好 80 行 → 每家 total 都是 80
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MIN(ps_availqty) AS min_availqty, MAX(ps_availqty) AS max_availqty, COUNT(*) AS rows_total FROM partsupp
+--------------
+
++--------------+--------------+------------+
+| min_availqty | max_availqty | rows_total |
++--------------+--------------+------------+
+|            1 |            1 |     160000 |
++--------------+--------------+------------+
+1 row in set (0.011 sec)
+
+--------------
+-- ③ 另一种理解"供应零件种类最多"（COUNT 而非 SUM）：同样全员并列 80
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+WITH k AS (SELECT ps_suppkey, COUNT(*) AS kinds FROM partsupp GROUP BY ps_suppkey)
+SELECT COUNT(*) AS suppliers_with_max_kinds, MIN(kinds) AS kinds FROM k WHERE kinds = (SELECT MAX(kinds) FROM k)
+--------------
+
++--------------------------+-------+
+| suppliers_with_max_kinds | kinds |
++--------------------------+-------+
+|                     2000 |    80 |
++--------------------------+-------+
+1 row in set (0.024 sec)
+
+--------------
+-- ④ 指导书写法：对每个供应商取 MAX(ps_availqty) 后全部列出——没有求"最多"，输出的是每家单个零件的最大可供量
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+WITH supnum AS (
+  SELECT s_suppkey, MAX(ps_availqty) AS quantity FROM supplier, part, partsupp
+   WHERE s_suppkey = ps_suppkey AND p_partkey = ps_partkey
+   GROUP BY s_suppkey)
+SELECT COUNT(*) AS guide_rows, MIN(quantity) AS min_q, MAX(quantity) AS max_q FROM supnum
+--------------
+
++------------+-------+-------+
+| guide_rows | min_q | max_q |
++------------+-------+-------+
+|       2000 |     1 |     1 |
++------------+-------+-------+
+1 row in set (0.018 sec)
+
+--------------
+-- ⑤ 执行计划（CTE s 被引用两次）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+WITH s AS (SELECT ps_suppkey, SUM(ps_availqty) AS total FROM partsupp GROUP BY ps_suppkey)
+SELECT ps_suppkey, total FROM s WHERE total = (SELECT MAX(total) FROM s)
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| =============================================================                                      |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                      |
+| -------------------------------------------------------------                                      |
+| |0 |TEMP TABLE TRANSFORMATION|        |2       |25039       |                                      |
+| |1 |├─TEMP TABLE INSERT      |s       |100     |25034       |                                      |
+| |2 |│ └─HASH GROUP BY        |        |100     |25028       |                                      |
+| |3 |│   └─TABLE FULL SCAN    |partsupp|160000  |9140        |                                      |
+| |4 |└─NESTED-LOOP JOIN       |        |2       |5           |                                      |
+| |5 |  ├─SUBPLAN SCAN         |VIEW1   |1       |3           |                                      |
+| |6 |  │ └─SCALAR GROUP BY    |        |1       |3           |                                      |
+| |7 |  │   └─TEMP TABLE ACCESS|s       |100     |1           |                                      |
+| |8 |  └─TEMP TABLE ACCESS    |s       |100     |1           |                                      |
+| =============================================================                                      |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([s.ps_suppkey], [s.total]), filter(nil), rowset=256                                   |
+|   1 - output(nil), filter(nil), rowset=256                                                         |
+|   2 - output([partsupp.ps_suppkey], [T_FUN_SUM(partsupp.ps_availqty)]), filter(nil), rowset=256    |
+|       group([partsupp.ps_suppkey]), agg_func([T_FUN_SUM(partsupp.ps_availqty)])                    |
+|   3 - output([partsupp.ps_suppkey], [partsupp.ps_availqty]), filter(nil), rowset=256               |
+|       access([partsupp.ps_suppkey], [partsupp.ps_availqty]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   4 - output([s.ps_suppkey], [s.total]), filter(nil), rowset=256                                   |
+|       conds([s.total = VIEW1.MAX(total)]), nl_params_(nil), use_batch=false                        |
+|   5 - output([VIEW1.MAX(total)]), filter(nil), rowset=256                                          |
+|       access([VIEW1.MAX(total)])                                                                   |
+|   6 - output([T_FUN_MAX(s.total)]), filter(nil), rowset=256                                        |
+|       group(nil), agg_func([T_FUN_MAX(s.total)])                                                   |
+|   7 - output([s.total]), filter(nil), rowset=256                                                   |
+|       access([s.total])                                                                            |
+|   8 - output([s.total], [s.ps_suppkey]), filter(nil), rowset=256                                   |
+|       access([s.total], [s.ps_suppkey])                                                            |
++----------------------------------------------------------------------------------------------------+
+33 rows in set (0.007 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:10 +0800 | exit=0 | wall=1s | log=logs/exp03/q21_with_max.log

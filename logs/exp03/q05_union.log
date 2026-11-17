@@ -1,0 +1,434 @@
+-- run_sql.sh | start=2026-11-17 11:07:02 +0800 | sql=sql/exp03/q05_union.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 5：UNION 与 UNION ALL —— 指导书 03 §2.3.3
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   条件：(1) 发货日期早于 2016-01-01，或 (2) 数量大于 100（l_quantity 最大 50 → 分支 2 恒为空，基线 A7）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 计时另见 sql/exp03/timing/t05_union.sql。运行：bash scripts/run_sql.sh sql/exp03/q05_union.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:07:03 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 两个分支各自的行数与不同订单数（预期：151587 行 / 41621 单；0 行）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'branch1_ship_lt_2016' AS branch, COUNT(*) AS n_rows, COUNT(DISTINCT l_orderkey) AS n_orders
+  FROM lineitem WHERE l_shipdate < '2016-01-01'
+UNION ALL
+SELECT 'branch2_qty_gt_100', COUNT(*), COUNT(DISTINCT l_orderkey)
+  FROM lineitem WHERE l_quantity > 100
+--------------
+
++----------------------+--------+----------+
+| branch               | n_rows | n_orders |
++----------------------+--------+----------+
+| branch1_ship_lt_2016 | 151587 |    41621 |
+| branch2_qty_gt_100   |      0 |        0 |
++----------------------+--------+----------+
+2 rows in set (0.357 sec)
+
+--------------
+SELECT MAX(l_quantity) AS max_quantity FROM lineitem
+--------------
+
++--------------+
+| max_quantity |
++--------------+
+|        50.00 |
++--------------+
+1 row in set (0.040 sec)
+
+--------------
+-- ② UNION ALL：行数（预期 151587 = 分支 1 行数 + 0）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS union_all_rows FROM (
+  SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION ALL
+  SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+) t
+--------------
+
++----------------+
+| union_all_rows |
++----------------+
+|         151587 |
++----------------+
+1 row in set (0.234 sec)
+
+--------------
+-- ③ UNION：行数（预期 41621）。分支 2 为空，仍比 UNION ALL 少 10 万多行 →
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    UNION 的去重作用于整个结果集（同一分支内部的重复 l_orderkey 也被去掉），不只是"两个分支之间"
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS union_rows FROM (
+  SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION
+  SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+) t
+--------------
+
++------------+
+| union_rows |
++------------+
+|      41621 |
++------------+
+1 row in set (0.187 sec)
+
+--------------
+-- ④ 两种写法的前 20 行（原句无 ORDER BY；这里加 ORDER BY 只为展示稳定）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+UNION ALL
+SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+ORDER BY l_orderkey LIMIT 20
+--------------
+
++------------+
+| l_orderkey |
++------------+
+|          6 |
+|         37 |
+|         37 |
+|         37 |
+|        128 |
+|        129 |
+|        129 |
+|        130 |
+|        130 |
+|        130 |
+|        130 |
+|        130 |
+|        134 |
+|        134 |
+|        134 |
+|        134 |
+|        134 |
+|        134 |
+|        164 |
+|        164 |
++------------+
+20 rows in set (0.114 sec)
+
+--------------
+SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+UNION
+SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+ORDER BY l_orderkey LIMIT 20
+--------------
+
++------------+
+| l_orderkey |
++------------+
+|          6 |
+|         37 |
+|        128 |
+|        129 |
+|        130 |
+|        134 |
+|        164 |
+|        194 |
+|        292 |
+|        293 |
+|        322 |
+|        324 |
+|        384 |
+|        421 |
+|        481 |
+|        487 |
+|        549 |
+|        612 |
+|        614 |
+|        615 |
++------------+
+20 rows in set (0.075 sec)
+
+--------------
+-- ⑤ 等价性：UNION 的结果 = 分支 1 的 DISTINCT l_orderkey（行数 + 校验和）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'union' AS w, COUNT(*) AS n, SUM(CRC32(l_orderkey)) AS crc FROM (
+  SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION
+  SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+UNION ALL
+SELECT 'distinct_branch1', COUNT(*), SUM(CRC32(l_orderkey)) FROM (
+  SELECT DISTINCT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01') t
+--------------
+
++------------------+-------+----------------+
+| w                | n     | crc            |
++------------------+-------+----------------+
+| union            | 41621 | 89300474266517 |
+| distinct_branch1 | 41621 | 89300474266517 |
++------------------+-------+----------------+
+2 rows in set (0.438 sec)
+
+--------------
+-- ⑥ 执行计划：UNION ALL 只是拼接；UNION 多一个去重算子（HASH UNION / MERGE UNION 一类）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN
+SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+UNION ALL
+SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                        |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                             |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                                                                             |
+| -----------------------------------------------------                                                                                             |
+| |0 |UNION ALL        |        |239994  |101930      |                                                                                             |
+| |1 |├─TABLE FULL SCAN|lineitem|119997  |47089       |                                                                                             |
+| |2 |└─TABLE FULL SCAN|lineitem|119997  |54206       |                                                                                             |
+| =====================================================                                                                                             |
+| Outputs & filters:                                                                                                                                |
+| -------------------------------------                                                                                                             |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                                                                                               |
+|   1 - output([lineitem.l_orderkey]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2016-01-01', 113, 17)]), rowset=256 |
+|       access([lineitem.l_orderkey], [lineitem.l_shipdate]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
+|   2 - output([lineitem.l_orderkey]), filter([lineitem.l_quantity > cast(100, DECIMAL(3, 0))]), rowset=256                                         |
+|       access([lineitem.l_orderkey], [lineitem.l_quantity]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+18 rows in set (0.003 sec)
+
+--------------
+EXPLAIN
+SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+UNION
+SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                        |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| ========================================================                                                                                          |
+| |ID|OPERATOR            |NAME    |EST.ROWS|EST.TIME(us)|                                                                                          |
+| --------------------------------------------------------                                                                                          |
+| |0 |MERGE UNION DISTINCT|        |239994  |117723      |                                                                                          |
+| |1 |├─TABLE FULL SCAN   |lineitem|119997  |54206       |                                                                                          |
+| |2 |└─TABLE FULL SCAN   |lineitem|119997  |47089       |                                                                                          |
+| ========================================================                                                                                          |
+| Outputs & filters:                                                                                                                                |
+| -------------------------------------                                                                                                             |
+|   0 - output([UNION([1])]), filter(nil), rowset=256                                                                                               |
+|   1 - output([lineitem.l_orderkey]), filter([lineitem.l_quantity > cast(100, DECIMAL(3, 0))]), rowset=256                                         |
+|       access([lineitem.l_orderkey], [lineitem.l_quantity]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
+|   2 - output([lineitem.l_orderkey]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2016-01-01', 113, 17)]), rowset=256 |
+|       access([lineitem.l_orderkey], [lineitem.l_shipdate]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+18 rows in set (0.003 sec)
+
+--------------
+-- ⑦ 计时组 t05 的 C/D 写法（外包 COUNT，只回传 1 行）的计划：确认外包后 UNION 的去重算子仍在、UNION ALL 仍是拼接
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM (
+  SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION ALL
+  SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                      |
++---------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                       |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                                                       |
+| ---------------------------------------------------------                                                                       |
+| |0 |SCALAR GROUP BY      |        |1       |101361      |                                                                       |
+| |1 |└─SUBPLAN SCAN       |t       |239994  |97011       |                                                                       |
+| |2 |  └─UNION ALL        |        |239994  |96376       |                                                                       |
+| |3 |    ├─TABLE FULL SCAN|lineitem|119997  |44312       |                                                                       |
+| |4 |    └─TABLE FULL SCAN|lineitem|119997  |51429       |                                                                       |
+| =========================================================                                                                       |
+| Outputs & filters:                                                                                                              |
+| -------------------------------------                                                                                           |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                         |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                    |
+|   1 - output(nil), filter(nil), rowset=256                                                                                      |
+|       access(nil)                                                                                                               |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                                                                             |
+|   3 - output([1]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2016-01-01', 113, 17)]), rowset=256 |
+|       access([lineitem.l_shipdate]), partitions(p0)                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                               |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                            |
+|   4 - output([1]), filter([lineitem.l_quantity > cast(100, DECIMAL(3, 0))]), rowset=256                                         |
+|       access([lineitem.l_quantity]), partitions(p0)                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                               |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                            |
++---------------------------------------------------------------------------------------------------------------------------------+
+24 rows in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM (
+  SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION
+  SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                        |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+| ============================================================                                                                                      |
+| |ID|OPERATOR                |NAME    |EST.ROWS|EST.TIME(us)|                                                                                      |
+| ------------------------------------------------------------                                                                                      |
+| |0 |SCALAR GROUP BY         |        |1       |122708      |                                                                                      |
+| |1 |└─SUBPLAN SCAN          |t       |239994  |118358      |                                                                                      |
+| |2 |  └─MERGE UNION DISTINCT|        |239994  |117723      |                                                                                      |
+| |3 |    ├─TABLE FULL SCAN   |lineitem|119997  |54206       |                                                                                      |
+| |4 |    └─TABLE FULL SCAN   |lineitem|119997  |47089       |                                                                                      |
+| ============================================================                                                                                      |
+| Outputs & filters:                                                                                                                                |
+| -------------------------------------                                                                                                             |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                           |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                      |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                        |
+|       access(nil)                                                                                                                                 |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                                                                                               |
+|   3 - output([lineitem.l_orderkey]), filter([lineitem.l_quantity > cast(100, DECIMAL(3, 0))]), rowset=256                                         |
+|       access([lineitem.l_orderkey], [lineitem.l_quantity]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
+|   4 - output([lineitem.l_orderkey]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2016-01-01', 113, 17)]), rowset=256 |
+|       access([lineitem.l_orderkey], [lineitem.l_shipdate]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                              |
++---------------------------------------------------------------------------------------------------------------------------------------------------+
+24 rows in set (0.003 sec)
+
+--------------
+-- ⑧ 对照（计时组 t05 的 E/F）：同样的条件，但输出无序列 l_suppkey —— 输入不再按输出列有序，UNION 需要另做去重
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS union_all_suppkey_rows FROM (
+  SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION ALL
+  SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
++------------------------+
+| union_all_suppkey_rows |
++------------------------+
+|                 151587 |
++------------------------+
+1 row in set (0.245 sec)
+
+--------------
+SELECT COUNT(*) AS union_suppkey_rows FROM (
+  SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION
+  SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
++--------------------+
+| union_suppkey_rows |
++--------------------+
+|               2000 |
++--------------------+
+1 row in set (0.461 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM (
+  SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01'
+  UNION
+  SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                       |
++--------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===========================================================                                                                                      |
+| |ID|OPERATOR               |NAME    |EST.ROWS|EST.TIME(us)|                                                                                      |
+| -----------------------------------------------------------                                                                                      |
+| |0 |SCALAR GROUP BY        |        |1       |172574      |                                                                                      |
+| |1 |└─SUBPLAN SCAN         |t       |239994  |168225      |                                                                                      |
+| |2 |  └─HASH UNION DISTINCT|        |239994  |167590      |                                                                                      |
+| |3 |    ├─TABLE FULL SCAN  |lineitem|119997  |47089       |                                                                                      |
+| |4 |    └─TABLE FULL SCAN  |lineitem|119997  |54206       |                                                                                      |
+| ===========================================================                                                                                      |
+| Outputs & filters:                                                                                                                               |
+| -------------------------------------                                                                                                            |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                                                          |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                                                                                                     |
+|   1 - output(nil), filter(nil), rowset=256                                                                                                       |
+|       access(nil)                                                                                                                                |
+|   2 - output([UNION([1])]), filter(nil), rowset=256                                                                                              |
+|   3 - output([lineitem.l_suppkey]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2016-01-01', 113, 17)]), rowset=256 |
+|       access([lineitem.l_shipdate], [lineitem.l_suppkey]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                             |
+|   4 - output([lineitem.l_suppkey]), filter([lineitem.l_quantity > cast(100, DECIMAL(3, 0))]), rowset=256                                         |
+|       access([lineitem.l_quantity], [lineitem.l_suppkey]), partitions(p0)                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                             |
++--------------------------------------------------------------------------------------------------------------------------------------------------+
+24 rows in set (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:07:05 +0800 | exit=0 | wall=3s | log=logs/exp03/q05_union.log

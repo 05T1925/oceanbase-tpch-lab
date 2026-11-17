@@ -1,0 +1,363 @@
+-- run_sql.sh | start=2026-11-17 10:50:52 +0800 | sql=sql/exp03/q08_join.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 8：实际到达日期 < 预计到达日期的订单 —— JOIN … ON / NATURAL JOIN / USING —— 指导书 03 §2.3.4
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   列出：订单 key、订单总价、下单日期、供应商姓名/地址/电话（明细级：每条符合条件的明细一行）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q08_join.sql（USING 原列名的报错演示见 q08_err.sql）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:50:53 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 主答案（JOIN … ON）：行数（预期 133613，基线 A9）与涉及的订单数
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS join_on_rows, COUNT(DISTINCT o.o_orderkey) AS distinct_orders
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey = o.o_orderkey
+  JOIN supplier s ON l.l_suppkey  = s.s_suppkey
+ WHERE l.l_receiptdate < l.l_commitdate
+--------------
+
++--------------+-----------------+
+| join_on_rows | distinct_orders |
++--------------+-----------------+
+|       133613 |          107531 |
++--------------+-----------------+
+1 row in set (0.214 sec)
+
+--------------
+-- ② 主答案前 20 行
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT o.o_orderkey, o.o_totalprice, o.o_orderdate, s.s_name, s.s_address, s.s_phone
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey = o.o_orderkey
+  JOIN supplier s ON l.l_suppkey  = s.s_suppkey
+ WHERE l.l_receiptdate < l.l_commitdate
+ ORDER BY o.o_orderkey, l.l_linenumber
+ LIMIT 20
+--------------
+
++------------+--------------+-------------+--------------------+------------+-----------------+
+| o_orderkey | o_totalprice | o_orderdate | s_name             | s_address  | s_phone         |
++------------+--------------+-------------+--------------------+------------+-----------------+
+|          1 |    181585.13 | 2019-01-02  | Supplier#000000741 | 0000000000 | 17-292-821-2297 |
+|          5 |    198603.73 | 2017-07-30  | Supplier#000001809 | 0000000000 | 30-463-470-6459 |
+|         32 |    222247.61 | 2018-07-16  | Supplier#000000011 | 0000000000 | 28-613-996-1505 |
+|         33 |     83484.38 | 2016-10-27  | Supplier#000001869 | 0000000000 | 31-431-165-3867 |
+|         35 |    174658.48 | 2018-10-23  | Supplier#000000122 | 0000000000 | 26-432-258-4986 |
+|         36 |     83979.37 | 2018-11-03  | Supplier#000000957 | 0000000000 | 33-616-674-6155 |
+|         37 |    149261.54 | 2015-06-04  | Supplier#000000359 | 0000000000 | 34-121-923-9858 |
+|         39 |    150879.93 | 2019-09-21  | Supplier#000000825 | 0000000000 | 30-486-346-1320 |
+|         65 |     77712.78 | 2018-03-18  | Supplier#000001281 | 0000000000 | 33-432-130-8820 |
+|         66 |     80001.93 | 2017-01-20  | Supplier#000001288 | 0000000000 | 16-646-464-8247 |
+|         70 |    358593.39 | 2016-12-18  | Supplier#000001737 | 0000000000 | 15-199-724-3432 |
+|         98 |    214101.33 | 2017-09-25  | Supplier#000001568 | 0000000000 | 22-726-915-2985 |
+|         99 |    214996.74 | 2017-03-13  | Supplier#000001625 | 0000000000 | 21-769-404-7617 |
+|        100 |    198797.26 | 2021-02-28  | Supplier#000001982 | 0000000000 | 24-307-672-7764 |
+|        129 |    151238.00 | 2015-11-20  | Supplier#000000878 | 0000000000 | 18-462-213-5795 |
+|        130 |    176613.75 | 2015-05-09  | Supplier#000001492 | 0000000000 | 34-345-702-5433 |
+|        133 |    141313.30 | 2020-11-29  | Supplier#000001011 | 0000000000 | 19-284-168-1725 |
+|        134 |     85072.11 | 2015-05-02  | Supplier#000001812 | 0000000000 | 12-711-700-2101 |
+|        160 |    139910.49 | 2019-12-20  | Supplier#000001162 | 0000000000 | 21-669-219-5577 |
+|        163 |    154353.54 | 2020-09-05  | Supplier#000001246 | 0000000000 | 25-726-260-4668 |
++------------+--------------+-------------+--------------------+------------+-----------------+
+20 rows in set (0.018 sec)
+
+--------------
+-- ③ 为什么不能直接 NATURAL JOIN：TPC-H 每列都带表前缀，三张表之间没有任何同名列
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT column_name, COUNT(*) AS tables_having_it
+  FROM information_schema.COLUMNS
+ WHERE table_schema = DATABASE() AND table_name IN ('lineitem', 'orders', 'supplier')
+ GROUP BY column_name HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.006 sec)
+
+--------------
+-- ④ NATURAL JOIN 在没有同名列时退化为笛卡尔积 —— 只在小表上用 COUNT 演示
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS region_natural_nation FROM region NATURAL JOIN nation      -- 5×25
+--------------
+
++-----------------------+
+| region_natural_nation |
++-----------------------+
+|                   125 |
++-----------------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT COUNT(*) AS nation_natural_supplier FROM nation NATURAL JOIN supplier  -- 25×2000
+--------------
+
++-------------------------+
+| nation_natural_supplier |
++-------------------------+
+|                   50000 |
++-------------------------+
+1 row in set (0.004 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM region NATURAL JOIN nation
+--------------
+
++---------------------------------------------------------------------+
+| Query Plan                                                          |
++---------------------------------------------------------------------+
+| ===============================================================     |
+| |ID|OPERATOR                     |NAME  |EST.ROWS|EST.TIME(us)|     |
+| ---------------------------------------------------------------     |
+| |0 |SCALAR GROUP BY              |      |1       |14          |     |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |      |125     |12          |     |
+| |2 |  ├─TABLE FULL SCAN          |region|5       |4           |     |
+| |3 |  └─MATERIAL                 |      |25      |5           |     |
+| |4 |    └─TABLE FULL SCAN        |nation|25      |5           |     |
+| ===============================================================     |
+| Outputs & filters:                                                  |
+| -------------------------------------                               |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256             |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                        |
+|   1 - output(nil), filter(nil), rowset=256                          |
+|       conds(nil), nl_params_(nil), use_batch=false                  |
+|   2 - output(nil), filter(nil), rowset=256                          |
+|       access(nil), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false,                   |
+|       range_key([region.r_regionkey]), range(MIN ; MAX)always true  |
+|   3 - output(nil), filter(nil), rowset=256                          |
+|   4 - output(nil), filter(nil), rowset=256                          |
+|       access(nil), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false,                   |
+|       range_key([nation.n_nationkey]), range(MIN ; MAX)always true  |
++---------------------------------------------------------------------+
+24 rows in set (0.003 sec)
+
+--------------
+--    若对三张大表 NATURAL JOIN：只看计划、绝不执行（估算行数是三表之积量级）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT o_orderkey FROM lineitem NATURAL JOIN orders NATURAL JOIN supplier
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| ==========================================================================                           |
+| |ID|OPERATOR                     |NAME    |EST.ROWS       |EST.TIME(us)  |                           |
+| --------------------------------------------------------------------------                           |
+| |0 |NESTED-LOOP JOIN CARTESIAN   |        |719981400000000|18059127783910|                           |
+| |1 |├─NESTED-LOOP JOIN CARTESIAN |        |600000000      |15060664      |                           |
+| |2 |│ ├─TABLE FULL SCAN          |orders  |300000         |10191         |                           |
+| |3 |│ └─MATERIAL                 |        |2000           |26            |                           |
+| |4 |│   └─TABLE FULL SCAN        |supplier|2000           |26            |                           |
+| |5 |└─MATERIAL                   |        |1199969        |12980         |                           |
+| |6 |  └─TABLE FULL SCAN          |lineitem|1199969        |12980         |                           |
+| ==========================================================================                           |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([orders.o_orderkey]), filter(nil), rowset=256                                           |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   1 - output([orders.o_orderkey]), filter(nil), rowset=256                                           |
+|       conds(nil), nl_params_(nil), use_batch=false                                                   |
+|   2 - output([orders.o_orderkey]), filter(nil), rowset=256                                           |
+|       access([orders.o_orderkey]), partitions(p0)                                                    |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                    |
+|   3 - output(nil), filter(nil), rowset=256                                                           |
+|   4 - output(nil), filter(nil), rowset=256                                                           |
+|       access(nil), partitions(p0)                                                                    |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                   |
+|   5 - output(nil), filter(nil), rowset=256                                                           |
+|   6 - output(nil), filter(nil), rowset=256                                                           |
+|       access(nil), partitions(p0)                                                                    |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
++------------------------------------------------------------------------------------------------------+
+31 rows in set (0.002 sec)
+
+--------------
+-- ⑤ NATURAL JOIN 的正确用法：先用派生表把连接列改成同名，再 NATURAL JOIN（语义 = 按同名列等值连接）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS natural_join_renamed_rows
+  FROM (SELECT l_orderkey AS okey, l_linenumber, l_suppkey AS skey, l_receiptdate, l_commitdate FROM lineitem) l
+  NATURAL JOIN (SELECT o_orderkey AS okey, o_totalprice, o_orderdate FROM orders) o
+  NATURAL JOIN (SELECT s_suppkey AS skey, s_name, s_address, s_phone FROM supplier) s
+ WHERE l_receiptdate < l_commitdate
+--------------
+
++---------------------------+
+| natural_join_renamed_rows |
++---------------------------+
+|                    133613 |
++---------------------------+
+1 row in set (0.155 sec)
+
+--------------
+-- ⑥ 同理 JOIN … USING（同名列）也可用
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS using_renamed_rows
+  FROM (SELECT l_orderkey AS okey, l_suppkey AS skey, l_receiptdate, l_commitdate FROM lineitem) l
+  JOIN (SELECT o_orderkey AS okey, o_totalprice, o_orderdate FROM orders) o USING (okey)
+  JOIN (SELECT s_suppkey AS skey, s_name, s_address, s_phone FROM supplier) s USING (skey)
+ WHERE l_receiptdate < l_commitdate
+--------------
+
++--------------------+
+| using_renamed_rows |
++--------------------+
+|             133613 |
++--------------------+
+1 row in set (0.150 sec)
+
+--------------
+-- ⑦ 等价性：JOIN … ON 与 NATURAL JOIN（改名后）结果的行数 + 校验和
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'join_on' AS w, COUNT(*) AS n,
+       SUM(CRC32(CONCAT_WS('|', o.o_orderkey, l.l_linenumber, o.o_totalprice, o.o_orderdate, s.s_name, s.s_address, s.s_phone))) AS crc
+  FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey JOIN supplier s ON l.l_suppkey = s.s_suppkey
+ WHERE l.l_receiptdate < l.l_commitdate
+UNION ALL
+SELECT 'natural_renamed', COUNT(*),
+       SUM(CRC32(CONCAT_WS('|', okey, l_linenumber, o_totalprice, o_orderdate, s_name, s_address, s_phone)))
+  FROM (SELECT l_orderkey AS okey, l_linenumber, l_suppkey AS skey, l_receiptdate, l_commitdate FROM lineitem) l
+  NATURAL JOIN (SELECT o_orderkey AS okey, o_totalprice, o_orderdate FROM orders) o
+  NATURAL JOIN (SELECT s_suppkey AS skey, s_name, s_address, s_phone FROM supplier) s
+ WHERE l_receiptdate < l_commitdate
+--------------
+
++-----------------+--------+-----------------+
+| w               | n      | crc             |
++-----------------+--------+-----------------+
+| join_on         | 133613 | 286362075426478 |
+| natural_renamed | 133613 | 286362075426478 |
++-----------------+--------+-----------------+
+2 rows in set (0.363 sec)
+
+--------------
+-- ⑧ 指导书原句（JOIN … ON 与逗号连接混写）也是正确的等值连接：行数应同为 133613
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS guide_rows
+  FROM lineitem t1 JOIN orders ON l_orderkey = o_orderkey, supplier
+ WHERE s_suppkey = t1.l_suppkey AND t1.l_receiptdate < t1.l_commitdate
+--------------
+
++------------+
+| guide_rows |
++------------+
+|     133613 |
++------------+
+1 row in set (0.148 sec)
+
+--------------
+-- ⑨ 主答案执行计划
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT o.o_orderkey, o.o_totalprice, o.o_orderdate, s.s_name, s.s_address, s.s_phone
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey = o.o_orderkey
+  JOIN supplier s ON l.l_suppkey  = s.s_suppkey
+ WHERE l.l_receiptdate < l.l_commitdate
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                       |
++----------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                              |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                                                              |
+| ---------------------------------------------------                                                                              |
+| |0 |HASH JOIN          |    |637926  |241922      |                                                                              |
+| |1 |├─TABLE FULL SCAN  |s   |2000    |117         |                                                                              |
+| |2 |└─MERGE JOIN       |    |654970  |166718      |                                                                              |
+| |3 |  ├─TABLE FULL SCAN|o   |300000  |19808       |                                                                              |
+| |4 |  └─TABLE FULL SCAN|l   |399990  |92958       |                                                                              |
+| ===================================================                                                                              |
+| Outputs & filters:                                                                                                               |
+| -------------------------------------                                                                                            |
+|   0 - output([o.o_orderkey], [o.o_totalprice], [o.o_orderdate], [s.s_name], [s.s_address], [s.s_phone]), filter(nil), rowset=256 |
+|       equal_conds([l.l_suppkey = s.s_suppkey]), other_conds(nil)                                                                 |
+|   1 - output([s.s_suppkey], [s.s_name], [s.s_address], [s.s_phone]), filter(nil), rowset=256                                     |
+|       access([s.s_suppkey], [s.s_name], [s.s_address], [s.s_phone]), partitions(p0)                                              |
+|       is_index_back=false, is_global_index=false,                                                                                |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                                                                      |
+|   2 - output([o.o_orderkey], [o.o_totalprice], [o.o_orderdate], [l.l_suppkey]), filter(nil), rowset=256                          |
+|       equal_conds([l.l_orderkey = o.o_orderkey]), other_conds(nil)                                                               |
+|       merge_directions([ASC])                                                                                                    |
+|   3 - output([o.o_orderkey], [o.o_totalprice], [o.o_orderdate]), filter(nil), rowset=256                                         |
+|       access([o.o_orderkey], [o.o_totalprice], [o.o_orderdate]), partitions(p0)                                                  |
+|       is_index_back=false, is_global_index=false,                                                                                |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                                                     |
+|   4 - output([l.l_orderkey], [l.l_suppkey]), filter([l.l_receiptdate < l.l_commitdate]), rowset=256                              |
+|       access([l.l_orderkey], [l.l_suppkey], [l.l_receiptdate], [l.l_commitdate]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                |
+|       range_key([l.l_orderkey], [l.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                           |
++----------------------------------------------------------------------------------------------------------------------------------+
+28 rows in set (0.010 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:50:54 +0800 | exit=0 | wall=2s | log=logs/exp03/q08_join.log

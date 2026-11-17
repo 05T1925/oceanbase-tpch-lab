@@ -1,0 +1,321 @@
+-- run_sql.sh | start=2026-11-17 10:52:09 +0800 | sql=sql/exp03/q11_algeria_agg.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 11：客户来自 ALGERIA、下单日期 2015-01-01～2015-02-02 的订单 —— 聚集函数 —— 指导书 03 §2.3.5
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q11_algeria_agg.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:52:10 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- (1) 最大 / 最小 / 平均数量（预期 50 / 1 / ≈25.4717；16659 行明细 / 4141 个订单）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT MAX(l.l_quantity) AS max_qty, MIN(l.l_quantity) AS min_qty, AVG(l.l_quantity) AS avg_qty,
+       COUNT(*) AS line_rows, COUNT(DISTINCT o.o_orderkey) AS orders
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey  = o.o_orderkey
+  JOIN customer c ON o.o_custkey   = c.c_custkey
+  JOIN nation   n ON c.c_nationkey = n.n_nationkey
+ WHERE n.n_name = 'ALGERIA'
+   AND o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+--------------
+
++---------+---------+-----------+-----------+--------+
+| max_qty | min_qty | avg_qty   | line_rows | orders |
++---------+---------+-----------+-----------+--------+
+|   50.00 |    1.00 | 25.471697 |     16659 |   4141 |
++---------+---------+-----------+-----------+--------+
+1 row in set (0.215 sec)
+
+--------------
+-- (1') 去掉 customer / nation 连接，只按日期筛：结果完全相同 →"客户来自 ALGERIA"不过滤任何行（全部客户都在 nation 0，A4）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MAX(l.l_quantity) AS max_qty, MIN(l.l_quantity) AS min_qty, AVG(l.l_quantity) AS avg_qty,
+       COUNT(*) AS line_rows, COUNT(DISTINCT o.o_orderkey) AS orders
+  FROM lineitem l
+  JOIN orders o ON l.l_orderkey = o.o_orderkey
+ WHERE o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+--------------
+
++---------+---------+-----------+-----------+--------+
+| max_qty | min_qty | avg_qty   | line_rows | orders |
++---------+---------+-----------+-----------+--------+
+|   50.00 |    1.00 | 25.471697 |     16659 |   4141 |
++---------+---------+-----------+-----------+--------+
+1 row in set (0.183 sec)
+
+--------------
+-- (2) 具有最大数量的订单明细：用 = (SELECT MAX …同条件)，并列的全部列出
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_with_max_qty, COUNT(DISTINCT l.l_orderkey) AS orders_with_max_qty
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey  = o.o_orderkey
+  JOIN customer c ON o.o_custkey   = c.c_custkey
+  JOIN nation   n ON c.c_nationkey = n.n_nationkey
+ WHERE n.n_name = 'ALGERIA'
+   AND o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+   AND l.l_quantity = (
+        SELECT MAX(l2.l_quantity)
+          FROM lineitem l2
+          JOIN orders   o2 ON l2.l_orderkey  = o2.o_orderkey
+          JOIN customer c2 ON o2.o_custkey   = c2.c_custkey
+          JOIN nation   n2 ON c2.c_nationkey = n2.n_nationkey
+         WHERE n2.n_name = 'ALGERIA'
+           AND o2.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02')
+--------------
+
++-------------------+---------------------+
+| rows_with_max_qty | orders_with_max_qty |
++-------------------+---------------------+
+|               336 |                 327 |
++-------------------+---------------------+
+1 row in set (0.362 sec)
+
+--------------
+SELECT l.l_orderkey, l.l_linenumber, l.l_quantity, l.l_shipdate, o.o_orderdate
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey  = o.o_orderkey
+  JOIN customer c ON o.o_custkey   = c.c_custkey
+  JOIN nation   n ON c.c_nationkey = n.n_nationkey
+ WHERE n.n_name = 'ALGERIA'
+   AND o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+   AND l.l_quantity = (
+        SELECT MAX(l2.l_quantity)
+          FROM lineitem l2
+          JOIN orders   o2 ON l2.l_orderkey  = o2.o_orderkey
+          JOIN customer c2 ON o2.o_custkey   = c2.c_custkey
+          JOIN nation   n2 ON c2.c_nationkey = n2.n_nationkey
+         WHERE n2.n_name = 'ALGERIA'
+           AND o2.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02')
+ ORDER BY l.l_orderkey, l.l_linenumber
+ LIMIT 20
+--------------
+
++------------+--------------+------------+------------+-------------+
+| l_orderkey | l_linenumber | l_quantity | l_shipdate | o_orderdate |
++------------+--------------+------------+------------+-------------+
+|       3011 |            2 |      50.00 | 2015-01-20 | 2015-01-14  |
+|       7107 |            4 |      50.00 | 2015-03-20 | 2015-01-05  |
+|       7107 |            6 |      50.00 | 2015-04-28 | 2015-01-05  |
+|       9253 |            6 |      50.00 | 2015-03-25 | 2015-01-31  |
+|      15557 |            1 |      50.00 | 2015-02-16 | 2015-01-30  |
+|      20742 |            1 |      50.00 | 2015-04-10 | 2015-01-01  |
+|      45447 |            1 |      50.00 | 2015-02-13 | 2015-01-27  |
+|      46243 |            6 |      50.00 | 2015-02-13 | 2015-01-25  |
+|      46852 |            2 |      50.00 | 2015-05-02 | 2015-01-29  |
+|      50433 |            1 |      50.00 | 2015-03-27 | 2015-01-20  |
+|      51424 |            3 |      50.00 | 2015-04-02 | 2015-01-10  |
+|      51648 |            6 |      50.00 | 2015-03-10 | 2015-01-02  |
+|      51970 |            3 |      50.00 | 2015-02-25 | 2015-01-12  |
+|      52516 |            4 |      50.00 | 2015-01-15 | 2015-01-06  |
+|      56455 |            2 |      50.00 | 2015-02-28 | 2015-01-24  |
+|      62051 |            1 |      50.00 | 2015-01-22 | 2015-01-10  |
+|      69632 |            1 |      50.00 | 2015-03-01 | 2015-01-05  |
+|      69796 |            1 |      50.00 | 2015-04-19 | 2015-01-16  |
+|      72901 |            3 |      50.00 | 2015-04-25 | 2015-01-06  |
+|      75045 |            3 |      50.00 | 2015-02-19 | 2015-01-09  |
++------------+--------------+------------+------------+-------------+
+20 rows in set (0.389 sec)
+
+--------------
+-- (2') 指导书写法 ORDER BY l_quantity DESC LIMIT 1：并列时只返回其中任意 1 行。连跑三次看返回的是哪一行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_quantity, l_shipdate, o_orderdate, l_orderkey, l_linenumber FROM lineitem, customer, nation, orders
+ WHERE lineitem.l_orderkey = orders.o_orderkey AND orders.o_custkey = customer.c_custkey
+   AND customer.c_nationkey = nation.n_nationkey AND nation.n_name = 'ALGERIA'
+   AND orders.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+ ORDER BY l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-01-20 | 2015-01-14  |       3011 |            2 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.237 sec)
+
+--------------
+SELECT l_quantity, l_shipdate, o_orderdate, l_orderkey, l_linenumber FROM lineitem, customer, nation, orders
+ WHERE lineitem.l_orderkey = orders.o_orderkey AND orders.o_custkey = customer.c_custkey
+   AND customer.c_nationkey = nation.n_nationkey AND nation.n_name = 'ALGERIA'
+   AND orders.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+ ORDER BY l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-01-20 | 2015-01-14  |       3011 |            2 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.221 sec)
+
+--------------
+-- 换一种等价写法（只改连接顺序与日期写法），观察 LIMIT 1 返回的行是否变化
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l.l_quantity, l.l_shipdate, o.o_orderdate, l.l_orderkey, l.l_linenumber
+  FROM orders o JOIN lineitem l ON l.l_orderkey = o.o_orderkey
+ WHERE o.o_orderdate >= '2015-01-01' AND o.o_orderdate <= '2015-02-02'
+ ORDER BY l.l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-01-20 | 2015-01-14  |       3011 |            2 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.250 sec)
+
+--------------
+-- (2'') 同一条 LIMIT 1 语句只改并行度（Hint 不改变语义）：并行扫描的到达顺序不同，返回的"那一行"随之变化
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT /*+ PARALLEL(2) */ l.l_quantity, l.l_shipdate, o.o_orderdate, l.l_orderkey, l.l_linenumber
+  FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+ WHERE o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+ ORDER BY l.l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-03-01 | 2015-01-05  |      69632 |            1 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.194 sec)
+
+--------------
+SELECT /*+ PARALLEL(4) */ l.l_quantity, l.l_shipdate, o.o_orderdate, l.l_orderkey, l.l_linenumber
+  FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+ WHERE o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+ ORDER BY l.l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-01-20 | 2015-01-14  |       3011 |            2 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.139 sec)
+
+--------------
+SELECT /*+ PARALLEL(8) */ l.l_quantity, l.l_shipdate, o.o_orderdate, l.l_orderkey, l.l_linenumber
+  FROM lineitem l JOIN orders o ON l.l_orderkey = o.o_orderkey
+ WHERE o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+ ORDER BY l.l_quantity DESC LIMIT 1
+--------------
+
++------------+------------+-------------+------------+--------------+
+| l_quantity | l_shipdate | o_orderdate | l_orderkey | l_linenumber |
++------------+------------+-------------+------------+--------------+
+|      50.00 | 2015-03-01 | 2015-01-05  |      69632 |            1 |
++------------+------------+-------------+------------+--------------+
+1 row in set (0.170 sec)
+
+--------------
+-- 执行计划（(1) 的四表连接）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT MAX(l.l_quantity), MIN(l.l_quantity), AVG(l.l_quantity)
+  FROM lineitem l
+  JOIN orders   o ON l.l_orderkey  = o.o_orderkey
+  JOIN customer c ON o.o_custkey   = c.c_custkey
+  JOIN nation   n ON c.c_nationkey = n.n_nationkey
+ WHERE n.n_name = 'ALGERIA'
+   AND o.o_orderdate BETWEEN '2015-01-01' AND '2015-02-02'
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                               |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ====================================================================                                                                                                     |
+| |ID|OPERATOR                            |NAME|EST.ROWS|EST.TIME(us)|                                                                                                     |
+| --------------------------------------------------------------------                                                                                                     |
+| |0 |SCALAR GROUP BY                     |    |1       |138569      |                                                                                                     |
+| |1 |└─HASH JOIN                         |    |230164  |123711      |                                                                                                     |
+| |2 |  ├─TABLE FULL SCAN                 |n   |2       |6           |                                                                                                     |
+| |3 |  └─HASH JOIN                       |    |232489  |97163       |                                                                                                     |
+| |4 |    ├─TABLE FULL SCAN               |c   |30000   |1717        |                                                                                                     |
+| |5 |    └─NESTED-LOOP JOIN              |    |105496  |73503       |                                                                                                     |
+| |6 |      ├─TABLE FULL SCAN             |o   |3001    |11042       |                                                                                                     |
+| |7 |      └─DISTRIBUTED TABLE RANGE SCAN|l   |36      |20          |                                                                                                     |
+| ====================================================================                                                                                                     |
+| Outputs & filters:                                                                                                                                                       |
+| -------------------------------------                                                                                                                                    |
+|   0 - output([T_FUN_MAX(l.l_quantity)], [T_FUN_MIN(l.l_quantity)], [T_FUN_SUM(l.l_quantity) / cast(T_FUN_COUNT(l.l_quantity), DECIMAL(20, 0))]), filter(nil), rowset=256 |
+|       group(nil), agg_func([T_FUN_MAX(l.l_quantity)], [T_FUN_MIN(l.l_quantity)], [T_FUN_SUM(l.l_quantity)], [T_FUN_COUNT(l.l_quantity)])                                 |
+|   1 - output([l.l_quantity]), filter(nil), rowset=256                                                                                                                    |
+|       equal_conds([c.c_nationkey = n.n_nationkey]), other_conds(nil)                                                                                                     |
+|   2 - output([n.n_nationkey]), filter([n.n_name = 'ALGERIA']), rowset=256                                                                                                |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                                                                                |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                        |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                                                                                            |
+|   3 - output([l.l_quantity], [c.c_nationkey]), filter(nil), rowset=256                                                                                                   |
+|       equal_conds([o.o_custkey = c.c_custkey]), other_conds(nil)                                                                                                         |
+|   4 - output([c.c_custkey], [c.c_nationkey]), filter(nil), rowset=256                                                                                                    |
+|       access([c.c_custkey], [c.c_nationkey]), partitions(p0)                                                                                                             |
+|       is_index_back=false, is_global_index=false,                                                                                                                        |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                                                                                                              |
+|   5 - output([l.l_quantity], [o.o_custkey]), filter(nil), rowset=256                                                                                                     |
+|       conds(nil), nl_params_([o.o_orderkey(:1)]), use_batch=true                                                                                                         |
+|   6 - output([o.o_orderkey], [o.o_custkey]), filter([cast(o.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2015-01-01', 114, 17)], [cast(o.o_orderdate,            |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2015-02-02', 112, 17)]), rowset=256                                                                                       |
+|       access([o.o_orderkey], [o.o_custkey], [o.o_orderdate]), partitions(p0)                                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                                  |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                                                                                             |
+|   7 - output([l.l_quantity]), filter(nil), rowset=256                                                                                                                    |
+|       access([GROUP_ID], [l.l_quantity]), partitions(p0)                                                                                                                 |
+|       is_index_back=false, is_global_index=false,                                                                                                                        |
+|       range_key([l.l_orderkey], [l.l_linenumber]), range(MIN ; MAX),                                                                                                     |
+|       range_cond([l.l_orderkey = :1])                                                                                                                                    |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+40 rows in set (0.023 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:52:12 +0800 | exit=0 | wall=4s | log=logs/exp03/q11_algeria_agg.log

@@ -1,0 +1,266 @@
+-- run_sql.sh | start=2026-11-17 11:10:38 +0800 | sql=sql/exp03/q27_update_join.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 27：用"2019 年之后交易"的预计到达日期替换实际到达日期（e03_lineitem；DML 顺序第 3 步）—— 指导书 03 §2.3.9
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   口径 A：交易 = 订单，"2019 年之后" = 下单日期 o_orderdate >= '2019-01-01'（与 Q15-2 把"2020 年之后"取为 >= 2020-01-01 一致）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   指导书答案用 o_orderdate >= '2020-01-01'（口径 B），与其 Q15-2 的读法不一致；按发货日期的口径 C 也一并给出规模
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   预期（基线 §3 03-Q27）：matched A 470931 / B 289715 / C 501616；changed A 467174 / B 287369 / C 497814
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q27_update_join.sql（前置：q24、q25）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:10:39 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 执行前：三种口径各自会匹配多少行、其中多少行原本就 receiptdate = commitdate（matched 与 changed 之差）
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT 'A_orderdate_ge_2019' AS caliber, COUNT(*) AS would_match, SUM(e.l_receiptdate <> e.l_commitdate) AS would_change
+  FROM e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey WHERE o.o_orderdate >= '2019-01-01'
+UNION ALL
+SELECT 'B_orderdate_ge_2020_guide', COUNT(*), SUM(e.l_receiptdate <> e.l_commitdate)
+  FROM e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey WHERE o.o_orderdate >= '2020-01-01'
+UNION ALL
+SELECT 'C_shipdate_ge_2019', COUNT(*), SUM(e.l_receiptdate <> e.l_commitdate)
+  FROM e03_lineitem e WHERE e.l_shipdate >= '2019-01-01'
+--------------
+
++---------------------------+-------------+--------------+
+| caliber                   | would_match | would_change |
++---------------------------+-------------+--------------+
+| A_orderdate_ge_2019       |      470931 |       467174 |
+| B_orderdate_ge_2020_guide |      289715 |       287369 |
+| C_shipdate_ge_2019        |      501616 |       497814 |
++---------------------------+-------------+--------------+
+3 rows in set (2.707 sec)
+
+--------------
+SELECT COUNT(*) AS rows_receipt_eq_commit_before FROM e03_lineitem WHERE l_receiptdate = l_commitdate
+--------------
+
++-------------------------------+
+| rows_receipt_eq_commit_before |
++-------------------------------+
+|                          9539 |
++-------------------------------+
+1 row in set (0.567 sec)
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_before, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++-------------------------+------------+
+| memstore_used_mb_before | freeze_cnt |
++-------------------------+------------+
+|                     320 |          3 |
++-------------------------+------------+
+1 row in set (0.003 sec)
+
+--------------
+EXPLAIN
+UPDATE e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+   SET e.l_receiptdate = e.l_commitdate
+ WHERE o.o_orderdate >= '2019-01-01'
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                             |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                    |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                                                                                                    |
+| ---------------------------------------------------                                                                                                                    |
+| |0 |UPDATE             |    |1187972 |9327276     |                                                                                                                    |
+| |1 |└─MERGE JOIN       |    |1187972 |339774      |                                                                                                                    |
+| |2 |  ├─TABLE FULL SCAN|o   |30001   |11776       |                                                                                                                    |
+| |3 |  └─TABLE FULL SCAN|e   |1199970 |286131      |                                                                                                                    |
+| ===================================================                                                                                                                    |
+| Outputs & filters:                                                                                                                                                     |
+| -------------------------------------                                                                                                                                  |
+|   0 - output(nil), filter(nil)                                                                                                                                         |
+|       table_columns([{e: ({e03_lineitem: (e.l_orderkey, e.l_linenumber, e.l_partkey, e.l_suppkey, e.l_quantity, e.l_extendedprice, e.l_discount, e.l_tax,              |
+|        e.l_returnflag, e.l_linestatus, e.l_shipdate, e.l_commitdate, e.l_receiptdate, e.l_shipinstruct, e.l_shipmode, e.l_comment)})}]),                               |
+|       update([e.l_receiptdate=column_conv(DATE,PS:(10,0),NOT NULL,e.l_commitdate)])                                                                                    |
+|   1 - output([e.l_orderkey], [e.l_linenumber], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], [e.l_tax], [e.l_returnflag],         |
+|        [e.l_linestatus], [e.l_shipdate], [e.l_commitdate], [e.l_receiptdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment]), filter(nil), rowset=256              |
+|       equal_conds([e.l_orderkey = o.o_orderkey]), other_conds(nil)                                                                                                     |
+|       merge_directions([ASC])                                                                                                                                          |
+|   2 - output([o.o_orderkey]), filter([cast(o.o_orderdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)]), rowset=256                                  |
+|       access([o.o_orderkey], [o.o_orderdate]), partitions(p0)                                                                                                          |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                      |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                                                                                           |
+|   3 - output([e.l_orderkey], [e.l_linenumber], [e.l_receiptdate], [e.l_commitdate], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], |
+|        [e.l_tax], [e.l_returnflag], [e.l_linestatus], [e.l_shipdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment]), filter(nil), rowset=256                      |
+|       access([e.l_orderkey], [e.l_linenumber], [e.l_receiptdate], [e.l_commitdate], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], |
+|        [e.l_tax], [e.l_returnflag], [e.l_linestatus], [e.l_shipdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false,                                                                                                                      |
+|       range_key([e.l_orderkey], [e.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                                 |
++------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+28 rows in set (0.015 sec)
+
+--------------
+-- 主答案：多表 UPDATE … JOIN（回显 Rows matched / Changed）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+   SET e.l_receiptdate = e.l_commitdate
+ WHERE o.o_orderdate >= '2019-01-01'
+--------------
+
+Query OK, 467174 rows affected (23.151 sec)
+Rows matched: 470931  Changed: 467174  Warnings: 0
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_after, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++------------------------+------------+
+| memstore_used_mb_after | freeze_cnt |
++------------------------+------------+
+|                    304 |          4 |
++------------------------+------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 执行后核对：与金表按主键 (l_orderkey, l_linenumber) 连接（金表 = 修改前快照），订单日期取金表 orders
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   in_scope_rows            口径内行数（应 = matched 470931）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   in_scope_receipt_eq_gold_commit  口径内"新 receiptdate = 原 commitdate"的行数（应 = 470931）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   in_scope_changed         口径内 receiptdate 与原值不同的行数（应 = changed 467174）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   in_scope_other_cols_diff 口径内除 receiptdate 外其余列有变化的行数（应 0）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   out_scope_rows / out_scope_rows_diff  口径外行数与"整行与金表不同"的行数（应 0）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUM(o.o_orderdate >= '2019-01-01') AS in_scope_rows,
+       SUM(o.o_orderdate >= '2019-01-01' AND e.l_receiptdate = g.l_commitdate) AS in_scope_receipt_eq_gold_commit,
+       SUM(o.o_orderdate >= '2019-01-01' AND e.l_receiptdate <> g.l_receiptdate) AS in_scope_changed,
+       SUM(o.o_orderdate >= '2019-01-01' AND
+           CONCAT_WS('|', e.l_partkey, e.l_suppkey, e.l_quantity, e.l_extendedprice, e.l_discount, e.l_tax, e.l_returnflag, e.l_linestatus,
+                     e.l_shipdate, e.l_commitdate, e.l_shipinstruct, e.l_shipmode, e.l_comment)
+        <> CONCAT_WS('|', g.l_partkey, g.l_suppkey, g.l_quantity, g.l_extendedprice, g.l_discount, g.l_tax, g.l_returnflag, g.l_linestatus,
+                     g.l_shipdate, g.l_commitdate, g.l_shipinstruct, g.l_shipmode, g.l_comment)) AS in_scope_other_cols_diff,
+       SUM(o.o_orderdate < '2019-01-01') AS out_scope_rows,
+       SUM(o.o_orderdate < '2019-01-01' AND
+           CONCAT_WS('|', e.l_partkey, e.l_suppkey, e.l_quantity, e.l_extendedprice, e.l_discount, e.l_tax, e.l_returnflag, e.l_linestatus,
+                     e.l_shipdate, e.l_commitdate, e.l_receiptdate, e.l_shipinstruct, e.l_shipmode, e.l_comment)
+        <> CONCAT_WS('|', g.l_partkey, g.l_suppkey, g.l_quantity, g.l_extendedprice, g.l_discount, g.l_tax, g.l_returnflag, g.l_linestatus,
+                     g.l_shipdate, g.l_commitdate, g.l_receiptdate, g.l_shipinstruct, g.l_shipmode, g.l_comment)) AS out_scope_rows_diff,
+       COUNT(*) AS joined_rows
+  FROM e03_lineitem e
+  JOIN lineitem g ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+  JOIN orders   o ON o.o_orderkey = g.l_orderkey
+--------------
+
++---------------+---------------------------------+------------------+--------------------------+----------------+---------------------+-------------+
+| in_scope_rows | in_scope_receipt_eq_gold_commit | in_scope_changed | in_scope_other_cols_diff | out_scope_rows | out_scope_rows_diff | joined_rows |
++---------------+---------------------------------+------------------+--------------------------+----------------+---------------------+-------------+
+|        470931 |                          470931 |           467174 |                        0 |         729038 |                   0 |     1199969 |
++---------------+---------------------------------+------------------+--------------------------+----------------+---------------------+-------------+
+1 row in set (7.839 sec)
+
+--------------
+SELECT COUNT(*) AS copy_rows, SUM(l_receiptdate = l_commitdate) AS rows_receipt_eq_commit_after FROM e03_lineitem
+--------------
+
++-----------+------------------------------+
+| copy_rows | rows_receipt_eq_commit_after |
++-----------+------------------------------+
+|   1199969 |                       476713 |
++-----------+------------------------------+
+1 row in set (1.149 sec)
+
+--------------
+-- 样例：口径内 5 行改前 / 改后
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT g.l_orderkey, g.l_linenumber, o.o_orderdate, g.l_commitdate, g.l_receiptdate AS receipt_before, e.l_receiptdate AS receipt_after
+  FROM e03_lineitem e
+  JOIN lineitem g ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+  JOIN orders   o ON o.o_orderkey = g.l_orderkey
+ WHERE o.o_orderdate >= '2019-01-01'
+ ORDER BY g.l_orderkey, g.l_linenumber LIMIT 5
+--------------
+
++------------+--------------+-------------+--------------+----------------+---------------+
+| l_orderkey | l_linenumber | o_orderdate | l_commitdate | receipt_before | receipt_after |
++------------+--------------+-------------+--------------+----------------+---------------+
+|          1 |            1 | 2019-01-02  | 2019-02-01   | 2019-03-23     | 2019-02-01    |
+|          1 |            2 | 2019-01-02  | 2019-02-01   | 2019-04-21     | 2019-02-01    |
+|          1 |            3 | 2019-01-02  | 2019-02-01   | 2019-01-31     | 2019-02-01    |
+|          1 |            4 | 2019-01-02  | 2019-02-01   | 2019-05-17     | 2019-02-01    |
+|          1 |            5 | 2019-01-02  | 2019-02-01   | 2019-04-02     | 2019-02-01    |
++------------+--------------+-------------+--------------+----------------+---------------+
+5 rows in set (0.060 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:11:15 +0800 | exit=0 | wall=37s | log=logs/exp03/q27_update_join.log

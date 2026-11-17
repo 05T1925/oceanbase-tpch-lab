@@ -1,0 +1,208 @@
+-- run_sql.sh | start=2026-11-17 10:51:11 +0800 | sql=sql/exp03/q13_avg_price.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 13：大小在 [7,14] 的零件的平均零售价；给出零件 key、供应成本、平均零售价，按零售价降序 —— 指导书 03 §2.3.5
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   理解："平均零售价"是这批零件整体的一个平均值（标量），再与每条零件供应记录并列输出
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   → 标量 AVG + 窗口函数 AVG(...) OVER ()；指导书按 p_partkey 分组会让"平均"退化成每个零件自己的价格
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q13_avg_price.sql
+--------------
+
+Query OK, 0 rows affected (0.007 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:51:12 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+-- ① 标量平均值（预期 6521 件，≈1424.7665）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS parts, AVG(p_retailprice) AS avg_retailprice FROM part WHERE p_size BETWEEN 7 AND 14
+--------------
+
++-------+-----------------+
+| parts | avg_retailprice |
++-------+-----------------+
+|  6521 |     1424.766537 |
++-------+-----------------+
+1 row in set (0.010 sec)
+
+--------------
+-- ② 主答案：窗口函数把整体平均值附在每一行上（前 20 行 + 总行数）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT p.p_partkey, ps.ps_suppkey, ps.ps_supplycost, p.p_retailprice,
+       AVG(p.p_retailprice) OVER () AS avg_retailprice
+  FROM part p JOIN partsupp ps ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_size BETWEEN 7 AND 14
+ ORDER BY p.p_retailprice DESC, p.p_partkey, ps.ps_suppkey
+ LIMIT 20
+--------------
+
++-----------+------------+---------------+---------------+-----------------+
+| p_partkey | ps_suppkey | ps_supplycost | p_retailprice | avg_retailprice |
++-----------+------------+---------------+---------------+-----------------+
+|     39998 |        518 |        755.19 |       1937.99 |     1424.766537 |
+|     39998 |       1037 |        254.68 |       1937.99 |     1424.766537 |
+|     39998 |       1556 |        880.04 |       1937.99 |     1424.766537 |
+|     39998 |       1999 |        711.23 |       1937.99 |     1424.766537 |
+|     35999 |        517 |        154.96 |       1934.99 |     1424.766537 |
+|     35999 |       1034 |        288.24 |       1934.99 |     1424.766537 |
+|     35999 |       1551 |        562.69 |       1934.99 |     1424.766537 |
+|     35999 |       2000 |        215.76 |       1934.99 |     1424.766537 |
+|     33999 |        516 |        713.85 |       1932.99 |     1424.766537 |
+|     33999 |       1032 |        829.38 |       1932.99 |     1424.766537 |
+|     33999 |       1548 |        492.21 |       1932.99 |     1424.766537 |
+|     33999 |       2000 |        846.45 |       1932.99 |     1424.766537 |
+|     36996 |         33 |        109.99 |       1932.99 |     1424.766537 |
+|     36996 |        551 |        750.02 |       1932.99 |     1424.766537 |
+|     36996 |        997 |        203.32 |       1932.99 |     1424.766537 |
+|     36996 |       1515 |        774.61 |       1932.99 |     1424.766537 |
+|     35996 |        514 |        623.43 |       1931.99 |     1424.766537 |
+|     35996 |       1031 |        599.77 |       1931.99 |     1424.766537 |
+|     35996 |       1548 |        576.17 |       1931.99 |     1424.766537 |
+|     35996 |       1997 |        835.87 |       1931.99 |     1424.766537 |
++-----------+------------+---------------+---------------+-----------------+
+20 rows in set (0.136 sec)
+
+--------------
+SELECT COUNT(*) AS output_rows, AVG(p.p_retailprice) AS avg_over_join_rows
+  FROM part p JOIN partsupp ps ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_size BETWEEN 7 AND 14
+--------------
+
++-------------+--------------------+
+| output_rows | avg_over_join_rows |
++-------------+--------------------+
+|       26084 |        1424.766537 |
++-------------+--------------------+
+1 row in set (0.035 sec)
+
+--------------
+--    连接后每个零件出现 4 次（每件恰好 4 家供应商），各零件权重相同，所以连接后再平均与 ① 相等
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ③ 指导书写法：GROUP BY p_partkey, ps_supplycost → 每组只有一个零件，"平均零售价"= 该零件自己的零售价
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS guide_groups, SUM(avgretailprice <> p_retailprice) AS groups_avg_ne_own_price
+  FROM (SELECT p_partkey, ps_supplycost, AVG(p_retailprice) AS avgretailprice, MAX(p_retailprice) AS p_retailprice
+          FROM part, partsupp
+         WHERE part.p_partkey = partsupp.ps_partkey AND part.p_size BETWEEN 7 AND 14
+         GROUP BY p_partkey, ps_supplycost) g
+--------------
+
++--------------+-------------------------+
+| guide_groups | groups_avg_ne_own_price |
++--------------+-------------------------+
+|        26084 |                       0 |
++--------------+-------------------------+
+1 row in set (0.439 sec)
+
+--------------
+SELECT p_partkey, ps_supplycost, AVG(p_retailprice) AS avgretailprice
+  FROM part, partsupp
+ WHERE part.p_partkey = partsupp.ps_partkey AND part.p_size BETWEEN 7 AND 14
+ GROUP BY p_partkey, ps_supplycost
+ ORDER BY avgretailprice DESC, p_partkey, ps_supplycost
+ LIMIT 10
+--------------
+
++-----------+---------------+----------------+
+| p_partkey | ps_supplycost | avgretailprice |
++-----------+---------------+----------------+
+|     39998 |        254.68 |    1937.990000 |
+|     39998 |        711.23 |    1937.990000 |
+|     39998 |        755.19 |    1937.990000 |
+|     39998 |        880.04 |    1937.990000 |
+|     35999 |        154.96 |    1934.990000 |
+|     35999 |        215.76 |    1934.990000 |
+|     35999 |        288.24 |    1934.990000 |
+|     35999 |        562.69 |    1934.990000 |
+|     33999 |        492.21 |    1932.990000 |
+|     33999 |        713.85 |    1932.990000 |
++-----------+---------------+----------------+
+10 rows in set (0.565 sec)
+
+--------------
+-- ④ 执行计划（窗口函数算子 WINDOW FUNCTION）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN
+SELECT p.p_partkey, ps.ps_supplycost, AVG(p.p_retailprice) OVER () AS avg_retailprice
+  FROM part p JOIN partsupp ps ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_size BETWEEN 7 AND 14
+ ORDER BY p.p_retailprice DESC
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                  |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                       |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                                                                                       |
+| -----------------------------------------------------                                                                                                       |
+| |0 |SORT                 |    |158529  |314980      |                                                                                                       |
+| |1 |└─WINDOW FUNCTION    |    |158529  |239321      |                                                                                                       |
+| |2 |  └─MERGE JOIN       |    |158529  |15638       |                                                                                                       |
+| |3 |    ├─TABLE FULL SCAN|p   |2000    |2121        |                                                                                                       |
+| |4 |    └─TABLE FULL SCAN|ps  |160000  |8002        |                                                                                                       |
+| =====================================================                                                                                                       |
+| Outputs & filters:                                                                                                                                          |
+| -------------------------------------                                                                                                                       |
+|   0 - output([p.p_partkey], [ps.ps_supplycost], [T_FUN_SUM(p.p_retailprice) / cast(T_FUN_COUNT(p.p_retailprice), DECIMAL(20, 0))]), filter(nil), rowset=256 |
+|       sort_keys([p.p_retailprice, DESC])                                                                                                                    |
+|   1 - output([p.p_retailprice], [p.p_partkey], [ps.ps_supplycost], [T_FUN_SUM(p.p_retailprice)], [T_FUN_COUNT(p.p_retailprice)]), filter(nil), rowset=256   |
+|       win_expr(T_FUN_SUM(p.p_retailprice)), partition_by(nil), order_by(nil), window_type(RANGE), upper(UNBOUNDED PRECEDING), lower(UNBOUNDED FOLLOWING)    |
+|       win_expr(T_FUN_COUNT(p.p_retailprice)), partition_by(nil), order_by(nil), window_type(RANGE), upper(UNBOUNDED PRECEDING), lower(UNBOUNDED FOLLOWING)  |
+|   2 - output([p.p_retailprice], [p.p_partkey], [ps.ps_supplycost]), filter(nil), rowset=256                                                                 |
+|       equal_conds([ps.ps_partkey = p.p_partkey]), other_conds(nil)                                                                                          |
+|       merge_directions([ASC])                                                                                                                               |
+|   3 - output([p.p_partkey], [p.p_retailprice]), filter([p.p_size >= 7], [p.p_size <= 14]), rowset=256                                                       |
+|       access([p.p_partkey], [p.p_size], [p.p_retailprice]), partitions(p0)                                                                                  |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                     |
+|       range_key([p.p_partkey]), range(MIN ; MAX)always true                                                                                                 |
+|   4 - output([ps.ps_partkey], [ps.ps_supplycost]), filter(nil), rowset=256                                                                                  |
+|       access([ps.ps_partkey], [ps.ps_supplycost]), partitions(p0)                                                                                           |
+|       is_index_back=false, is_global_index=false,                                                                                                           |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true                                                                      |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------+
+27 rows in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:51:13 +0800 | exit=0 | wall=2s | log=logs/exp03/q13_avg_price.log

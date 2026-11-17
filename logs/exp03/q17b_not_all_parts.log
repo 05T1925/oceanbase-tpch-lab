@@ -1,0 +1,417 @@
+-- run_sql.sh | start=2026-11-17 10:55:49 +0800 | sql=sql/exp03/q17b_not_all_parts.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 17-2："不能供应所有零件的供应商"—— EXISTS + EXCEPT —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   s 不能供应所有零件 ⇔ "全部零件 − s 供应的零件" 非空
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   正确：WHERE EXISTS (SELECT p_partkey FROM part EXCEPT SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s.s_suppkey)
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   指导书：WHERE NOT EXISTS (SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s_suppkey EXCEPT SELECT p_partkey FROM part)
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--          = "s 供应的零件 − 全部零件" 为空 = "s 供应的零件都是合法零件"——这由外键保证恒真，与"能否供应所有零件"无关
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   题目列出的 customer/nation/orders/lineitem 与语义无关，只需要 supplier、part、partsupp。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q17b_not_all_parts.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   ⑥ 会建一张 80 行的小副本 e03_part_mini 演示两种写法的差别，文件末尾删除
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:55:49 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 三种写法的执行计划（先看计划再跑）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s.s_suppkey FROM supplier s
+ WHERE EXISTS (SELECT p_partkey FROM part EXCEPT SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s.s_suppkey)
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| =============================================================                                      |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                      |
+| -------------------------------------------------------------                                      |
+| |0 |SUBPLAN FILTER           |        |1000    |21984187    |                                      |
+| |1 |├─TABLE FULL SCAN        |s       |2000    |72          |                                      |
+| |2 |└─LIMIT                  |        |1       |10993       |                                      |
+| |3 |  └─MERGE EXCEPT DISTINCT|        |1       |10993       |                                      |
+| |4 |    ├─TABLE FULL SCAN    |part    |40000   |1362        |                                      |
+| |5 |    └─TABLE FULL SCAN    |partsupp|1584    |6867        |                                      |
+| =============================================================                                      |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([s.s_suppkey]), filter([(T_OP_EXISTS, subquery(1))]), rowset=256                      |
+|       exec_params_([s.s_suppkey(:0)]), onetime_exprs_(nil), init_plan_idxs_(nil), use_batch=false  |
+|   1 - output([s.s_suppkey]), filter(nil), rowset=256                                               |
+|       access([s.s_suppkey]), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                                        |
+|   2 - output([EXCEPT([1])]), filter(nil), rowset=256                                               |
+|       limit(1), offset(nil)                                                                        |
+|   3 - output([EXCEPT([1])]), filter(nil), rowset=256                                               |
+|   4 - output([part.p_partkey]), filter(nil), rowset=256                                            |
+|       access([part.p_partkey]), partitions(p0)                                                     |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                     |
+|   5 - output([partsupp.ps_partkey]), filter([partsupp.ps_suppkey = :0]), rowset=256                |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
++----------------------------------------------------------------------------------------------------+
+29 rows in set (0.006 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey FROM supplier
+ WHERE NOT EXISTS (SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s_suppkey EXCEPT (SELECT p_partkey FROM part))
+--------------
+
++----------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                               |
++----------------------------------------------------------------------------------------------------------+
+| =============================================================                                            |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| -------------------------------------------------------------                                            |
+| |0 |SUBPLAN FILTER           |        |1000    |19330574    |                                            |
+| |1 |├─TABLE FULL SCAN        |supplier|2000    |72          |                                            |
+| |2 |└─LIMIT                  |        |1       |9666        |                                            |
+| |3 |  └─MERGE EXCEPT DISTINCT|        |1       |9666        |                                            |
+| |4 |    ├─TABLE FULL SCAN    |partsupp|1584    |6867        |                                            |
+| |5 |    └─TABLE FULL SCAN    |part    |40000   |1362        |                                            |
+| =============================================================                                            |
+| Outputs & filters:                                                                                       |
+| -------------------------------------                                                                    |
+|   0 - output([supplier.s_suppkey]), filter([(T_OP_NOT_EXISTS, subquery(1))]), rowset=256                 |
+|       exec_params_([supplier.s_suppkey(:0)]), onetime_exprs_(nil), init_plan_idxs_(nil), use_batch=false |
+|   1 - output([supplier.s_suppkey]), filter(nil), rowset=256                                              |
+|       access([supplier.s_suppkey]), partitions(p0)                                                       |
+|       is_index_back=false, is_global_index=false,                                                        |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                       |
+|   2 - output([EXCEPT([1])]), filter(nil), rowset=256                                                     |
+|       limit(1), offset(nil)                                                                              |
+|   3 - output([EXCEPT([1])]), filter(nil), rowset=256                                                     |
+|   4 - output([partsupp.ps_partkey]), filter([partsupp.ps_suppkey = :0]), rowset=256                      |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                        |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true       |
+|   5 - output([part.p_partkey]), filter(nil), rowset=256                                                  |
+|       access([part.p_partkey]), partitions(p0)                                                           |
+|       is_index_back=false, is_global_index=false,                                                        |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                           |
++----------------------------------------------------------------------------------------------------------+
+29 rows in set (0.009 sec)
+
+--------------
+EXPLAIN SELECT ps_suppkey FROM partsupp GROUP BY ps_suppkey
+HAVING COUNT(DISTINCT ps_partkey) < (SELECT COUNT(*) FROM part)
+--------------
+
++--------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                   |
++--------------------------------------------------------------------------------------------------------------+
+| ===========================================================                                                  |
+| |ID|OPERATOR               |NAME    |EST.ROWS|EST.TIME(us)|                                                  |
+| -----------------------------------------------------------                                                  |
+| |0 |NESTED-LOOP JOIN       |        |34      |26192       |                                                  |
+| |1 |├─SUBPLAN SCAN         |VIEW1   |100     |25028       |                                                  |
+| |2 |│ └─HASH GROUP BY      |        |100     |25028       |                                                  |
+| |3 |│   └─TABLE FULL SCAN  |partsupp|160000  |9140        |                                                  |
+| |4 |└─MATERIAL             |        |1       |1162        |                                                  |
+| |5 |  └─SUBPLAN SCAN       |VIEW2   |1       |1162        |                                                  |
+| |6 |    └─SCALAR GROUP BY  |        |1       |1162        |                                                  |
+| |7 |      └─TABLE FULL SCAN|part    |40000   |437         |                                                  |
+| ===========================================================                                                  |
+| Outputs & filters:                                                                                           |
+| -------------------------------------                                                                        |
+|   0 - output([VIEW1.partsupp.ps_suppkey]), filter(nil), rowset=256                                           |
+|       conds([VIEW1.T_FUN_COUNT(partsupp.ps_partkey) < VIEW2.COUNT(*)]), nl_params_(nil), use_batch=false     |
+|   1 - output([VIEW1.T_FUN_COUNT(partsupp.ps_partkey)], [VIEW1.partsupp.ps_suppkey]), filter(nil), rowset=256 |
+|       access([VIEW1.T_FUN_COUNT(partsupp.ps_partkey)], [VIEW1.partsupp.ps_suppkey])                          |
+|   2 - output([T_FUN_COUNT(partsupp.ps_partkey)], [partsupp.ps_suppkey]), filter(nil), rowset=256             |
+|       group([partsupp.ps_suppkey]), agg_func([T_FUN_COUNT(partsupp.ps_partkey)])                             |
+|   3 - output([partsupp.ps_partkey], [partsupp.ps_suppkey]), filter(nil), rowset=256                          |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false,                                                            |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true           |
+|   4 - output([VIEW2.COUNT(*)]), filter(nil), rowset=256                                                      |
+|   5 - output([VIEW2.COUNT(*)]), filter(nil), rowset=256                                                      |
+|       access([VIEW2.COUNT(*)])                                                                               |
+|   6 - output([T_FUN_COUNT_SUM(T_FUN_COUNT(*))]), filter(nil), rowset=256                                     |
+|       group(nil), agg_func([T_FUN_COUNT_SUM(T_FUN_COUNT(*))])                                                |
+|   7 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256                                                      |
+|       access(nil), partitions(p0)                                                                            |
+|       is_index_back=false, is_global_index=false,                                                            |
+|       range_key([part.p_partkey]), range(MIN ; MAX)always true                                               |
++--------------------------------------------------------------------------------------------------------------+
+33 rows in set (0.008 sec)
+
+--------------
+-- ② 正确写法（主答案）：行数 + 校验和 + 前 20 个（预期全部 2000 家）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'correct_exists_except' AS w, COUNT(*) AS n, SUM(CRC32(s.s_suppkey)) AS crc FROM supplier s
+ WHERE EXISTS (SELECT p_partkey FROM part EXCEPT SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s.s_suppkey)
+--------------
+
++-----------------------+------+---------------+
+| w                     | n    | crc           |
++-----------------------+------+---------------+
+| correct_exists_except | 2000 | 4319537849618 |
++-----------------------+------+---------------+
+1 row in set (0.274 sec)
+
+--------------
+SELECT s.s_suppkey, s.s_name FROM supplier s
+ WHERE EXISTS (SELECT p_partkey FROM part EXCEPT SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s.s_suppkey)
+ ORDER BY s.s_suppkey LIMIT 20
+--------------
+
++-----------+--------------------+
+| s_suppkey | s_name             |
++-----------+--------------------+
+|         1 | Supplier#000000001 |
+|         2 | Supplier#000000002 |
+|         3 | Supplier#000000003 |
+|         4 | Supplier#000000004 |
+|         5 | Supplier#000000005 |
+|         6 | Supplier#000000006 |
+|         7 | Supplier#000000007 |
+|         8 | Supplier#000000008 |
+|         9 | Supplier#000000009 |
+|        10 | Supplier#000000010 |
+|        11 | Supplier#000000011 |
+|        12 | Supplier#000000012 |
+|        13 | Supplier#000000013 |
+|        14 | Supplier#000000014 |
+|        15 | Supplier#000000015 |
+|        16 | Supplier#000000016 |
+|        17 | Supplier#000000017 |
+|        18 | Supplier#000000018 |
+|        19 | Supplier#000000019 |
+|        20 | Supplier#000000020 |
++-----------+--------------------+
+20 rows in set (0.038 sec)
+
+--------------
+-- ③ 计数对照版：供应的不同零件数 < 零件总数
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'count_having' AS w, COUNT(*) AS n, SUM(CRC32(ps_suppkey)) AS crc FROM (
+  SELECT ps_suppkey FROM partsupp GROUP BY ps_suppkey
+  HAVING COUNT(DISTINCT ps_partkey) < (SELECT COUNT(*) FROM part)) t
+--------------
+
++--------------+------+---------------+
+| w            | n    | crc           |
++--------------+------+---------------+
+| count_having | 2000 | 4319537849618 |
++--------------+------+---------------+
+1 row in set (0.051 sec)
+
+--------------
+SELECT MIN(cnt) AS min_parts_per_supplier, MAX(cnt) AS max_parts_per_supplier, (SELECT COUNT(*) FROM part) AS all_parts
+  FROM (SELECT ps_suppkey, COUNT(DISTINCT ps_partkey) AS cnt FROM partsupp GROUP BY ps_suppkey) t
+--------------
+
++------------------------+------------------------+-----------+
+| min_parts_per_supplier | max_parts_per_supplier | all_parts |
++------------------------+------------------------+-----------+
+|                     80 |                     80 |     40000 |
++------------------------+------------------------+-----------+
+1 row in set (0.037 sec)
+
+--------------
+-- ④ 指导书写法：先在前 20 个供应商上估时，再跑全量（会话超时已设 600 s）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'guide_first_20' AS w, COUNT(*) AS n FROM supplier
+ WHERE s_suppkey <= 20
+   AND NOT EXISTS (SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s_suppkey EXCEPT (SELECT p_partkey FROM part))
+--------------
+
++----------------+------+
+| w              | n    |
++----------------+------+
+| guide_first_20 |   20 |
++----------------+------+
+1 row in set (0.390 sec)
+
+--------------
+SELECT 'guide_not_exists_except' AS w, COUNT(*) AS n, SUM(CRC32(s_suppkey)) AS crc FROM supplier
+ WHERE NOT EXISTS (SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s_suppkey EXCEPT (SELECT p_partkey FROM part))
+--------------
+
++-------------------------+------+---------------+
+| w                       | n    | crc           |
++-------------------------+------+---------------+
+| guide_not_exists_except | 2000 | 4319537849618 |
++-------------------------+------+---------------+
+1 row in set (41.146 sec)
+
+--------------
+-- ⑤ 指导书写法为什么"碰巧"也返回 2000：它的内层集合（s 供应的 − 全部零件）对每个供应商都是空集
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS partsupp_rows_whose_part_not_in_part FROM partsupp ps
+ WHERE NOT EXISTS (SELECT 1 FROM part p WHERE p.p_partkey = ps.ps_partkey + 0)
+--------------
+
++--------------------------------------+
+| partsupp_rows_whose_part_not_in_part |
++--------------------------------------+
+|                                    0 |
++--------------------------------------+
+1 row in set (0.035 sec)
+
+--------------
+-- ⑥ 让两种写法分道扬镳的小实验：把"全部零件"换成只含 1 号供应商所供 80 个零件的小表 e03_part_mini。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    在这个零件全集里，1 号供应商"能供应所有零件"→ 正确写法应排除它（返回其余供应商），
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    指导书写法却只返回"所供零件都落在小表里"的供应商（即 1 号）——结论恰好相反
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DROP TABLE IF EXISTS e03_part_mini
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.112 sec)
+
+--------------
+CREATE TABLE e03_part_mini (p_partkey INT PRIMARY KEY)
+--------------
+
+Query OK, 0 rows affected (0.373 sec)
+
+--------------
+INSERT INTO e03_part_mini SELECT ps_partkey FROM partsupp WHERE ps_suppkey = 1
+--------------
+
+Query OK, 80 rows affected (0.069 sec)
+Records: 80  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT COUNT(*) AS mini_parts FROM e03_part_mini
+--------------
+
++------------+
+| mini_parts |
++------------+
+|         80 |
++------------+
+1 row in set (0.007 sec)
+
+--------------
+SELECT 'correct_on_mini' AS w, COUNT(*) AS n, SUM(s.s_suppkey = 1) AS includes_supp1 FROM supplier s
+ WHERE EXISTS (SELECT p_partkey FROM e03_part_mini EXCEPT SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s.s_suppkey)
+--------------
+
++-----------------+------+----------------+
+| w               | n    | includes_supp1 |
++-----------------+------+----------------+
+| correct_on_mini | 1999 |              0 |
++-----------------+------+----------------+
+1 row in set (0.446 sec)
+
+--------------
+SELECT 'guide_on_mini' AS w, COUNT(*) AS n, GROUP_CONCAT(s_suppkey) AS suppkeys FROM supplier
+ WHERE NOT EXISTS (SELECT ps_partkey FROM partsupp WHERE ps_suppkey = s_suppkey EXCEPT (SELECT p_partkey FROM e03_part_mini))
+--------------
+
++---------------+------+----------+
+| w             | n    | suppkeys |
++---------------+------+----------+
+| guide_on_mini |    1 | 1        |
++---------------+------+----------+
+1 row in set (0.248 sec)
+
+--------------
+DROP TABLE e03_part_mini
+--------------
+
+Query OK, 0 rows affected (0.086 sec)
+
+--------------
+SELECT COUNT(*) AS e03_part_mini_left FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name = 'e03_part_mini'
+--------------
+
++--------------------+
+| e03_part_mini_left |
++--------------------+
+|                  0 |
++--------------------+
+1 row in set (0.066 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:56:33 +0800 | exit=0 | wall=45s | log=logs/exp03/q17b_not_all_parts.log

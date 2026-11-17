@@ -1,0 +1,169 @@
+-- run_sql.sh | start=2026-11-17 10:50:56 +0800 | sql=sql/exp03/q09_brand13.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 9：供应 Brand#13 零件的供应商信息（供应数量、成本、供应商姓名、电话）—— 指导书 03 §2.3.4
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q09_brand13.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:50:56 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ① 规模：Brand#13 零件 1606 件 × 每件 4 家供应商 = 6424 行（基线 §3 03-Q9）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS brand13_parts FROM part WHERE p_brand = 'Brand#13'
+--------------
+
++---------------+
+| brand13_parts |
++---------------+
+|          1606 |
++---------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT COUNT(*) AS rows_total, COUNT(DISTINCT ps.ps_partkey) AS parts, COUNT(DISTINCT s.s_suppkey) AS suppliers
+  FROM partsupp ps
+  JOIN supplier s ON ps.ps_suppkey = s.s_suppkey
+  JOIN part     p ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_brand = 'Brand#13'
+--------------
+
++------------+-------+-----------+
+| rows_total | parts | suppliers |
++------------+-------+-----------+
+|       6424 |  1606 |      1935 |
++------------+-------+-----------+
+1 row in set (0.414 sec)
+
+--------------
+-- ② 主答案前 20 行（题目要求的四列，另加零件 key 便于阅读）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT p.p_partkey, ps.ps_availqty, ps.ps_supplycost, s.s_name, s.s_phone
+  FROM partsupp ps
+  JOIN supplier s ON ps.ps_suppkey = s.s_suppkey
+  JOIN part     p ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_brand = 'Brand#13'
+ ORDER BY p.p_partkey, s.s_suppkey
+ LIMIT 20
+--------------
+
++-----------+-------------+---------------+--------------------+-----------------+
+| p_partkey | ps_availqty | ps_supplycost | s_name             | s_phone         |
++-----------+-------------+---------------+--------------------+-----------------+
+|         1 |           1 |        771.64 | Supplier#000000002 | 15-679-861-2259 |
+|         1 |           1 |        993.49 | Supplier#000000502 | 14-678-262-5636 |
+|         1 |           1 |        337.09 | Supplier#000001002 | 32-102-374-6308 |
+|         1 |           1 |        357.84 | Supplier#000001502 | 12-226-454-8297 |
+|         2 |           1 |        378.49 | Supplier#000000003 | 11-383-516-1199 |
+|         2 |           1 |        915.27 | Supplier#000000503 | 30-263-152-1630 |
+|         2 |           1 |        438.37 | Supplier#000001003 | 20-763-167-9528 |
+|         2 |           1 |        306.39 | Supplier#000001503 | 34-300-112-6485 |
+|        14 |           1 |        650.07 | Supplier#000000015 | 18-453-357-6394 |
+|        14 |           1 |        889.50 | Supplier#000000515 | 27-470-220-5233 |
+|        14 |           1 |        893.39 | Supplier#000001015 | 18-358-817-6779 |
+|        14 |           1 |        310.13 | Supplier#000001515 | 28-919-465-1784 |
+|        34 |           1 |        848.75 | Supplier#000000035 | 31-720-790-5245 |
+|        34 |           1 |        265.31 | Supplier#000000535 | 20-121-889-4500 |
+|        34 |           1 |        824.69 | Supplier#000001035 | 17-864-859-4104 |
+|        34 |           1 |        609.69 | Supplier#000001535 | 14-840-750-7001 |
+|       104 |           1 |        946.39 | Supplier#000000105 | 14-951-800-2742 |
+|       104 |           1 |         15.57 | Supplier#000000605 | 16-835-870-9488 |
+|       104 |           1 |        213.89 | Supplier#000001105 | 26-916-849-7204 |
+|       104 |           1 |        729.38 | Supplier#000001605 | 23-611-695-5721 |
++-----------+-------------+---------------+--------------------+-----------------+
+20 rows in set (0.283 sec)
+
+--------------
+-- ③ 两列"无区分度"：供应数量 ps_availqty 全为 1（A5）；若要列零件名称，p_name 全表只有 1 个取值（A1）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MIN(ps.ps_availqty) AS min_availqty, MAX(ps.ps_availqty) AS max_availqty,
+       COUNT(DISTINCT p.p_name) AS distinct_p_name, MIN(p.p_name) AS the_only_p_name
+  FROM partsupp ps JOIN part p ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_brand = 'Brand#13'
+--------------
+
++--------------+--------------+-----------------+---------------------------------------+
+| min_availqty | max_availqty | distinct_p_name | the_only_p_name                       |
++--------------+--------------+-----------------+---------------------------------------+
+|            1 |            1 |               1 | almond antique aquamarine azure beige |
++--------------+--------------+-----------------+---------------------------------------+
+1 row in set (0.239 sec)
+
+--------------
+-- ④ 执行计划
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT ps.ps_availqty, ps.ps_supplycost, s.s_name, s.s_phone
+  FROM partsupp ps
+  JOIN supplier s ON ps.ps_suppkey = s.s_suppkey
+  JOIN part     p ON ps.ps_partkey = p.p_partkey
+ WHERE p.p_brand = 'Brand#13'
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| ================================================================                                     |
+| |ID|OPERATOR                        |NAME|EST.ROWS|EST.TIME(us)|                                     |
+| ----------------------------------------------------------------                                     |
+| |0 |HASH JOIN                       |    |125     |2386        |                                     |
+| |1 |├─NESTED-LOOP JOIN              |    |129     |2090        |                                     |
+| |2 |│ ├─TABLE FULL SCAN             |p   |2       |2052        |                                     |
+| |3 |│ └─DISTRIBUTED TABLE RANGE SCAN|ps  |101     |28          |                                     |
+| |4 |└─TABLE FULL SCAN               |s   |2000    |95          |                                     |
+| ================================================================                                     |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([ps.ps_availqty], [ps.ps_supplycost], [s.s_name], [s.s_phone]), filter(nil), rowset=256 |
+|       equal_conds([ps.ps_suppkey = s.s_suppkey]), other_conds(nil)                                   |
+|   1 - output([ps.ps_availqty], [ps.ps_supplycost], [ps.ps_suppkey]), filter(nil), rowset=256         |
+|       conds(nil), nl_params_([p.p_partkey(:3)]), use_batch=true                                      |
+|   2 - output([p.p_partkey]), filter([p.p_brand = 'Brand#13']), rowset=256                            |
+|       access([p.p_partkey], [p.p_brand]), partitions(p0)                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                    |
+|       range_key([p.p_partkey]), range(MIN ; MAX)always true                                          |
+|   3 - output([ps.ps_suppkey], [ps.ps_availqty], [ps.ps_supplycost]), filter(nil), rowset=256         |
+|       access([GROUP_ID], [ps.ps_suppkey], [ps.ps_availqty], [ps.ps_supplycost]), partitions(p0)      |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN ; MAX),                                 |
+|       range_cond([ps.ps_partkey = :3])                                                               |
+|   4 - output([s.s_suppkey], [s.s_name], [s.s_phone]), filter(nil), rowset=256                        |
+|       access([s.s_suppkey], [s.s_name], [s.s_phone]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                                          |
++------------------------------------------------------------------------------------------------------+
+28 rows in set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:50:58 +0800 | exit=0 | wall=2s | log=logs/exp03/q09_brand13.log

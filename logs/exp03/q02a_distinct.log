@@ -1,0 +1,214 @@
+-- run_sql.sh | start=2026-11-17 10:46:54 +0800 | sql=sql/exp03/q02a_distinct.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 2（a）：DISTINCT 去重版 —— 指导书 03 §2.3.1
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 参数：数量 [10, 50]、退货标志 'N'、价格 l_extendedprice >= 10000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   理由：l_quantity 上限就是 50（基线 A7），指导书的 [10,100] 与 [10,50] 等价，这里写成有意义的上界；
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+--         结果约 50 万行，足以放大 DISTINCT 的去重开销，便于与 q02b（不去重）比较。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时另见 sql/exp03/timing/t02_distinct.sql（同会话 预热1+正式5）。本文件只给结果规模、样例和计划。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q02a_distinct.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:46:55 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+-- ① 结果行数（外包 COUNT 只为不刷屏；被测语义见 ③）
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT COUNT(*) AS distinct_rows FROM (
+  SELECT DISTINCT l_orderkey, l_suppkey, l_extendedprice
+    FROM lineitem
+   WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+) t
+--------------
+
++---------------+
+| distinct_rows |
++---------------+
+|        498303 |
++---------------+
+1 row in set (1.864 sec)
+
+--------------
+-- ② 去重到底去掉了几行：同一订单里"同一供应商 + 同一价格"出现多次的组
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT COUNT(*) AS dup_groups, SUM(cnt) - COUNT(*) AS rows_removed_by_distinct FROM (
+  SELECT l_orderkey, l_suppkey, l_extendedprice, COUNT(*) AS cnt
+    FROM lineitem
+   WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+   GROUP BY l_orderkey, l_suppkey, l_extendedprice HAVING COUNT(*) > 1
+) d
+--------------
+
++------------+--------------------------+
+| dup_groups | rows_removed_by_distinct |
++------------+--------------------------+
+|          1 |                        1 |
++------------+--------------------------+
+1 row in set (1.489 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_suppkey, l_partkey, l_quantity, l_extendedprice
+  FROM lineitem
+ WHERE (l_orderkey, l_suppkey, l_extendedprice) IN (
+        SELECT l_orderkey, l_suppkey, l_extendedprice FROM lineitem
+         WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+         GROUP BY l_orderkey, l_suppkey, l_extendedprice HAVING COUNT(*) > 1)
+ ORDER BY l_orderkey, l_linenumber LIMIT 20
+--------------
+
++------------+--------------+-----------+-----------+------------+-----------------+
+| l_orderkey | l_linenumber | l_suppkey | l_partkey | l_quantity | l_extendedprice |
++------------+--------------+-----------+-----------+------------+-----------------+
+|     262310 |            1 |       795 |     29766 |      10.00 |        16957.60 |
+|     262310 |            2 |       795 |     35760 |      10.00 |        16957.60 |
++------------+--------------+-----------+-----------+------------+-----------------+
+2 rows in set (2.266 sec)
+
+--------------
+-- ③ 主答案（展示前 20 行）：按价格从高到低
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT DISTINCT l_orderkey, l_suppkey, l_extendedprice
+  FROM lineitem
+ WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+ ORDER BY l_extendedprice DESC
+ LIMIT 20
+--------------
+
++------------+-----------+-----------------+
+| l_orderkey | l_suppkey | l_extendedprice |
++------------+-----------+-----------------+
+|     549057 |      2000 |        96949.50 |
+|     719041 |      1519 |        96899.50 |
+|     705441 |      1999 |        96899.50 |
+|     272229 |       557 |        96899.50 |
+|    1028352 |      1036 |        96849.50 |
+|     814209 |      1999 |        96799.50 |
+|    1114084 |       517 |        96799.50 |
+|     456194 |        35 |        96749.50 |
+|     111329 |      1553 |        96749.50 |
+|     747776 |      1552 |        96749.50 |
+|     163712 |       516 |        96699.50 |
+|     323143 |      1516 |        96699.50 |
+|      10308 |       999 |        96649.50 |
+|     330503 |      1032 |        96649.50 |
+|     916000 |      1998 |        96649.50 |
+|     975365 |      1514 |        96599.50 |
+|    1029988 |       514 |        96599.50 |
+|    1048580 |      2000 |        96549.50 |
+|    1057089 |       548 |        96549.50 |
+|     927776 |      1030 |        96549.50 |
++------------+-----------+-----------------+
+20 rows in set (0.966 sec)
+
+--------------
+-- ④ 执行计划（看是否多了 HASH DISTINCT / MERGE DISTINCT 一类算子）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN
+SELECT DISTINCT l_orderkey, l_suppkey, l_extendedprice
+  FROM lineitem
+ WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+ ORDER BY l_extendedprice DESC
+--------------
+
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                    |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                       |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                       |
+| -------------------------------------------------------                                                                                                       |
+| |0 |SORT               |        |60      |71316       |                                                                                                       |
+| |1 |└─HASH DISTINCT    |        |60      |71304       |                                                                                                       |
+| |2 |  └─TABLE FULL SCAN|lineitem|60      |71281       |                                                                                                       |
+| =======================================================                                                                                                       |
+| Outputs & filters:                                                                                                                                            |
+| -------------------------------------                                                                                                                         |
+|   0 - output([lineitem.l_orderkey], [lineitem.l_suppkey], [lineitem.l_extendedprice]), filter(nil), rowset=256                                                |
+|       sort_keys([lineitem.l_extendedprice, DESC])                                                                                                             |
+|   1 - output([lineitem.l_extendedprice], [lineitem.l_orderkey], [lineitem.l_suppkey]), filter(nil), rowset=256                                                |
+|       distinct([lineitem.l_orderkey], [lineitem.l_suppkey], [lineitem.l_extendedprice])                                                                       |
+|   2 - output([lineitem.l_orderkey], [lineitem.l_extendedprice], [lineitem.l_suppkey]), filter([lineitem.l_returnflag = 'N'], [lineitem.l_quantity >= cast(10, |
+|        DECIMAL(2, 0))], [lineitem.l_quantity <= cast(50, DECIMAL(2, 0))], [lineitem.l_extendedprice >= cast(10000, DECIMAL(5, 0))]), rowset=256               |
+|       access([lineitem.l_orderkey], [lineitem.l_quantity], [lineitem.l_returnflag], [lineitem.l_extendedprice], [lineitem.l_suppkey]), partitions(p0)         |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false,false,false],                                                           |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                          |
++---------------------------------------------------------------------------------------------------------------------------------------------------------------+
+18 rows in set (0.004 sec)
+
+--------------
+-- ⑤ 对照：当投影列远离"键"时 DISTINCT 才有明显作用（只取供应商 key）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS rows_all, COUNT(DISTINCT l_suppkey) AS distinct_suppkey
+  FROM lineitem
+ WHERE l_quantity BETWEEN 10 AND 50 AND l_returnflag = 'N' AND l_extendedprice >= 10000
+--------------
+
++----------+------------------+
+| rows_all | distinct_suppkey |
++----------+------------------+
+|   498304 |             2000 |
++----------+------------------+
+1 row in set (1.027 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:47:03 +0800 | exit=0 | wall=9s | log=logs/exp03/q02a_distinct.log

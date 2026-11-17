@@ -1,0 +1,139 @@
+-- run_sql.sh | start=2026-11-17 10:59:00 +0800 | sql=sql/exp03/q18_nation_count.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 18：至少有 3 个客户的国家（国家 key、国家名）—— COUNT —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q18_nation_count.sql（ONLY_FULL_GROUP_BY 报错演示见 q18_err.sql）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:01 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 主答案：GROUP BY 写全 SELECT 中的非聚合列（预期只有 1 行：0 ALGERIA 30000）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT n.n_nationkey, n.n_name, COUNT(c.c_custkey) AS customers
+  FROM nation n JOIN customer c ON n.n_nationkey = c.c_nationkey
+ GROUP BY n.n_nationkey, n.n_name
+HAVING COUNT(c.c_custkey) >= 3
+--------------
+
++-------------+---------+-----------+
+| n_nationkey | n_name  | customers |
++-------------+---------+-----------+
+|           0 | ALGERIA |     30000 |
++-------------+---------+-----------+
+1 row in set (0.027 sec)
+
+--------------
+-- ② 分布：LEFT JOIN 列出全部 25 国（24 国客户数为 0，连分组都不会出现在 ① 中）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT n.n_nationkey, n.n_name, COUNT(c.c_custkey) AS customers
+  FROM nation n LEFT JOIN customer c ON n.n_nationkey = c.c_nationkey
+ GROUP BY n.n_nationkey, n.n_name
+ ORDER BY n.n_nationkey
+--------------
+
++-------------+----------------+-----------+
+| n_nationkey | n_name         | customers |
++-------------+----------------+-----------+
+|           0 | ALGERIA        |     30000 |
+|           1 | ARGENTINA      |         0 |
+|           2 | BRAZIL         |         0 |
+|           3 | CANADA         |         0 |
+|           4 | EGYPT          |         0 |
+|           5 | ETHIOPIA       |         0 |
+|           6 | FRANCE         |         0 |
+|           7 | GERMANY        |         0 |
+|           8 | INDIA          |         0 |
+|           9 | INDONESIA      |         0 |
+|          10 | IRAN           |         0 |
+|          11 | IRAQ           |         0 |
+|          12 | JAPAN          |         0 |
+|          13 | JORDAN         |         0 |
+|          14 | KENYA          |         0 |
+|          15 | MOROCCO        |         0 |
+|          16 | MOZAMBIQUE     |         0 |
+|          17 | PERU           |         0 |
+|          18 | CHINA          |         0 |
+|          19 | ROMANIA        |         0 |
+|          20 | SAUDI ARABIA   |         0 |
+|          21 | VIETNAM        |         0 |
+|          22 | RUSSIA         |         0 |
+|          23 | UNITED KINGDOM |         0 |
+|          24 | UNITED STATES  |         0 |
++-------------+----------------+-----------+
+25 rows in set (0.011 sec)
+
+--------------
+-- ③ 指导书写法：GROUP BY 只写 n_nationkey，却 SELECT 了 n_name。当前 sql_mode 不含 ONLY_FULL_GROUP_BY，能跑通
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT @@sql_mode AS current_sql_mode
+--------------
+
++-------------------------------------------------------+
+| current_sql_mode                                      |
++-------------------------------------------------------+
+| STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_AUTO_CREATE_USER |
++-------------------------------------------------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT n_nationkey, n_name FROM nation, customer
+ WHERE n_nationkey = c_nationkey
+ GROUP BY n_nationkey HAVING COUNT(c_custkey) >= 3
+--------------
+
++-------------+---------+
+| n_nationkey | n_name  |
++-------------+---------+
+|           0 | ALGERIA |
++-------------+---------+
+1 row in set (0.013 sec)
+
+--------------
+-- ④ 这种宽松模式的风险：SELECT 一个"组内不唯一"的列也不报错，返回值取组内任意一行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT n_nationkey, n_name, c_name AS arbitrary_customer, COUNT(*) AS customers FROM nation, customer
+ WHERE n_nationkey = c_nationkey
+ GROUP BY n_nationkey
+--------------
+
++-------------+---------+--------------------+-----------+
+| n_nationkey | n_name  | arbitrary_customer | customers |
++-------------+---------+--------------------+-----------+
+|           0 | ALGERIA | Customer#000000001 |     30000 |
++-------------+---------+--------------------+-----------+
+1 row in set (0.007 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:01 +0800 | exit=0 | wall=1s | log=logs/exp03/q18_nation_count.log

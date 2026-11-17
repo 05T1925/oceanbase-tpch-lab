@@ -1,0 +1,306 @@
+-- run_sql.sh | start=2026-11-17 10:50:50 +0800 | sql=sql/exp03/q07_cartesian.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 7：两张小表无连接条件的笛卡尔积 —— 指导书 03 §2.3.4
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q07_cartesian.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:50:51 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 指导书原句：region × nation（5 × 25 = 125 行，全部输出）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT * FROM region, nation
+--------------
+
++-------------+-------------+------------------------------+-------------+----------------+-------------+--------------------------------------------------------------------------------------------------------------------+
+| r_regionkey | r_name      | r_comment                    | n_nationkey | n_name         | n_regionkey | n_comment                                                                                                          |
++-------------+-------------+------------------------------+-------------+----------------+-------------+--------------------------------------------------------------------------------------------------------------------+
+|           0 | AFRICA      | furiously special foxes hagg |           0 | ALGERIA        |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio                  |
+|           1 | AMERICA     | furiously special foxes hagg |           0 | ALGERIA        |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio                  |
+|           2 | ASIA        | furiously special foxes hagg |           0 | ALGERIA        |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio                  |
+|           3 | EUROPE      | furiously special foxes hagg |           0 | ALGERIA        |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio                  |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           0 | ALGERIA        |           0 | posits use carefully pending accounts. special deposits haggle. ironic, silent accounts are furio                  |
+|           0 | AFRICA      | furiously special foxes hagg |           1 | ARGENTINA      |           1 | ly bold instructions haggle quickly across the blithely close dep                                                  |
+|           1 | AMERICA     | furiously special foxes hagg |           1 | ARGENTINA      |           1 | ly bold instructions haggle quickly across the blithely close dep                                                  |
+|           2 | ASIA        | furiously special foxes hagg |           1 | ARGENTINA      |           1 | ly bold instructions haggle quickly across the blithely close dep                                                  |
+|           3 | EUROPE      | furiously special foxes hagg |           1 | ARGENTINA      |           1 | ly bold instructions haggle quickly across the blithely close dep                                                  |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           1 | ARGENTINA      |           1 | ly bold instructions haggle quickly across the blithely close dep                                                  |
+|           0 | AFRICA      | furiously special foxes hagg |           2 | BRAZIL         |           1 | carefully regular dependencies are quickly. stealthily ironic platelets sleep                                      |
+|           1 | AMERICA     | furiously special foxes hagg |           2 | BRAZIL         |           1 | carefully regular dependencies are quickly. stealthily ironic platelets sleep                                      |
+|           2 | ASIA        | furiously special foxes hagg |           2 | BRAZIL         |           1 | carefully regular dependencies are quickly. stealthily ironic platelets sleep                                      |
+|           3 | EUROPE      | furiously special foxes hagg |           2 | BRAZIL         |           1 | carefully regular dependencies are quickly. stealthily ironic platelets sleep                                      |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           2 | BRAZIL         |           1 | carefully regular dependencies are quickly. stealthily ironic platelets sleep                                      |
+|           0 | AFRICA      | furiously special foxes hagg |           3 | CANADA         |           1 | packages must are. quickly regular requests among the slyly pending theodolites cajole quickly foxes; fluffily fin |
+|           1 | AMERICA     | furiously special foxes hagg |           3 | CANADA         |           1 | packages must are. quickly regular requests among the slyly pending theodolites cajole quickly foxes; fluffily fin |
+|           2 | ASIA        | furiously special foxes hagg |           3 | CANADA         |           1 | packages must are. quickly regular requests among the slyly pending theodolites cajole quickly foxes; fluffily fin |
+|           3 | EUROPE      | furiously special foxes hagg |           3 | CANADA         |           1 | packages must are. quickly regular requests among the slyly pending theodolites cajole quickly foxes; fluffily fin |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           3 | CANADA         |           1 | packages must are. quickly regular requests among the slyly pending theodolites cajole quickly foxes; fluffily fin |
+|           0 | AFRICA      | furiously special foxes hagg |           4 | EGYPT          |           4 | e furiously silent packages. furiously ironic accounts af                                                          |
+|           1 | AMERICA     | furiously special foxes hagg |           4 | EGYPT          |           4 | e furiously silent packages. furiously ironic accounts af                                                          |
+|           2 | ASIA        | furiously special foxes hagg |           4 | EGYPT          |           4 | e furiously silent packages. furiously ironic accounts af                                                          |
+|           3 | EUROPE      | furiously special foxes hagg |           4 | EGYPT          |           4 | e furiously silent packages. furiously ironic accounts af                                                          |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           4 | EGYPT          |           4 | e furiously silent packages. furiously ironic accounts af                                                          |
+|           0 | AFRICA      | furiously special foxes hagg |           5 | ETHIOPIA       |           0 | . ironic foxes haggle slyly. slyly special accounts nod among the furiously express de                             |
+|           1 | AMERICA     | furiously special foxes hagg |           5 | ETHIOPIA       |           0 | . ironic foxes haggle slyly. slyly special accounts nod among the furiously express de                             |
+|           2 | ASIA        | furiously special foxes hagg |           5 | ETHIOPIA       |           0 | . ironic foxes haggle slyly. slyly special accounts nod among the furiously express de                             |
+|           3 | EUROPE      | furiously special foxes hagg |           5 | ETHIOPIA       |           0 | . ironic foxes haggle slyly. slyly special accounts nod among the furiously express de                             |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           5 | ETHIOPIA       |           0 | . ironic foxes haggle slyly. slyly special accounts nod among the furiously express de                             |
+|           0 | AFRICA      | furiously special foxes hagg |           6 | FRANCE         |           3 | encies. carefully even accounts after the asymptotes are ironic, ironic accoun                                     |
+|           1 | AMERICA     | furiously special foxes hagg |           6 | FRANCE         |           3 | encies. carefully even accounts after the asymptotes are ironic, ironic accoun                                     |
+|           2 | ASIA        | furiously special foxes hagg |           6 | FRANCE         |           3 | encies. carefully even accounts after the asymptotes are ironic, ironic accoun                                     |
+|           3 | EUROPE      | furiously special foxes hagg |           6 | FRANCE         |           3 | encies. carefully even accounts after the asymptotes are ironic, ironic accoun                                     |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           6 | FRANCE         |           3 | encies. carefully even accounts after the asymptotes are ironic, ironic accoun                                     |
+|           0 | AFRICA      | furiously special foxes hagg |           7 | GERMANY        |           3 | sual hockey players against the unusual, ironic packages nag carefully against the carefully ironic packages       |
+|           1 | AMERICA     | furiously special foxes hagg |           7 | GERMANY        |           3 | sual hockey players against the unusual, ironic packages nag carefully against the carefully ironic packages       |
+|           2 | ASIA        | furiously special foxes hagg |           7 | GERMANY        |           3 | sual hockey players against the unusual, ironic packages nag carefully against the carefully ironic packages       |
+|           3 | EUROPE      | furiously special foxes hagg |           7 | GERMANY        |           3 | sual hockey players against the unusual, ironic packages nag carefully against the carefully ironic packages       |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           7 | GERMANY        |           3 | sual hockey players against the unusual, ironic packages nag carefully against the carefully ironic packages       |
+|           0 | AFRICA      | furiously special foxes hagg |           8 | INDIA          |           2 |  the even, regular accounts. slyly special pinto bea                                                               |
+|           1 | AMERICA     | furiously special foxes hagg |           8 | INDIA          |           2 |  the even, regular accounts. slyly special pinto bea                                                               |
+|           2 | ASIA        | furiously special foxes hagg |           8 | INDIA          |           2 |  the even, regular accounts. slyly special pinto bea                                                               |
+|           3 | EUROPE      | furiously special foxes hagg |           8 | INDIA          |           2 |  the even, regular accounts. slyly special pinto bea                                                               |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           8 | INDIA          |           2 |  the even, regular accounts. slyly special pinto bea                                                               |
+|           0 | AFRICA      | furiously special foxes hagg |           9 | INDONESIA      |           2 | y across the final foxes. requests are fluffily near                                                               |
+|           1 | AMERICA     | furiously special foxes hagg |           9 | INDONESIA      |           2 | y across the final foxes. requests are fluffily near                                                               |
+|           2 | ASIA        | furiously special foxes hagg |           9 | INDONESIA      |           2 | y across the final foxes. requests are fluffily near                                                               |
+|           3 | EUROPE      | furiously special foxes hagg |           9 | INDONESIA      |           2 | y across the final foxes. requests are fluffily near                                                               |
+|           4 | MIDDLE EAST | furiously special foxes hagg |           9 | INDONESIA      |           2 | y across the final foxes. requests are fluffily near                                                               |
+|           0 | AFRICA      | furiously special foxes hagg |          10 | IRAN           |           4 | equests. packages are ironic, regular theodolites. carefully regular ideas sleep slyly final, ex                   |
+|           1 | AMERICA     | furiously special foxes hagg |          10 | IRAN           |           4 | equests. packages are ironic, regular theodolites. carefully regular ideas sleep slyly final, ex                   |
+|           2 | ASIA        | furiously special foxes hagg |          10 | IRAN           |           4 | equests. packages are ironic, regular theodolites. carefully regular ideas sleep slyly final, ex                   |
+|           3 | EUROPE      | furiously special foxes hagg |          10 | IRAN           |           4 | equests. packages are ironic, regular theodolites. carefully regular ideas sleep slyly final, ex                   |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          10 | IRAN           |           4 | equests. packages are ironic, regular theodolites. carefully regular ideas sleep slyly final, ex                   |
+|           0 | AFRICA      | furiously special foxes hagg |          11 | IRAQ           |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d     |
+|           1 | AMERICA     | furiously special foxes hagg |          11 | IRAQ           |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d     |
+|           2 | ASIA        | furiously special foxes hagg |          11 | IRAQ           |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d     |
+|           3 | EUROPE      | furiously special foxes hagg |          11 | IRAQ           |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d     |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          11 | IRAQ           |           4 | cording to the quickly regular platelets. carefully ironic pinto beans against the slyly unusual theodolites d     |
+|           0 | AFRICA      | furiously special foxes hagg |          12 | JAPAN          |           2 | ites integrate across the requests. slyly pending depths n                                                         |
+|           1 | AMERICA     | furiously special foxes hagg |          12 | JAPAN          |           2 | ites integrate across the requests. slyly pending depths n                                                         |
+|           2 | ASIA        | furiously special foxes hagg |          12 | JAPAN          |           2 | ites integrate across the requests. slyly pending depths n                                                         |
+|           3 | EUROPE      | furiously special foxes hagg |          12 | JAPAN          |           2 | ites integrate across the requests. slyly pending depths n                                                         |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          12 | JAPAN          |           2 | ites integrate across the requests. slyly pending depths n                                                         |
+|           0 | AFRICA      | furiously special foxes hagg |          13 | JORDAN         |           4 | nag furiously. carefully unusual pinto beans against the fluffily bold req                                         |
+|           1 | AMERICA     | furiously special foxes hagg |          13 | JORDAN         |           4 | nag furiously. carefully unusual pinto beans against the fluffily bold req                                         |
+|           2 | ASIA        | furiously special foxes hagg |          13 | JORDAN         |           4 | nag furiously. carefully unusual pinto beans against the fluffily bold req                                         |
+|           3 | EUROPE      | furiously special foxes hagg |          13 | JORDAN         |           4 | nag furiously. carefully unusual pinto beans against the fluffily bold req                                         |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          13 | JORDAN         |           4 | nag furiously. carefully unusual pinto beans against the fluffily bold req                                         |
+|           0 | AFRICA      | furiously special foxes hagg |          14 | KENYA          |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a               |
+|           1 | AMERICA     | furiously special foxes hagg |          14 | KENYA          |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a               |
+|           2 | ASIA        | furiously special foxes hagg |          14 | KENYA          |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a               |
+|           3 | EUROPE      | furiously special foxes hagg |          14 | KENYA          |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a               |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          14 | KENYA          |           0 |  foxes wake fluffily around the fluffily unusual grouches. carefully unusual theodolites are slyly a               |
+|           0 | AFRICA      | furiously special foxes hagg |          15 | MOROCCO        |           0 | ular accounts wake carefully carefully close frays. furiously express dugouts above the furiously pending platele  |
+|           1 | AMERICA     | furiously special foxes hagg |          15 | MOROCCO        |           0 | ular accounts wake carefully carefully close frays. furiously express dugouts above the furiously pending platele  |
+|           2 | ASIA        | furiously special foxes hagg |          15 | MOROCCO        |           0 | ular accounts wake carefully carefully close frays. furiously express dugouts above the furiously pending platele  |
+|           3 | EUROPE      | furiously special foxes hagg |          15 | MOROCCO        |           0 | ular accounts wake carefully carefully close frays. furiously express dugouts above the furiously pending platele  |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          15 | MOROCCO        |           0 | ular accounts wake carefully carefully close frays. furiously express dugouts above the furiously pending platele  |
+|           0 | AFRICA      | furiously special foxes hagg |          16 | MOZAMBIQUE     |           0 | blithely regular instructions haggle qui                                                                           |
+|           1 | AMERICA     | furiously special foxes hagg |          16 | MOZAMBIQUE     |           0 | blithely regular instructions haggle qui                                                                           |
+|           2 | ASIA        | furiously special foxes hagg |          16 | MOZAMBIQUE     |           0 | blithely regular instructions haggle qui                                                                           |
+|           3 | EUROPE      | furiously special foxes hagg |          16 | MOZAMBIQUE     |           0 | blithely regular instructions haggle qui                                                                           |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          16 | MOZAMBIQUE     |           0 | blithely regular instructions haggle qui                                                                           |
+|           0 | AFRICA      | furiously special foxes hagg |          17 | PERU           |           1 |  the requests. regular foxes sleep furiously. final requests integrate carefully about the slyly regular foxes.    |
+|           1 | AMERICA     | furiously special foxes hagg |          17 | PERU           |           1 |  the requests. regular foxes sleep furiously. final requests integrate carefully about the slyly regular foxes.    |
+|           2 | ASIA        | furiously special foxes hagg |          17 | PERU           |           1 |  the requests. regular foxes sleep furiously. final requests integrate carefully about the slyly regular foxes.    |
+|           3 | EUROPE      | furiously special foxes hagg |          17 | PERU           |           1 |  the requests. regular foxes sleep furiously. final requests integrate carefully about the slyly regular foxes.    |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          17 | PERU           |           1 |  the requests. regular foxes sleep furiously. final requests integrate carefully about the slyly regular foxes.    |
+|           0 | AFRICA      | furiously special foxes hagg |          18 | CHINA          |           2 | he blithely express theodolites. carefully final deposits after the blithely stealthy instructions gr              |
+|           1 | AMERICA     | furiously special foxes hagg |          18 | CHINA          |           2 | he blithely express theodolites. carefully final deposits after the blithely stealthy instructions gr              |
+|           2 | ASIA        | furiously special foxes hagg |          18 | CHINA          |           2 | he blithely express theodolites. carefully final deposits after the blithely stealthy instructions gr              |
+|           3 | EUROPE      | furiously special foxes hagg |          18 | CHINA          |           2 | he blithely express theodolites. carefully final deposits after the blithely stealthy instructions gr              |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          18 | CHINA          |           2 | he blithely express theodolites. carefully final deposits after the blithely stealthy instructions gr              |
+|           0 | AFRICA      | furiously special foxes hagg |          19 | ROMANIA        |           3 |  express, even deposits. unusual, final ideas along                                                                |
+|           1 | AMERICA     | furiously special foxes hagg |          19 | ROMANIA        |           3 |  express, even deposits. unusual, final ideas along                                                                |
+|           2 | ASIA        | furiously special foxes hagg |          19 | ROMANIA        |           3 |  express, even deposits. unusual, final ideas along                                                                |
+|           3 | EUROPE      | furiously special foxes hagg |          19 | ROMANIA        |           3 |  express, even deposits. unusual, final ideas along                                                                |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          19 | ROMANIA        |           3 |  express, even deposits. unusual, final ideas along                                                                |
+|           0 | AFRICA      | furiously special foxes hagg |          20 | SAUDI ARABIA   |           4 | ole against the slyly unusual platelets. regular accounts after the blithel                                        |
+|           1 | AMERICA     | furiously special foxes hagg |          20 | SAUDI ARABIA   |           4 | ole against the slyly unusual platelets. regular accounts after the blithel                                        |
+|           2 | ASIA        | furiously special foxes hagg |          20 | SAUDI ARABIA   |           4 | ole against the slyly unusual platelets. regular accounts after the blithel                                        |
+|           3 | EUROPE      | furiously special foxes hagg |          20 | SAUDI ARABIA   |           4 | ole against the slyly unusual platelets. regular accounts after the blithel                                        |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          20 | SAUDI ARABIA   |           4 | ole against the slyly unusual platelets. regular accounts after the blithel                                        |
+|           0 | AFRICA      | furiously special foxes hagg |          21 | VIETNAM        |           2 | r the carefully special pinto b                                                                                    |
+|           1 | AMERICA     | furiously special foxes hagg |          21 | VIETNAM        |           2 | r the carefully special pinto b                                                                                    |
+|           2 | ASIA        | furiously special foxes hagg |          21 | VIETNAM        |           2 | r the carefully special pinto b                                                                                    |
+|           3 | EUROPE      | furiously special foxes hagg |          21 | VIETNAM        |           2 | r the carefully special pinto b                                                                                    |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          21 | VIETNAM        |           2 | r the carefully special pinto b                                                                                    |
+|           0 | AFRICA      | furiously special foxes hagg |          22 | RUSSIA         |           3 | lly silent excuses. accounts are quickly                                                                           |
+|           1 | AMERICA     | furiously special foxes hagg |          22 | RUSSIA         |           3 | lly silent excuses. accounts are quickly                                                                           |
+|           2 | ASIA        | furiously special foxes hagg |          22 | RUSSIA         |           3 | lly silent excuses. accounts are quickly                                                                           |
+|           3 | EUROPE      | furiously special foxes hagg |          22 | RUSSIA         |           3 | lly silent excuses. accounts are quickly                                                                           |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          22 | RUSSIA         |           3 | lly silent excuses. accounts are quickly                                                                           |
+|           0 | AFRICA      | furiously special foxes hagg |          23 | UNITED KINGDOM |           3 | riously after the even, express ideas. slyly final theodolites are slyly deposits. blithely fina                   |
+|           1 | AMERICA     | furiously special foxes hagg |          23 | UNITED KINGDOM |           3 | riously after the even, express ideas. slyly final theodolites are slyly deposits. blithely fina                   |
+|           2 | ASIA        | furiously special foxes hagg |          23 | UNITED KINGDOM |           3 | riously after the even, express ideas. slyly final theodolites are slyly deposits. blithely fina                   |
+|           3 | EUROPE      | furiously special foxes hagg |          23 | UNITED KINGDOM |           3 | riously after the even, express ideas. slyly final theodolites are slyly deposits. blithely fina                   |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          23 | UNITED KINGDOM |           3 | riously after the even, express ideas. slyly final theodolites are slyly deposits. blithely fina                   |
+|           0 | AFRICA      | furiously special foxes hagg |          24 | UNITED STATES  |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely         |
+|           1 | AMERICA     | furiously special foxes hagg |          24 | UNITED STATES  |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely         |
+|           2 | ASIA        | furiously special foxes hagg |          24 | UNITED STATES  |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely         |
+|           3 | EUROPE      | furiously special foxes hagg |          24 | UNITED STATES  |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely         |
+|           4 | MIDDLE EAST | furiously special foxes hagg |          24 | UNITED STATES  |           1 | e bold requests. carefully unusual packages cajole blithely regular Tiresias. ironic requests nag blithely         |
++-------------+-------------+------------------------------+-------------+----------------+-------------+--------------------------------------------------------------------------------------------------------------------+
+125 rows in set (0.014 sec)
+
+--------------
+-- ② 行数 = 两表行数之积
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM region) AS region_rows, (SELECT COUNT(*) FROM nation) AS nation_rows,
+       (SELECT COUNT(*) FROM supplier) AS supplier_rows
+--------------
+
++-------------+-------------+---------------+
+| region_rows | nation_rows | supplier_rows |
++-------------+-------------+---------------+
+|           5 |          25 |          2000 |
++-------------+-------------+---------------+
+1 row in set (0.024 sec)
+
+--------------
+SELECT COUNT(*) AS region_x_nation FROM region, nation
+--------------
+
++-----------------+
+| region_x_nation |
++-----------------+
+|             125 |
++-----------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT COUNT(*) AS nation_x_supplier FROM nation, supplier
+--------------
+
++-------------------+
+| nation_x_supplier |
++-------------------+
+|             50000 |
++-------------------+
+1 row in set (0.005 sec)
+
+--------------
+SELECT COUNT(*) AS region_x_nation_x_supplier FROM region, nation, supplier
+--------------
+
++----------------------------+
+| region_x_nation_x_supplier |
++----------------------------+
+|                     250000 |
++----------------------------+
+1 row in set (0.006 sec)
+
+--------------
+-- ③ 笛卡尔积里只有 1/25 的组合"有意义"：加上连接条件后 nation × supplier 只剩 2000 行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS nation_join_supplier FROM nation, supplier WHERE n_nationkey = s_nationkey
+--------------
+
++----------------------+
+| nation_join_supplier |
++----------------------+
+|                 2000 |
++----------------------+
+1 row in set (0.013 sec)
+
+--------------
+-- ④ 执行计划：无连接条件 → NESTED-LOOP JOIN CARTESIAN（右表物化后逐行配对）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT * FROM region, nation
+--------------
+
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                        |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =============================================================                                                                                                                     |
+| |ID|OPERATOR                   |NAME  |EST.ROWS|EST.TIME(us)|                                                                                                                     |
+| -------------------------------------------------------------                                                                                                                     |
+| |0 |NESTED-LOOP JOIN CARTESIAN |      |125     |15          |                                                                                                                     |
+| |1 |├─TABLE FULL SCAN          |nation|25      |6           |                                                                                                                     |
+| |2 |└─MATERIAL                 |      |5       |6           |                                                                                                                     |
+| |3 |  └─TABLE FULL SCAN        |region|5       |5           |                                                                                                                     |
+| =============================================================                                                                                                                     |
+| Outputs & filters:                                                                                                                                                                |
+| -------------------------------------                                                                                                                                             |
+|   0 - output([region.r_regionkey], [region.r_name], [region.r_comment], [nation.n_nationkey], [nation.n_name], [nation.n_regionkey], [nation.n_comment]), filter(nil), rowset=256 |
+|       conds(nil), nl_params_(nil), use_batch=false                                                                                                                                |
+|   1 - output([nation.n_nationkey], [nation.n_name], [nation.n_regionkey], [nation.n_comment]), filter(nil), rowset=256                                                            |
+|       access([nation.n_nationkey], [nation.n_name], [nation.n_regionkey], [nation.n_comment]), partitions(p0)                                                                     |
+|       is_index_back=false, is_global_index=false,                                                                                                                                 |
+|       range_key([nation.n_nationkey]), range(MIN ; MAX)always true                                                                                                                |
+|   2 - output([region.r_regionkey], [region.r_name], [region.r_comment]), filter(nil), rowset=256                                                                                  |
+|   3 - output([region.r_regionkey], [region.r_name], [region.r_comment]), filter(nil), rowset=256                                                                                  |
+|       access([region.r_regionkey], [region.r_name], [region.r_comment]), partitions(p0)                                                                                           |
+|       is_index_back=false, is_global_index=false,                                                                                                                                 |
+|       range_key([region.r_regionkey]), range(MIN ; MAX)always true                                                                                                                |
++-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+21 rows in set (0.002 sec)
+
+--------------
+EXPLAIN SELECT COUNT(*) FROM nation, supplier
+--------------
+
++-----------------------------------------------------------------------+
+| Query Plan                                                            |
++-----------------------------------------------------------------------+
+| =================================================================     |
+| |ID|OPERATOR                     |NAME    |EST.ROWS|EST.TIME(us)|     |
+| -----------------------------------------------------------------     |
+| |0 |SCALAR GROUP BY              |        |1       |2196        |     |
+| |1 |└─NESTED-LOOP JOIN CARTESIAN |        |50000   |1289        |     |
+| |2 |  ├─TABLE FULL SCAN          |supplier|2000    |26          |     |
+| |3 |  └─MATERIAL                 |        |25      |5           |     |
+| |4 |    └─TABLE FULL SCAN        |nation  |25      |5           |     |
+| =================================================================     |
+| Outputs & filters:                                                    |
+| -------------------------------------                                 |
+|   0 - output([T_FUN_COUNT(*)]), filter(nil), rowset=256               |
+|       group(nil), agg_func([T_FUN_COUNT(*)])                          |
+|   1 - output(nil), filter(nil), rowset=256                            |
+|       conds(nil), nl_params_(nil), use_batch=false                    |
+|   2 - output(nil), filter(nil), rowset=256                            |
+|       access(nil), partitions(p0)                                     |
+|       is_index_back=false, is_global_index=false,                     |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true    |
+|   3 - output(nil), filter(nil), rowset=256                            |
+|   4 - output(nil), filter(nil), rowset=256                            |
+|       access(nil), partitions(p0)                                     |
+|       is_index_back=false, is_global_index=false,                     |
+|       range_key([nation.n_nationkey]), range(MIN ; MAX)always true    |
++-----------------------------------------------------------------------+
+24 rows in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:50:51 +0800 | exit=0 | wall=1s | log=logs/exp03/q07_cartesian.log

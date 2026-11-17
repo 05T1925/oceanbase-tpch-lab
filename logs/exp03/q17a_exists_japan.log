@@ -1,0 +1,156 @@
+-- run_sql.sh | start=2026-11-17 10:55:45 +0800 | sql=sql/exp03/q17a_exists_japan.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 17-1：EXISTS —— 国家为日本、账户余额 > 5000 的供应商 —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q17a_exists_japan.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:55:47 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.007 sec)
+
+--------------
+-- ① 主答案：余额条件放外层（它只与 supplier 有关），EXISTS 子查询只表达"所在国家是 JAPAN"（预期 42 家）
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+SELECT COUNT(*) AS q17_1_rows FROM supplier s
+ WHERE s.s_acctbal > 5000
+   AND EXISTS (SELECT 1 FROM nation n WHERE n.n_nationkey = s.s_nationkey AND n.n_name = 'JAPAN')
+--------------
+
++------------+
+| q17_1_rows |
++------------+
+|         42 |
++------------+
+1 row in set (0.023 sec)
+
+--------------
+SELECT s.s_suppkey, s.s_name, s.s_acctbal FROM supplier s
+ WHERE s.s_acctbal > 5000
+   AND EXISTS (SELECT 1 FROM nation n WHERE n.n_nationkey = s.s_nationkey AND n.n_name = 'JAPAN')
+ ORDER BY s.s_suppkey LIMIT 20
+--------------
+
++-----------+--------------------+-----------+
+| s_suppkey | s_name             | s_acctbal |
++-----------+--------------------+-----------+
+|        43 | Supplier#000000043 |   7773.41 |
+|       143 | Supplier#000000143 |   9658.99 |
+|       163 | Supplier#000000163 |   7999.27 |
+|       173 | Supplier#000000173 |   9583.11 |
+|       175 | Supplier#000000175 |   9845.98 |
+|       215 | Supplier#000000215 |   6125.89 |
+|       337 | Supplier#000000337 |   9029.85 |
+|       351 | Supplier#000000351 |   8684.60 |
+|       412 | Supplier#000000412 |   8183.66 |
+|       495 | Supplier#000000495 |   9097.65 |
+|       497 | Supplier#000000497 |   5980.87 |
+|       550 | Supplier#000000550 |   9238.79 |
+|       609 | Supplier#000000609 |   8287.95 |
+|       652 | Supplier#000000652 |   5235.95 |
+|       681 | Supplier#000000681 |   6159.40 |
+|       697 | Supplier#000000697 |   6463.10 |
+|       837 | Supplier#000000837 |   5167.00 |
+|       907 | Supplier#000000907 |   6558.92 |
+|      1051 | Supplier#000001051 |   5098.67 |
+|      1126 | Supplier#000001126 |   7243.05 |
++-----------+--------------------+-----------+
+20 rows in set (0.006 sec)
+
+--------------
+-- ② 指导书写法：把外层列 s_acctbal 的条件写进子查询（相关条件），语义相同但可读性差；结果应一致
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'outer_balance' AS w, COUNT(*) AS n, SUM(CRC32(s_suppkey)) AS crc FROM supplier s
+ WHERE s.s_acctbal > 5000 AND EXISTS (SELECT 1 FROM nation n WHERE n.n_nationkey = s.s_nationkey AND n.n_name = 'JAPAN')
+UNION ALL
+SELECT 'guide_balance_in_subquery', COUNT(*), SUM(CRC32(s_suppkey)) FROM supplier
+ WHERE EXISTS (SELECT * FROM nation WHERE n_nationkey = s_nationkey AND n_name = 'JAPAN' AND s_acctbal > 5000)
+--------------
+
++---------------------------+------+--------------+
+| w                         | n    | crc          |
++---------------------------+------+--------------+
+| outer_balance             |   42 | 101670521965 |
+| guide_balance_in_subquery |   42 | 101670521965 |
++---------------------------+------+--------------+
+2 rows in set (0.050 sec)
+
+--------------
+-- ③ 规模参照：日本的供应商总数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT n.n_nationkey, n.n_name, COUNT(*) AS suppliers, SUM(s.s_acctbal > 5000) AS acctbal_gt_5000
+  FROM supplier s JOIN nation n ON s.s_nationkey = n.n_nationkey WHERE n.n_name = 'JAPAN'
+ GROUP BY n.n_nationkey, n.n_name
+--------------
+
++-------------+--------+-----------+-----------------+
+| n_nationkey | n_name | suppliers | acctbal_gt_5000 |
++-------------+--------+-----------+-----------------+
+|          12 | JAPAN  |        89 |              42 |
++-------------+--------+-----------+-----------------+
+1 row in set (0.041 sec)
+
+--------------
+-- ④ 执行计划：EXISTS 是否被改写为 SEMI JOIN
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT s.s_suppkey FROM supplier s
+ WHERE s.s_acctbal > 5000
+   AND EXISTS (SELECT 1 FROM nation n WHERE n.n_nationkey = s.s_nationkey AND n.n_name = 'JAPAN')
+--------------
+
++-------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                  |
++-------------------------------------------------------------------------------------------------------------+
+| =================================================                                                           |
+| |ID|OPERATOR         |NAME|EST.ROWS|EST.TIME(us)|                                                           |
+| -------------------------------------------------                                                           |
+| |0 |HASH JOIN        |    |9       |122         |                                                           |
+| |1 |├─TABLE FULL SCAN|n   |2       |6           |                                                           |
+| |2 |└─TABLE FULL SCAN|s   |200     |99          |                                                           |
+| =================================================                                                           |
+| Outputs & filters:                                                                                          |
+| -------------------------------------                                                                       |
+|   0 - output([s.s_suppkey]), filter(nil), rowset=256                                                        |
+|       equal_conds([n.n_nationkey = s.s_nationkey]), other_conds(nil)                                        |
+|   1 - output([n.n_nationkey]), filter([n.n_name = 'JAPAN']), rowset=256                                     |
+|       access([n.n_nationkey], [n.n_name]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                           |
+|       range_key([n.n_nationkey]), range(MIN ; MAX)always true                                               |
+|   2 - output([s.s_suppkey], [s.s_nationkey]), filter([s.s_acctbal > cast(5000, DECIMAL(4, 0))]), rowset=256 |
+|       access([s.s_suppkey], [s.s_acctbal], [s.s_nationkey]), partitions(p0)                                 |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                           |
+|       range_key([s.s_suppkey]), range(MIN ; MAX)always true                                                 |
++-------------------------------------------------------------------------------------------------------------+
+19 rows in set (0.005 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:55:47 +0800 | exit=0 | wall=2s | log=logs/exp03/q17a_exists_japan.log

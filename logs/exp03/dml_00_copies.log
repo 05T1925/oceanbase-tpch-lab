@@ -1,0 +1,269 @@
+-- run_sql.sh | start=2026-11-17 11:08:51 +0800 | sql=sql/exp03/dml_00_copies.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 增删改准备：建副本 e03_orders / e03_partsupp / e03_lineitem（金表一律不动）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   方法：CREATE TABLE e03_x LIKE x; INSERT INTO e03_x SELECT * FROM x;
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   记录：① LIKE 是否复制主键/外键；② 三条 INSERT 的耗时；③ 副本行数与整表 CRC 与金表一致；memstore 前后
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/dml_00_copies.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:08:51 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.002 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 幂等：若上次中断留下副本，先删（子表在前）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP TABLE IF EXISTS e03_lineitem
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.042 sec)
+
+--------------
+DROP TABLE IF EXISTS e03_partsupp
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.034 sec)
+
+--------------
+DROP TABLE IF EXISTS e03_orders
+--------------
+
+Query OK, 0 rows affected, 1 warning (0.040 sec)
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_before, ROUND(freeze_trigger/1048576) AS freeze_trigger_mb,
+       ROUND(memstore_limit/1048576) AS memstore_limit_mb, freeze_cnt
+  FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++-------------------------+-------------------+-------------------+------------+
+| memstore_used_mb_before | freeze_trigger_mb | memstore_limit_mb | freeze_cnt |
++-------------------------+-------------------+-------------------+------------+
+|                     140 |               621 |              1024 |          0 |
++-------------------------+-------------------+-------------------+------------+
+1 row in set (0.005 sec)
+
+--------------
+CREATE TABLE e03_orders   LIKE orders
+--------------
+
+Query OK, 0 rows affected (0.210 sec)
+
+--------------
+CREATE TABLE e03_partsupp LIKE partsupp
+--------------
+
+Query OK, 0 rows affected (0.103 sec)
+
+--------------
+CREATE TABLE e03_lineitem LIKE lineitem
+--------------
+
+Query OK, 0 rows affected (0.099 sec)
+
+--------------
+-- ① LIKE 复制了什么：看建表语句与约束清单（对照金表 orders/partsupp/lineitem 各有 1 个 PK 与 1～2 个 FK）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SHOW CREATE TABLE e03_orders
+--------------
+
++------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table      | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
++------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e03_orders | CREATE TABLE `e03_orders` (
+  `o_orderkey` int(11) NOT NULL,
+  `o_custkey` int(11) NOT NULL,
+  `o_orderstatus` char(1) NOT NULL,
+  `o_totalprice` decimal(15,2) NOT NULL,
+  `o_orderdate` date NOT NULL,
+  `o_orderpriority` char(15) NOT NULL,
+  `o_clerk` char(15) NOT NULL,
+  `o_shippriority` int(11) NOT NULL,
+  `o_comment` varchar(79) NOT NULL,
+  PRIMARY KEY (`o_orderkey`)
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.027 sec)
+
+--------------
+SHOW CREATE TABLE e03_partsupp
+--------------
+
++--------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                             |
++--------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e03_partsupp | CREATE TABLE `e03_partsupp` (
+  `ps_partkey` int(11) NOT NULL,
+  `ps_suppkey` int(11) NOT NULL,
+  `ps_availqty` int(11) NOT NULL,
+  `ps_supplycost` decimal(15,2) NOT NULL,
+  `ps_comment` varchar(199) NOT NULL,
+  PRIMARY KEY (`ps_partkey`, `ps_suppkey`)
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++--------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.005 sec)
+
+--------------
+SHOW CREATE TABLE e03_lineitem
+--------------
+
++--------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Table        | Create Table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
++--------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| e03_lineitem | CREATE TABLE `e03_lineitem` (
+  `l_orderkey` int(11) NOT NULL,
+  `l_partkey` int(11) NOT NULL,
+  `l_suppkey` int(11) NOT NULL,
+  `l_linenumber` int(11) NOT NULL,
+  `l_quantity` decimal(15,2) NOT NULL,
+  `l_extendedprice` decimal(15,2) NOT NULL,
+  `l_discount` decimal(15,2) NOT NULL,
+  `l_tax` decimal(15,2) NOT NULL,
+  `l_returnflag` char(1) NOT NULL,
+  `l_linestatus` char(1) NOT NULL,
+  `l_shipdate` date NOT NULL,
+  `l_commitdate` date NOT NULL,
+  `l_receiptdate` date NOT NULL,
+  `l_shipinstruct` char(25) NOT NULL,
+  `l_shipmode` char(10) NOT NULL,
+  `l_comment` varchar(44) NOT NULL,
+  PRIMARY KEY (`l_orderkey`, `l_linenumber`)
+) DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd_1.3.8' REPLICA_NUM = 1 BLOCK_SIZE = 16384 USE_BLOOM_FILTER = FALSE TABLET_SIZE = 134217728 PCTFREE = 0 |
++--------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+1 row in set (0.006 sec)
+
+--------------
+SELECT table_name, constraint_type, COUNT(*) AS n
+  FROM information_schema.TABLE_CONSTRAINTS
+ WHERE table_schema = DATABASE() AND table_name IN ('orders', 'partsupp', 'lineitem', 'e03_orders', 'e03_partsupp', 'e03_lineitem')
+ GROUP BY table_name, constraint_type ORDER BY table_name, constraint_type
+--------------
+
++--------------+-----------------+------+
+| table_name   | constraint_type | n    |
++--------------+-----------------+------+
+| e03_lineitem | PRIMARY KEY     |    1 |
+| e03_orders   | PRIMARY KEY     |    1 |
+| e03_partsupp | PRIMARY KEY     |    1 |
+| lineitem     | FOREIGN KEY     |    2 |
+| lineitem     | PRIMARY KEY     |    1 |
+| orders       | FOREIGN KEY     |    1 |
+| orders       | PRIMARY KEY     |    1 |
+| partsupp     | FOREIGN KEY     |    2 |
+| partsupp     | PRIMARY KEY     |    1 |
++--------------+-----------------+------+
+9 rows in set (0.045 sec)
+
+--------------
+-- ② 复制数据（每条 INSERT 是一个百万行级的单事务；耗时见回显）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+INSERT INTO e03_orders   SELECT * FROM orders
+--------------
+
+Query OK, 300000 rows affected (2.160 sec)
+Records: 300000  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO e03_partsupp SELECT * FROM partsupp
+--------------
+
+Query OK, 160000 rows affected (1.474 sec)
+Records: 160000  Duplicates: 0  Warnings: 0
+
+--------------
+INSERT INTO e03_lineitem SELECT * FROM lineitem
+--------------
+
+Query OK, 1199969 rows affected (13.046 sec)
+Records: 1199969  Duplicates: 0  Warnings: 0
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_after, freeze_cnt
+  FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++------------------------+------------+
+| memstore_used_mb_after | freeze_cnt |
++------------------------+------------+
+|                    314 |          3 |
++------------------------+------------+
+1 row in set (0.002 sec)
+
+--------------
+-- ③ 副本与金表一致：行数 + 整行 CRC（口径同 sql/exp02/verify_tpch.sql）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'orders' AS t,
+       (SELECT COUNT(*) FROM orders) AS gold_rows, (SELECT COUNT(*) FROM e03_orders) AS copy_rows,
+       (SELECT SUM(CRC32(CONCAT_WS('|', o_orderkey, o_custkey, o_orderstatus, o_totalprice, o_orderdate, o_orderpriority, o_clerk, o_shippriority, o_comment))) FROM orders) AS gold_crc,
+       (SELECT SUM(CRC32(CONCAT_WS('|', o_orderkey, o_custkey, o_orderstatus, o_totalprice, o_orderdate, o_orderpriority, o_clerk, o_shippriority, o_comment))) FROM e03_orders) AS copy_crc
+UNION ALL
+SELECT 'partsupp',
+       (SELECT COUNT(*) FROM partsupp), (SELECT COUNT(*) FROM e03_partsupp),
+       (SELECT SUM(CRC32(CONCAT_WS('|', ps_partkey, ps_suppkey, ps_availqty, ps_supplycost, ps_comment))) FROM partsupp),
+       (SELECT SUM(CRC32(CONCAT_WS('|', ps_partkey, ps_suppkey, ps_availqty, ps_supplycost, ps_comment))) FROM e03_partsupp)
+UNION ALL
+SELECT 'lineitem',
+       (SELECT COUNT(*) FROM lineitem), (SELECT COUNT(*) FROM e03_lineitem),
+       (SELECT SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+                                   l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM lineitem),
+       (SELECT SUM(CRC32(CONCAT_WS('|', l_orderkey, l_partkey, l_suppkey, l_linenumber, l_quantity, l_extendedprice, l_discount, l_tax,
+                                   l_returnflag, l_linestatus, l_shipdate, l_commitdate, l_receiptdate, l_shipinstruct, l_shipmode, l_comment))) FROM e03_lineitem)
+--------------
+
++----------+-----------+-----------+------------------+------------------+
+| t        | gold_rows | copy_rows | gold_crc         | copy_crc         |
++----------+-----------+-----------+------------------+------------------+
+| orders   |    300000 |    300000 |  643769946054224 |  643769946054224 |
+| partsupp |    160000 |    160000 |  342842585844348 |  342842585844348 |
+| lineitem |   1199969 |   1199969 | 2578032286299839 | 2578032286299839 |
++----------+-----------+-----------+------------------+------------------+
+3 rows in set (4.360 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:09:13 +0800 | exit=0 | wall=22s | log=logs/exp03/dml_00_copies.log

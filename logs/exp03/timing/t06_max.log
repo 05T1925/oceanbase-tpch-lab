@@ -1,0 +1,199 @@
+-- run_timing.sh | start=2026-11-17 11:04:48 +0800 | sql=sql/exp03/timing/t06_max.sql
+-- host_mem | MemTotal: 16386584 kB MemFree: 2046368 kB 
+-- docker_stats | oblab cpu=77.45% mem=2.84GiB / 9.707GiB (29.26%)
+-- 被测语句的结果行已过滤，仅保留回显与 rows in set (x sec)
+--------------
+-- 第 3 章 · 计时组 t06_max：查询 6：余额最大的供应商——EXCEPT vs NOT EXISTS vs MAX
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp03/timing/gen_timing_sql.py 生成；运行：bash sql/exp03/timing/run_timing.sh sql/exp03/timing/t06_max.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:04:50 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221493770 |
++------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT /* T06-A r0 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.213 sec)
+
+--------------
+SELECT /* T06-B r0 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.023 sec)
+
+--------------
+SELECT /* T06-C r0 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T06-A r1 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.202 sec)
+
+--------------
+SELECT /* T06-B r1 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.022 sec)
+
+--------------
+SELECT /* T06-C r1 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T06-A r2 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.203 sec)
+
+--------------
+SELECT /* T06-B r2 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.023 sec)
+
+--------------
+SELECT /* T06-C r2 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T06-A r3 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.205 sec)
+
+--------------
+SELECT /* T06-B r3 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.022 sec)
+
+--------------
+SELECT /* T06-C r3 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T06-A r4 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.195 sec)
+
+--------------
+SELECT /* T06-B r4 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.022 sec)
+
+--------------
+SELECT /* T06-C r4 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+SELECT /* T06-A r5 except */ s_suppkey, s_name, s_acctbal FROM supplier EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
+1 row in set (0.198 sec)
+
+--------------
+SELECT /* T06-B r5 not_exists */ s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1 WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
+1 row in set (0.022 sec)
+
+--------------
+SELECT /* T06-C r5 max */ s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
+1 row in set (0.001 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       elapsed_time, execute_time, return_rows, plan_type, is_hit_plan
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T06', '-%')
+  ORDER BY request_time
+--------------
+
++---------------------+--------------+--------------+-------------+-----------+-------------+
+| mark                | elapsed_time | execute_time | return_rows | plan_type | is_hit_plan |
++---------------------+--------------+--------------+-------------+-----------+-------------+
+| T06-A r0 except     |       212335 |       212221 |           1 |         1 |           1 |
+| T06-B r0 not_exists |        22405 |        22278 |           1 |         1 |           1 |
+| T06-C r0 max        |          720 |          464 |           1 |         1 |           1 |
+| T06-A r1 except     |       201692 |       201604 |           1 |         1 |           1 |
+| T06-B r1 not_exists |        21378 |        21258 |           1 |         1 |           1 |
+| T06-C r1 max        |         1037 |          916 |           1 |         1 |           1 |
+| T06-A r2 except     |       203078 |       202776 |           1 |         1 |           1 |
+| T06-B r2 not_exists |        22678 |        22545 |           1 |         1 |           1 |
+| T06-C r2 max        |          540 |          434 |           1 |         1 |           1 |
+| T06-A r3 except     |       204641 |       204534 |           1 |         1 |           1 |
+| T06-B r3 not_exists |        21690 |        21551 |           1 |         1 |           1 |
+| T06-C r3 max        |          624 |          487 |           1 |         1 |           1 |
+| T06-A r4 except     |       194451 |       194337 |           1 |         1 |           1 |
+| T06-B r4 not_exists |        21508 |        21403 |           1 |         1 |           1 |
+| T06-C r4 max        |          634 |          517 |           1 |         1 |           1 |
+| T06-A r5 except     |       197273 |       197146 |           1 |         1 |           1 |
+| T06-B r5 not_exists |        21437 |        21332 |           1 |         1 |           1 |
+| T06-C r5 max        |          931 |          724 |           1 |         1 |           1 |
++---------------------+--------------+--------------+-------------+-----------+-------------+
+18 rows in set (0.012 sec)
+
+Bye
+-- docker_stats_end | oblab cpu=83.36% mem=2.84GiB / 9.707GiB (29.26%)
+-- run_timing.sh | end=2026-11-17 11:04:53 +0800 | exit=0 | wall=5s | log=logs/exp03/timing/t06_max.log

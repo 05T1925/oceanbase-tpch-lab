@@ -1,0 +1,240 @@
+-- run_sql.sh | start=2026-11-17 11:14:01 +0800 | sql=sql/exp03/q26_delete.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 26：删除已退货的订单明细（l_returnflag = 'R'）（e03_lineitem；DML 顺序第 5 步，最后执行）—— 指导书 03 §2.3.9
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   预期删除 296116 行（基线 §3 03-Q26）；放在两个 UPDATE 之后，使 Q27/Q28 都作用在完整的 120 万行上
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q26_delete.sql（前置：q28）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:14:02 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 执行前：按退货标志分布
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_returnflag, COUNT(*) AS line_rows FROM e03_lineitem GROUP BY l_returnflag ORDER BY l_returnflag
+--------------
+
++--------------+-----------+
+| l_returnflag | line_rows |
++--------------+-----------+
+| A            |    295349 |
+| N            |    608504 |
+| R            |    296116 |
++--------------+-----------+
+3 rows in set (1.170 sec)
+
+--------------
+SELECT COUNT(*) AS rows_before FROM e03_lineitem
+--------------
+
++-------------+
+| rows_before |
++-------------+
+|     1199969 |
++-------------+
+1 row in set (0.818 sec)
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_before, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++-------------------------+------------+
+| memstore_used_mb_before | freeze_cnt |
++-------------------------+------------+
+|                     176 |          7 |
++-------------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+EXPLAIN DELETE FROM e03_lineitem WHERE l_returnflag = 'R'
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                          |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =========================================================                                                                                                                           |
+| |ID|OPERATOR         |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                           |
+| ---------------------------------------------------------                                                                                                                           |
+| |0 |DELETE           |            |56      |169969      |                                                                                                                           |
+| |1 |└─TABLE FULL SCAN|e03_lineitem|56      |169682      |                                                                                                                           |
+| =========================================================                                                                                                                           |
+| Outputs & filters:                                                                                                                                                                  |
+| -------------------------------------                                                                                                                                               |
+|   0 - output(nil), filter(nil)                                                                                                                                                      |
+|       table_columns([{e03_lineitem: ({e03_lineitem: (e03_lineitem.l_orderkey, e03_lineitem.l_linenumber, e03_lineitem.l_partkey, e03_lineitem.l_suppkey,                            |
+|        e03_lineitem.l_quantity, e03_lineitem.l_extendedprice, e03_lineitem.l_discount, e03_lineitem.l_tax, e03_lineitem.l_returnflag, e03_lineitem.l_linestatus,                    |
+|        e03_lineitem.l_shipdate, e03_lineitem.l_commitdate, e03_lineitem.l_receiptdate, e03_lineitem.l_shipinstruct, e03_lineitem.l_shipmode, e03_lineitem.l_comment)})}])           |
+|   1 - output([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber], [e03_lineitem.l_partkey], [e03_lineitem.l_suppkey], [e03_lineitem.l_quantity], [e03_lineitem.l_extendedprice], |
+|        [e03_lineitem.l_discount], [e03_lineitem.l_tax], [e03_lineitem.l_returnflag], [e03_lineitem.l_linestatus], [e03_lineitem.l_shipdate], [e03_lineitem.l_commitdate],           |
+|        [e03_lineitem.l_receiptdate], [e03_lineitem.l_shipinstruct], [e03_lineitem.l_shipmode], [e03_lineitem.l_comment]), filter([e03_lineitem.l_returnflag =                       |
+|       'R']), rowset=256                                                                                                                                                             |
+|       access([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber], [e03_lineitem.l_partkey], [e03_lineitem.l_suppkey], [e03_lineitem.l_quantity], [e03_lineitem.l_extendedprice], |
+|        [e03_lineitem.l_discount], [e03_lineitem.l_tax], [e03_lineitem.l_returnflag], [e03_lineitem.l_linestatus], [e03_lineitem.l_shipdate], [e03_lineitem.l_commitdate],           |
+|        [e03_lineitem.l_receiptdate], [e03_lineitem.l_shipinstruct], [e03_lineitem.l_shipmode], [e03_lineitem.l_comment]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                   |
+|       range_key([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                        |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+21 rows in set (0.008 sec)
+
+--------------
+-- 主答案
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+DELETE FROM e03_lineitem WHERE l_returnflag = 'R'
+--------------
+
+Query OK, 296116 rows affected (14.578 sec)
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_after, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++------------------------+------------+
+| memstore_used_mb_after | freeze_cnt |
++------------------------+------------+
+|                    294 |          7 |
++------------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 执行后：分布与总数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_returnflag, COUNT(*) AS line_rows FROM e03_lineitem GROUP BY l_returnflag ORDER BY l_returnflag
+--------------
+
++--------------+-----------+
+| l_returnflag | line_rows |
++--------------+-----------+
+| A            |    295349 |
+| N            |    608504 |
++--------------+-----------+
+2 rows in set (1.388 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after FROM e03_lineitem
+--------------
+
++------------+
+| rows_after |
++------------+
+|     903853 |
++------------+
+1 row in set (0.791 sec)
+
+--------------
+-- 与金表按主键连接核对：
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   gold_R_missing_in_copy  金表中 R 行在副本里已不存在的行数（应 = 296116）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   gold_R_still_in_copy    金表中 R 行仍留在副本里的行数（应 0）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   gold_nonR_missing       金表中非 R 行在副本里缺失的行数（应 0，即没有误删）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   copy_rows_not_in_gold   副本里有、金表没有的行（应 0）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUM(g.l_returnflag = 'R'  AND e.l_orderkey IS NULL)     AS gold_R_missing_in_copy,
+       SUM(g.l_returnflag = 'R'  AND e.l_orderkey IS NOT NULL) AS gold_R_still_in_copy,
+       SUM(g.l_returnflag <> 'R' AND e.l_orderkey IS NULL)     AS gold_nonR_missing,
+       SUM(g.l_returnflag <> 'R' AND e.l_orderkey IS NOT NULL) AS gold_nonR_kept
+  FROM lineitem g
+  LEFT JOIN e03_lineitem e ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+--------------
+
++------------------------+----------------------+-------------------+----------------+
+| gold_R_missing_in_copy | gold_R_still_in_copy | gold_nonR_missing | gold_nonR_kept |
++------------------------+----------------------+-------------------+----------------+
+|                 296116 |                    0 |                 0 |         903853 |
++------------------------+----------------------+-------------------+----------------+
+1 row in set (1.439 sec)
+
+--------------
+SELECT COUNT(*) AS copy_rows_not_in_gold FROM e03_lineitem e
+  LEFT JOIN lineitem g ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+ WHERE g.l_orderkey IS NULL
+--------------
+
++-----------------------+
+| copy_rows_not_in_gold |
++-----------------------+
+|                     0 |
++-----------------------+
+1 row in set (7.169 sec)
+
+--------------
+-- 金表未被触碰
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_returnflag, COUNT(*) AS gold_rows FROM lineitem GROUP BY l_returnflag ORDER BY l_returnflag
+--------------
+
++--------------+-----------+
+| l_returnflag | gold_rows |
++--------------+-----------+
+| A            |    295349 |
+| N            |    608504 |
+| R            |    296116 |
++--------------+-----------+
+3 rows in set (0.180 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:14:30 +0800 | exit=0 | wall=29s | log=logs/exp03/q26_delete.log

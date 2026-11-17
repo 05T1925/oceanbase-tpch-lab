@@ -1,0 +1,202 @@
+-- run_sql.sh | start=2026-11-17 10:59:03 +0800 | sql=sql/exp03/q19_from_subquery.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 19：FROM 子句中的子查询 —— 由 2 个以上供应商供应、大小在 20 以上的零件 —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   口径："2 个以上""20 以上"按汉语规范含本数（《民法典》第 1259 条："以上、以下、以内、届满，包括本数"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--         → 供应商数 >= 2、p_size >= 20；同时给出指导书 "> 2、> 20" 口径的结果作对照
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   派生表必须有别名（指导书缺别名会报错，见 q19_err.sql）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q19_from_subquery.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:03 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 主答案（>= 2、>= 20）：行数 + 校验和 + 前 20 个
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT 'q19_ge' AS w, COUNT(*) AS n, SUM(CRC32(ps_partkey)) AS crc FROM (
+  SELECT t.ps_partkey FROM (
+    SELECT ps.ps_partkey, p.p_size, COUNT(ps.ps_suppkey) AS supp_cnt
+      FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+     GROUP BY ps.ps_partkey, p.p_size
+    HAVING COUNT(ps.ps_suppkey) >= 2) AS t
+   WHERE t.p_size >= 20) r
+--------------
+
++--------+-------+----------------+
+| w      | n     | crc            |
++--------+-------+----------------+
+| q19_ge | 24593 | 52911592687073 |
++--------+-------+----------------+
+1 row in set (0.250 sec)
+
+--------------
+SELECT t.ps_partkey, t.p_size, t.supp_cnt FROM (
+  SELECT ps.ps_partkey, p.p_size, COUNT(ps.ps_suppkey) AS supp_cnt
+    FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+   GROUP BY ps.ps_partkey, p.p_size
+  HAVING COUNT(ps.ps_suppkey) >= 2) AS t
+ WHERE t.p_size >= 20
+ ORDER BY t.ps_partkey LIMIT 20
+--------------
+
++------------+--------+----------+
+| ps_partkey | p_size | supp_cnt |
++------------+--------+----------+
+|          3 |     21 |        4 |
+|          7 |     45 |        4 |
+|          8 |     41 |        4 |
+|         10 |     44 |        4 |
+|         11 |     43 |        4 |
+|         12 |     25 |        4 |
+|         14 |     28 |        4 |
+|         15 |     45 |        4 |
+|         18 |     42 |        4 |
+|         19 |     33 |        4 |
+|         20 |     48 |        4 |
+|         21 |     31 |        4 |
+|         23 |     42 |        4 |
+|         24 |     20 |        4 |
+|         26 |     32 |        4 |
+|         27 |     20 |        4 |
+|         32 |     31 |        4 |
+|         37 |     48 |        4 |
+|         39 |     43 |        4 |
+|         40 |     27 |        4 |
++------------+--------+----------+
+20 rows in set (0.019 sec)
+
+--------------
+-- ② 指导书口径（> 2、> 20），只加上派生表别名
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'q19_gt_guide' AS w, COUNT(*) AS n, SUM(CRC32(ps_partkey)) AS crc FROM (
+  SELECT ps_partkey FROM (
+    SELECT ps_partkey, p_size FROM part, partsupp
+     WHERE p_partkey = ps_partkey
+     GROUP BY ps_partkey, p_size HAVING COUNT(ps_suppkey) > 2) AS tmp
+   WHERE p_size > 20) r
+--------------
+
++--------------+-------+----------------+
+| w            | n     | crc            |
++--------------+-------+----------------+
+| q19_gt_guide | 23757 | 51115194618425 |
++--------------+-------+----------------+
+1 row in set (0.142 sec)
+
+--------------
+-- ③ 供应商数条件恒成立：每个零件恰好 4 家供应商（40000 件全部满足 >= 2 与 > 2），结果只由大小条件决定
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT MIN(cnt) AS min_supp_per_part, MAX(cnt) AS max_supp_per_part, COUNT(*) AS parts,
+       SUM(cnt >= 2) AS parts_cnt_ge_2, SUM(cnt > 2) AS parts_cnt_gt_2
+  FROM (SELECT ps_partkey, COUNT(ps_suppkey) AS cnt FROM partsupp GROUP BY ps_partkey) x
+--------------
+
++-------------------+-------------------+-------+----------------+----------------+
+| min_supp_per_part | max_supp_per_part | parts | parts_cnt_ge_2 | parts_cnt_gt_2 |
++-------------------+-------------------+-------+----------------+----------------+
+|                 4 |                 4 | 40000 |          40000 |          40000 |
++-------------------+-------------------+-------+----------------+----------------+
+1 row in set (0.014 sec)
+
+--------------
+SELECT SUM(p_size >= 20) AS parts_size_ge_20, SUM(p_size > 20) AS parts_size_gt_20, SUM(p_size = 20) AS parts_size_eq_20
+  FROM part
+--------------
+
++------------------+------------------+------------------+
+| parts_size_ge_20 | parts_size_gt_20 | parts_size_eq_20 |
++------------------+------------------+------------------+
+|            24593 |            23757 |              836 |
++------------------+------------------+------------------+
+1 row in set (0.005 sec)
+
+--------------
+-- ④ 执行计划
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT t.ps_partkey FROM (
+  SELECT ps.ps_partkey, p.p_size FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+   GROUP BY ps.ps_partkey, p.p_size HAVING COUNT(ps.ps_suppkey) >= 2) AS t
+ WHERE t.p_size >= 20
+--------------
+
++----------------------------------------------------------------------------------------+
+| Query Plan                                                                             |
++----------------------------------------------------------------------------------------+
+| ========================================================                               |
+| |ID|OPERATOR               |NAME |EST.ROWS|EST.TIME(us)|                               |
+| --------------------------------------------------------                               |
+| |0 |NESTED-LOOP JOIN       |     |6       |13494       |                               |
+| |1 |├─SUBPLAN SCAN         |VIEW1|5       |13402       |                               |
+| |2 |│ └─MERGE GROUP BY     |     |5       |13402       |                               |
+| |3 |│   └─TABLE FULL SCAN  |ps   |160000  |9140        |                               |
+| |4 |└─DISTRIBUTED TABLE GET|p    |1       |18          |                               |
+| ========================================================                               |
+| Outputs & filters:                                                                     |
+| -------------------------------------                                                  |
+|   0 - output([VIEW1.ps.ps_partkey]), filter(nil), rowset=256                           |
+|       conds(nil), nl_params_([VIEW1.ps.ps_partkey(:1)]), use_batch=true                |
+|   1 - output([VIEW1.ps.ps_partkey]), filter(nil), rowset=256                           |
+|       access([VIEW1.ps.ps_partkey])                                                    |
+|   2 - output([ps.ps_partkey]), filter([T_FUN_COUNT(ps.ps_suppkey) >= 2]), rowset=256   |
+|       group([ps.ps_partkey]), agg_func([T_FUN_COUNT(ps.ps_suppkey)])                   |
+|   3 - output([ps.ps_partkey], [ps.ps_suppkey]), filter(nil), rowset=256                |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false,                                      |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   4 - output(nil), filter([p.p_size >= 20]), rowset=256                                |
+|       access([GROUP_ID], [p.p_size]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],      |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                      |
+|       range_cond([p.p_partkey = :1])                                                   |
++----------------------------------------------------------------------------------------+
+26 rows in set (0.010 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:04 +0800 | exit=0 | wall=1s | log=logs/exp03/q19_from_subquery.log

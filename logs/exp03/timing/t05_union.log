@@ -1,0 +1,325 @@
+-- run_timing.sh | start=2026-11-17 11:07:07 +0800 | sql=sql/exp03/timing/t05_union.sql
+-- host_mem | MemTotal: 16386584 kB MemFree: 2332648 kB 
+-- docker_stats | oblab cpu=81.49% mem=2.843GiB / 9.707GiB (29.29%)
+-- 被测语句的结果行已过滤，仅保留回显与 rows in set (x sec)
+--------------
+-- 第 3 章 · 计时组 t05_union：查询 5：UNION ALL vs UNION（发货日期 < 2016-01-01 或 数量 > 100）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp03/timing/gen_timing_sql.py 生成；运行：bash sql/exp03/timing/run_timing.sh sql/exp03/timing/t05_union.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:07:09 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221493907 |
++------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT /* T05-A r0 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.360 sec)
+
+--------------
+SELECT /* T05-B r0 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.232 sec)
+
+--------------
+SELECT /* T05-C r0 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.340 sec)
+
+--------------
+SELECT /* T05-D r0 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.243 sec)
+
+--------------
+SELECT /* T05-E r0 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.376 sec)
+
+--------------
+SELECT /* T05-F r0 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.247 sec)
+
+--------------
+SELECT /* T05-A r1 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.350 sec)
+
+--------------
+SELECT /* T05-B r1 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.225 sec)
+
+--------------
+SELECT /* T05-C r1 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.345 sec)
+
+--------------
+SELECT /* T05-D r1 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.205 sec)
+
+--------------
+SELECT /* T05-E r1 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.244 sec)
+
+--------------
+SELECT /* T05-F r1 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.325 sec)
+
+--------------
+SELECT /* T05-A r2 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.281 sec)
+
+--------------
+SELECT /* T05-B r2 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.471 sec)
+
+--------------
+SELECT /* T05-C r2 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.290 sec)
+
+--------------
+SELECT /* T05-D r2 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.301 sec)
+
+--------------
+SELECT /* T05-E r2 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.253 sec)
+
+--------------
+SELECT /* T05-F r2 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.245 sec)
+
+--------------
+SELECT /* T05-A r3 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.323 sec)
+
+--------------
+SELECT /* T05-B r3 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.213 sec)
+
+--------------
+SELECT /* T05-C r3 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.244 sec)
+
+--------------
+SELECT /* T05-D r3 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.341 sec)
+
+--------------
+SELECT /* T05-E r3 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.294 sec)
+
+--------------
+SELECT /* T05-F r3 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.306 sec)
+
+--------------
+SELECT /* T05-A r4 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.346 sec)
+
+--------------
+SELECT /* T05-B r4 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.260 sec)
+
+--------------
+SELECT /* T05-C r4 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.331 sec)
+
+--------------
+SELECT /* T05-D r4 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.243 sec)
+
+--------------
+SELECT /* T05-E r4 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.268 sec)
+
+--------------
+SELECT /* T05-F r4 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.305 sec)
+
+--------------
+SELECT /* T05-A r5 union_all */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+151587 rows in set (0.245 sec)
+
+--------------
+SELECT /* T05-B r5 union */ l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100
+--------------
+
+41621 rows in set (0.326 sec)
+
+--------------
+SELECT /* T05-C r5 count_union_all */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.257 sec)
+
+--------------
+SELECT /* T05-D r5 count_union */ COUNT(*) FROM (SELECT l_orderkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_orderkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.223 sec)
+
+--------------
+SELECT /* T05-E r5 count_union_all_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION ALL SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.291 sec)
+
+--------------
+SELECT /* T05-F r5 count_union_suppkey */ COUNT(*) FROM (SELECT l_suppkey FROM lineitem WHERE l_shipdate < '2016-01-01' UNION SELECT l_suppkey FROM lineitem WHERE l_quantity > 100) t
+--------------
+
+1 row in set (0.265 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       elapsed_time, execute_time, return_rows, plan_type, is_hit_plan
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T05', '-%')
+  ORDER BY request_time
+--------------
+
++----------------------------------+--------------+--------------+-------------+-----------+-------------+
+| mark                             | elapsed_time | execute_time | return_rows | plan_type | is_hit_plan |
++----------------------------------+--------------+--------------+-------------+-----------+-------------+
+| T05-A r0 union_all               |       359644 |       359521 |      151587 |         1 |           1 |
+| T05-B r0 union                   |       231565 |       231329 |       41621 |         1 |           1 |
+| T05-C r0 count_union_all         |       339852 |       339701 |           1 |         1 |           1 |
+| T05-D r0 count_union             |       242350 |       242168 |           1 |         1 |           1 |
+| T05-E r0 count_union_all_suppkey |       375355 |       366078 |           1 |         1 |           0 |
+| T05-F r0 count_union_suppkey     |       246291 |       241688 |           1 |         1 |           0 |
+| T05-A r1 union_all               |       349696 |       349580 |      151587 |         1 |           1 |
+| T05-B r1 union                   |       224903 |       224702 |       41621 |         1 |           1 |
+| T05-C r1 count_union_all         |       344992 |       344847 |           1 |         1 |           1 |
+| T05-D r1 count_union             |       204262 |       204155 |           1 |         1 |           1 |
+| T05-E r1 count_union_all_suppkey |       243683 |       243489 |           1 |         1 |           1 |
+| T05-F r1 count_union_suppkey     |       324548 |       323886 |           1 |         1 |           1 |
+| T05-A r2 union_all               |       280902 |       280777 |      151587 |         1 |           1 |
+| T05-B r2 union                   |       470178 |       469838 |       41621 |         1 |           1 |
+| T05-C r2 count_union_all         |       289832 |       289510 |           1 |         1 |           1 |
+| T05-D r2 count_union             |       300670 |       300520 |           1 |         1 |           1 |
+| T05-E r2 count_union_all_suppkey |       252987 |       252828 |           1 |         1 |           1 |
+| T05-F r2 count_union_suppkey     |       244548 |       244400 |           1 |         1 |           1 |
+| T05-A r3 union_all               |       322393 |       322247 |      151587 |         1 |           1 |
+| T05-B r3 union                   |       212788 |       212581 |       41621 |         1 |           1 |
+| T05-C r3 count_union_all         |       243302 |       243144 |           1 |         1 |           1 |
+| T05-D r3 count_union             |       341042 |       340896 |           1 |         1 |           1 |
+| T05-E r3 count_union_all_suppkey |       293338 |       292753 |           1 |         1 |           1 |
+| T05-F r3 count_union_suppkey     |       305515 |       305357 |           1 |         1 |           1 |
+| T05-A r4 union_all               |       345363 |       345248 |      151587 |         1 |           1 |
+| T05-B r4 union                   |       259567 |       259238 |       41621 |         1 |           1 |
+| T05-C r4 count_union_all         |       331069 |       330911 |           1 |         1 |           1 |
+| T05-D r4 count_union             |       242820 |       242353 |           1 |         1 |           1 |
+| T05-E r4 count_union_all_suppkey |       267212 |       266997 |           1 |         1 |           1 |
+| T05-F r4 count_union_suppkey     |       304849 |       304701 |           1 |         1 |           1 |
+| T05-A r5 union_all               |       244546 |       244404 |      151587 |         1 |           1 |
+| T05-B r5 union                   |       325785 |       325602 |       41621 |         1 |           1 |
+| T05-C r5 count_union_all         |       256291 |       256162 |           1 |         1 |           1 |
+| T05-D r5 count_union             |       223006 |       222848 |           1 |         1 |           1 |
+| T05-E r5 count_union_all_suppkey |       290643 |       290503 |           1 |         1 |           1 |
+| T05-F r5 count_union_suppkey     |       264569 |       264470 |           1 |         1 |           1 |
++----------------------------------+--------------+--------------+-------------+-----------+-------------+
+36 rows in set (0.019 sec)
+
+Bye
+-- docker_stats_end | oblab cpu=74.48% mem=2.844GiB / 9.707GiB (29.30%)
+-- run_timing.sh | end=2026-11-17 11:07:21 +0800 | exit=0 | wall=14s | log=logs/exp03/timing/t05_union.log

@@ -1,0 +1,157 @@
+-- run_timing.sh | start=2026-11-17 11:04:54 +0800 | sql=sql/exp03/timing/t14_in_join.sql
+-- host_mem | MemTotal: 16386584 kB MemFree: 2029860 kB 
+-- docker_stats | oblab cpu=73.14% mem=2.84GiB / 9.707GiB (29.25%)
+-- 被测语句的结果行已过滤，仅保留回显与 rows in set (x sec)
+--------------
+-- 第 3 章 · 计时组 t14_in_join：查询 14：IN 子查询 vs 多表连接 + DISTINCT（明细折扣 < 0.01 的订单 key 与客户名）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 由 sql/exp03/timing/gen_timing_sql.py 生成；运行：bash sql/exp03/timing/run_timing.sh sql/exp03/timing/t14_in_join.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 同一会话；各写法交替执行，r0 = 预热，r1～r5 = 正式；客户端口径取 obclient 回显 (x sec)，服务端口径取文件末尾 GV$OB_SQL_AUDIT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:04:56 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT CONNECTION_ID() AS session_id
+--------------
+
++------------+
+| session_id |
++------------+
+| 3221493771 |
++------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT /* T14-A r0 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.793 sec)
+
+--------------
+SELECT /* T14-B r0 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.223 sec)
+
+--------------
+SELECT /* T14-A r1 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.787 sec)
+
+--------------
+SELECT /* T14-B r1 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.236 sec)
+
+--------------
+SELECT /* T14-A r2 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.768 sec)
+
+--------------
+SELECT /* T14-B r2 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.236 sec)
+
+--------------
+SELECT /* T14-A r3 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.879 sec)
+
+--------------
+SELECT /* T14-B r3 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.245 sec)
+
+--------------
+SELECT /* T14-A r4 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.726 sec)
+
+--------------
+SELECT /* T14-B r4 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.240 sec)
+
+--------------
+SELECT /* T14-A r5 in_subquery */ o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
+90939 rows in set (0.759 sec)
+
+--------------
+SELECT /* T14-B r5 join_distinct */ DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
+90939 rows in set (0.221 sec)
+
+--------------
+-- 服务端口径：本会话内带标记的语句（ELAPSED_TIME/EXECUTE_TIME 单位微秒）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUBSTRING_INDEX(SUBSTRING_INDEX(query_sql, '/* ', -1), ' */', 1) AS mark,
+       elapsed_time, execute_time, return_rows, plan_type, is_hit_plan
+  FROM oceanbase.GV$OB_SQL_AUDIT
+  WHERE sid = CONNECTION_ID() AND query_sql LIKE CONCAT('%/* T14', '-%')
+  ORDER BY request_time
+--------------
+
++------------------------+--------------+--------------+-------------+-----------+-------------+
+| mark                   | elapsed_time | execute_time | return_rows | plan_type | is_hit_plan |
++------------------------+--------------+--------------+-------------+-----------+-------------+
+| T14-A r0 in_subquery   |       792648 |       763359 |       90939 |         1 |           0 |
+| T14-B r0 join_distinct |       222820 |       217955 |       90939 |         1 |           0 |
+| T14-A r1 in_subquery   |       786334 |       786179 |       90939 |         1 |           1 |
+| T14-B r1 join_distinct |       235795 |       235658 |       90939 |         1 |           1 |
+| T14-A r2 in_subquery   |       767290 |       767093 |       90939 |         1 |           1 |
+| T14-B r2 join_distinct |       235339 |       235201 |       90939 |         1 |           1 |
+| T14-A r3 in_subquery   |       879121 |       878982 |       90939 |         1 |           1 |
+| T14-B r3 join_distinct |       244487 |       244185 |       90939 |         1 |           1 |
+| T14-A r4 in_subquery   |       725499 |       725339 |       90939 |         1 |           1 |
+| T14-B r4 join_distinct |       240092 |       239882 |       90939 |         1 |           1 |
+| T14-A r5 in_subquery   |       758218 |       757942 |       90939 |         1 |           1 |
+| T14-B r5 join_distinct |       220793 |       220553 |       90939 |         1 |           1 |
++------------------------+--------------+--------------+-------------+-----------+-------------+
+12 rows in set (0.018 sec)
+
+Bye
+-- docker_stats_end | oblab cpu=75.37% mem=2.841GiB / 9.707GiB (29.27%)
+-- run_timing.sh | end=2026-11-17 11:05:05 +0800 | exit=0 | wall=11s | log=logs/exp03/timing/t14_in_join.log

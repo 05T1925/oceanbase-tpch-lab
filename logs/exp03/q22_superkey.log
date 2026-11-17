@@ -1,0 +1,278 @@
+-- run_sql.sh | start=2026-11-17 11:01:14 +0800 | sql=sql/exp03/q22_superkey.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 22：{订单 key, 零件 key, 供应商 key, 流水号} 是否组成超键 —— 指导书 03 §2.3.8
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   判定：按这组属性分组，若不存在 COUNT(*) > 1 的组，则在当前数据上它们唯一标识每个元组（超键）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q22_superkey.sql（SQL 标准 UNIQUE 谓词的探针见 q22_err.sql）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:01:15 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 指导书判定语句（预期 Empty set）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT l_orderkey, l_partkey, l_suppkey, l_linenumber FROM lineitem
+ GROUP BY l_orderkey, l_partkey, l_suppkey, l_linenumber HAVING COUNT(*) > 1
+--------------
+
+Empty set (0.000 sec)
+
+--------------
+-- ② 同一判定的计数形式：总行数 = 不同组合数 ⇔ 无重复
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS total_rows,
+       (SELECT COUNT(*) FROM (SELECT 1 FROM lineitem GROUP BY l_orderkey, l_partkey, l_suppkey, l_linenumber) g) AS distinct_4cols
+  FROM lineitem
+--------------
+
++------------+----------------+
+| total_rows | distinct_4cols |
++------------+----------------+
+|    1199969 |        1199969 |
++------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+-- ③ 更强的结论：{l_orderkey, l_linenumber} 本身就是主键（已有 PRIMARY KEY 约束）→ 它的任何超集都是超键
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS dup_groups_orderkey_linenumber FROM (
+  SELECT 1 FROM lineitem GROUP BY l_orderkey, l_linenumber HAVING COUNT(*) > 1) d
+--------------
+
++--------------------------------+
+| dup_groups_orderkey_linenumber |
++--------------------------------+
+|                              0 |
++--------------------------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT constraint_name, GROUP_CONCAT(column_name ORDER BY ordinal_position) AS pk_columns
+  FROM information_schema.KEY_COLUMN_USAGE
+ WHERE table_schema = DATABASE() AND table_name = 'lineitem' AND constraint_name = 'PRIMARY'
+ GROUP BY constraint_name
+--------------
+
++-----------------+-------------------------+
+| constraint_name | pk_columns              |
++-----------------+-------------------------+
+| PRIMARY         | l_orderkey,l_linenumber |
++-----------------+-------------------------+
+1 row in set (0.008 sec)
+
+--------------
+--    {orderkey, linenumber} 的真子集都不唯一 → 它是极小的超键，即候选键
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM lineitem GROUP BY l_orderkey   HAVING COUNT(*) > 1) a) AS dup_groups_orderkey,
+       (SELECT COUNT(*) FROM (SELECT 1 FROM lineitem GROUP BY l_linenumber HAVING COUNT(*) > 1) b) AS dup_groups_linenumber
+--------------
+
++---------------------+-----------------------+
+| dup_groups_orderkey | dup_groups_linenumber |
++---------------------+-----------------------+
+|              256945 |                     7 |
++---------------------+-----------------------+
+1 row in set (0.280 sec)
+
+--------------
+-- ④ 讨论：{l_orderkey, l_partkey}、{l_orderkey, l_suppkey} 在当前数据上是否也唯一
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM lineitem GROUP BY l_orderkey, l_partkey HAVING COUNT(*) > 1) a) AS dup_groups_orderkey_partkey,
+       (SELECT COUNT(*) FROM (SELECT 1 FROM lineitem GROUP BY l_orderkey, l_suppkey HAVING COUNT(*) > 1) b) AS dup_groups_orderkey_suppkey
+--------------
+
++-----------------------------+-----------------------------+
+| dup_groups_orderkey_partkey | dup_groups_orderkey_suppkey |
++-----------------------------+-----------------------------+
+|                          51 |                        1169 |
++-----------------------------+-----------------------------+
+1 row in set (6.073 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_partkey, l_suppkey FROM lineitem
+ WHERE (l_orderkey, l_suppkey) IN (SELECT l_orderkey, l_suppkey FROM lineitem GROUP BY l_orderkey, l_suppkey HAVING COUNT(*) > 1)
+ ORDER BY l_orderkey, l_linenumber LIMIT 20
+--------------
+
++------------+--------------+-----------+-----------+
+| l_orderkey | l_linenumber | l_partkey | l_suppkey |
++------------+--------------+-----------+-----------+
+|       1606 |            2 |      9045 |        54 |
+|       1606 |            4 |      3552 |        54 |
+|       2433 |            4 |     28615 |      1130 |
+|       2433 |            5 |      6626 |      1130 |
+|       4454 |            1 |     29426 |      1941 |
+|       4454 |            3 |      9940 |      1941 |
+|       5958 |            1 |     26771 |       311 |
+|       5958 |            3 |     13298 |       311 |
+|       6182 |            3 |     38208 |      1766 |
+|       6182 |            6 |      4259 |      1766 |
+|       6496 |            2 |     25066 |       603 |
+|       6496 |            5 |     39045 |       603 |
+|       7908 |            2 |     36590 |      1627 |
+|       7908 |            7 |     26600 |      1627 |
+|       8257 |            2 |      4313 |      1318 |
+|       8257 |            5 |     14810 |      1318 |
+|       8258 |            2 |     14106 |       107 |
+|       8258 |            3 |     36106 |       107 |
+|       8807 |            1 |     39278 |       317 |
+|       8807 |            2 |     17808 |       317 |
++------------+--------------+-----------+-----------+
+20 rows in set (3.213 sec)
+
+--------------
+-- ⑥ ① 只用了几毫秒：看计划——分组列包含主键 (l_orderkey, l_linenumber)，优化器据此推出"每组恰 1 行、HAVING COUNT(*)>1 恒假"，
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--    不读数据直接返回空集（与基线 §9 E3"外键消除反连接"同类：约束被用来改写查询）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT l_orderkey, l_partkey, l_suppkey, l_linenumber FROM lineitem
+ GROUP BY l_orderkey, l_partkey, l_suppkey, l_linenumber HAVING COUNT(*) > 1
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                             |
++--------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                    |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                    |
+| ---------------------------------------------------                                                                                                    |
+| |0 |TABLE FULL SCAN|lineitem|1199969 |124055      |                                                                                                    |
+| ===================================================                                                                                                    |
+| Outputs & filters:                                                                                                                                     |
+| -------------------------------------                                                                                                                  |
+|   0 - output([lineitem.l_orderkey], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_linenumber]), filter(nil), startup_filter([0]), rowset=256 |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_partkey], [lineitem.l_suppkey]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false,                                                                                                      |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                   |
++--------------------------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.011 sec)
+
+--------------
+--    数据核验（只为验证数据、不作主答案）：分组键写成 col + 0，优化器无法套用主键，必须真正分组计数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT l_orderkey + 0, l_partkey, l_suppkey, l_linenumber + 0 FROM lineitem
+ GROUP BY l_orderkey + 0, l_partkey, l_suppkey, l_linenumber + 0 HAVING COUNT(*) > 1
+--------------
+
++------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                 |
++------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                      |
+| |ID|OPERATOR         |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                      |
+| -----------------------------------------------------                                                                                                      |
+| |0 |HASH GROUP BY    |        |59999   |572633      |                                                                                                      |
+| |1 |└─TABLE FULL SCAN|lineitem|1199969 |124055      |                                                                                                      |
+| =====================================================                                                                                                      |
+| Outputs & filters:                                                                                                                                         |
+| -------------------------------------                                                                                                                      |
+|   0 - output([lineitem.l_orderkey + 0], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_linenumber + 0]), filter([T_FUN_COUNT(*) > 1]), rowset=256 |
+|       group([lineitem.l_orderkey + 0], [lineitem.l_partkey], [lineitem.l_suppkey], [lineitem.l_linenumber + 0]), agg_func([T_FUN_COUNT(*)])                |
+|   1 - output([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_partkey], [lineitem.l_suppkey]), filter(nil), rowset=256                          |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_partkey], [lineitem.l_suppkey]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false,                                                                                                          |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                       |
++------------------------------------------------------------------------------------------------------------------------------------------------------------+
+14 rows in set (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS dup_groups_4cols_forced FROM (
+  SELECT 1 FROM lineitem GROUP BY l_orderkey + 0, l_partkey, l_suppkey, l_linenumber + 0 HAVING COUNT(*) > 1) d
+--------------
+
++-------------------------+
+| dup_groups_4cols_forced |
++-------------------------+
+|                       0 |
++-------------------------+
+1 row in set (6.190 sec)
+
+--------------
+SELECT COUNT(*) AS dup_groups_orderkey_linenumber_forced FROM (
+  SELECT 1 FROM lineitem GROUP BY l_orderkey + 0, l_linenumber + 0 HAVING COUNT(*) > 1) d
+--------------
+
++---------------------------------------+
+| dup_groups_orderkey_linenumber_forced |
++---------------------------------------+
+|                                     0 |
++---------------------------------------+
+1 row in set (1.758 sec)
+
+--------------
+-- ⑤ SQL 标准的 UNIQUE(子查询) 谓词在 MySQL/OB 中不可用（见 q22_err.sql），等价改写：NOT EXISTS + GROUP BY … HAVING COUNT(*) > 1
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT CASE WHEN NOT EXISTS (
+         SELECT 1 FROM lineitem GROUP BY l_orderkey, l_partkey, l_suppkey, l_linenumber HAVING COUNT(*) > 1)
+       THEN 'unique: is superkey' ELSE 'not unique' END AS unique_test_4cols
+--------------
+
++---------------------+
+| unique_test_4cols   |
++---------------------+
+| unique: is superkey |
++---------------------+
+1 row in set (0.000 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:01:33 +0800 | exit=0 | wall=19s | log=logs/exp03/q22_superkey.log

@@ -1,0 +1,255 @@
+-- run_sql.sh | start=2026-11-17 10:55:40 +0800 | sql=sql/exp03/q16_all.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 16-1 / 16-2：集合比较运算符 >= ALL —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q16_all.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:55:41 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ===================== 查询 16-1 =====================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 题意：2019 年出货量最高的供应商。"出货量" 取 SUM(l_quantity)（发出的件数）；"2019 年" 按发货日期
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       l_shipdate >= '2019-01-01' AND l_shipdate < '2020-01-01'（指导书 <= '2019-12-30' 漏了 12-31）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ① 主答案（预期 1 家，SUM = 3371）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT l_suppkey, SUM(l_quantity) AS qty_2019
+  FROM lineitem
+ WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2020-01-01'
+ GROUP BY l_suppkey
+HAVING SUM(l_quantity) >= ALL (
+        SELECT SUM(l_quantity) FROM lineitem
+         WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2020-01-01'
+         GROUP BY l_suppkey)
+--------------
+
++-----------+----------+
+| l_suppkey | qty_2019 |
++-----------+----------+
+|       370 |  3371.00 |
++-----------+----------+
+1 row in set (0.752 sec)
+
+--------------
+-- ② 参照：前 5 名（看是否并列）与供应商名称
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l.l_suppkey, s.s_name, SUM(l.l_quantity) AS qty_2019
+  FROM lineitem l JOIN supplier s ON l.l_suppkey = s.s_suppkey
+ WHERE l.l_shipdate >= '2019-01-01' AND l.l_shipdate < '2020-01-01'
+ GROUP BY l.l_suppkey, s.s_name ORDER BY qty_2019 DESC, l.l_suppkey LIMIT 5
+--------------
+
++-----------+--------------------+----------+
+| l_suppkey | s_name             | qty_2019 |
++-----------+--------------------+----------+
+|       370 | Supplier#000000370 |  3371.00 |
+|       732 | Supplier#000000732 |  3226.00 |
+|      1799 | Supplier#000001799 |  3202.00 |
+|       635 | Supplier#000000635 |  3167.00 |
+|       953 | Supplier#000000953 |  3153.00 |
++-----------+--------------------+----------+
+5 rows in set (0.365 sec)
+
+--------------
+-- ③ 指导书日期写法 (<= '2019-12-30')：漏掉 12-31 当天的明细数，以及结果是否受影响
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS lines_shipped_2019_12_31 FROM lineitem WHERE l_shipdate = '2019-12-31'
+--------------
+
++--------------------------+
+| lines_shipped_2019_12_31 |
++--------------------------+
+|                      507 |
++--------------------------+
+1 row in set (0.237 sec)
+
+--------------
+SELECT l_suppkey, SUM(l_quantity) AS qty_guide FROM lineitem
+ WHERE l_shipdate >= '2019-01-01' AND l_shipdate <= '2019-12-30'
+ GROUP BY l_suppkey
+HAVING SUM(l_quantity) >= ALL (SELECT SUM(l_quantity) FROM lineitem
+         WHERE l_shipdate >= '2019-01-01' AND l_shipdate <= '2019-12-30' GROUP BY l_suppkey)
+--------------
+
++-----------+-----------+
+| l_suppkey | qty_guide |
++-----------+-----------+
+|       370 |   3371.00 |
++-----------+-----------+
+1 row in set (0.716 sec)
+
+--------------
+-- ④ 执行计划
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT l_suppkey, SUM(l_quantity) AS qty_2019 FROM lineitem
+ WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2020-01-01'
+ GROUP BY l_suppkey
+HAVING SUM(l_quantity) >= ALL (SELECT SUM(l_quantity) FROM lineitem
+         WHERE l_shipdate >= '2019-01-01' AND l_shipdate < '2020-01-01' GROUP BY l_suppkey)
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                   |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =======================================================                                                                                                      |
+| |ID|OPERATOR           |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                      |
+| -------------------------------------------------------                                                                                                      |
+| |0 |SUBPLAN FILTER     |        |5       |90594       |                                                                                                      |
+| |1 |├─HASH GROUP BY    |        |100     |45281       |                                                                                                      |
+| |2 |│ └─TABLE FULL SCAN|lineitem|12000   |44068       |                                                                                                      |
+| |3 |└─HASH GROUP BY    |        |100     |45281       |                                                                                                      |
+| |4 |  └─TABLE FULL SCAN|lineitem|12000   |44068       |                                                                                                      |
+| =======================================================                                                                                                      |
+| Outputs & filters:                                                                                                                                           |
+| -------------------------------------                                                                                                                        |
+|   0 - output([lineitem.l_suppkey], [T_FUN_SUM(lineitem.l_quantity)]), filter([T_FUN_SUM(lineitem.l_quantity) >= ALL(subquery(1))]), rowset=256               |
+|       exec_params_(nil), onetime_exprs_(nil), init_plan_idxs_([1]), use_batch=false                                                                          |
+|   1 - output([lineitem.l_suppkey], [T_FUN_SUM(lineitem.l_quantity)]), filter(nil), rowset=256                                                                |
+|       group([lineitem.l_suppkey]), agg_func([T_FUN_SUM(lineitem.l_quantity)])                                                                                |
+|   2 - output([lineitem.l_suppkey], [lineitem.l_quantity]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)], |
+|        [cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2020-01-01', 113, 17)]), rowset=256                                                 |
+|       access([lineitem.l_shipdate], [lineitem.l_suppkey], [lineitem.l_quantity]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                      |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                         |
+|   3 - output([T_FUN_SUM(lineitem.l_quantity)]), filter(nil), rowset=256                                                                                      |
+|       group([lineitem.l_suppkey]), agg_func([T_FUN_SUM(lineitem.l_quantity)])                                                                                |
+|   4 - output([lineitem.l_quantity], [lineitem.l_suppkey]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2019-01-01', 114, 17)], |
+|        [cast(lineitem.l_shipdate, DATETIME(-1, -1)) < INTERNAL_FUNCTION('2020-01-01', 113, 17)]), rowset=256                                                 |
+|       access([lineitem.l_shipdate], [lineitem.l_quantity], [lineitem.l_suppkey]), partitions(p0)                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                      |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                         |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+27 rows in set (0.006 sec)
+
+--------------
+-- ===================== 查询 16-2 =====================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ⑤ 余额大于等于所有供应商的供应商：姓名、key、电话（应与查询 6 一致：892，9993.46）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT s_name, s_suppkey, s_phone, s_acctbal FROM supplier
+ WHERE s_acctbal >= ALL (SELECT s_acctbal FROM supplier)
+--------------
+
++--------------------+-----------+-----------------+-----------+
+| s_name             | s_suppkey | s_phone         | s_acctbal |
++--------------------+-----------+-----------------+-----------+
+| Supplier#000000892 |       892 | 18-893-665-3629 |   9993.46 |
++--------------------+-----------+-----------------+-----------+
+1 row in set (0.037 sec)
+
+--------------
+-- ⑥ 与查询 6 的 MAX 写法做校验和对照
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT '>=all' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal))) AS crc
+  FROM supplier WHERE s_acctbal >= ALL (SELECT s_acctbal FROM supplier)
+UNION ALL
+SELECT 'q06_max', COUNT(*), SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal)))
+  FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
++---------+------+------------+
+| w       | n    | crc        |
++---------+------+------------+
+| >=all   |    1 | 1608128158 |
+| q06_max |    1 | 1608128158 |
++---------+------+------------+
+2 rows in set (0.049 sec)
+
+--------------
+EXPLAIN SELECT s_name, s_suppkey, s_phone FROM supplier WHERE s_acctbal >= ALL (SELECT s_acctbal FROM supplier)
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                               |
++--------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================                                                               |
+| |ID|OPERATOR              |NAME    |EST.ROWS|EST.TIME(us)|                                                               |
+| ----------------------------------------------------------                                                               |
+| |0 |NESTED-LOOP ANTI JOIN |        |1334    |69088       |                                                               |
+| |1 |├─TABLE FULL SCAN     |supplier|2000    |127         |                                                               |
+| |2 |└─MATERIAL            |        |2000    |134         |                                                               |
+| |3 |  └─TABLE FULL SCAN   |supplier|2000    |58          |                                                               |
+| ==========================================================                                                               |
+| Outputs & filters:                                                                                                       |
+| -------------------------------------                                                                                    |
+|   0 - output([supplier.s_name], [supplier.s_suppkey], [supplier.s_phone]), filter(nil), rowset=256                       |
+|       conds([supplier.s_acctbal < supplier.s_acctbal]), nl_params_(nil), use_batch=false                                 |
+|   1 - output([supplier.s_suppkey], [supplier.s_acctbal], [supplier.s_name], [supplier.s_phone]), filter(nil), rowset=256 |
+|       access([supplier.s_suppkey], [supplier.s_acctbal], [supplier.s_name], [supplier.s_phone]), partitions(p0)          |
+|       is_index_back=false, is_global_index=false,                                                                        |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                                       |
+|   2 - output([supplier.s_acctbal]), filter(nil), rowset=256                                                              |
+|   3 - output([supplier.s_acctbal]), filter(nil), rowset=256                                                              |
+|       access([supplier.s_acctbal]), partitions(p0)                                                                       |
+|       is_index_back=false, is_global_index=false,                                                                        |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                                       |
++--------------------------------------------------------------------------------------------------------------------------+
+21 rows in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:55:44 +0800 | exit=0 | wall=4s | log=logs/exp03/q16_all.log

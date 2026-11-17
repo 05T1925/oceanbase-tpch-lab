@@ -1,0 +1,227 @@
+-- run_sql.sh | start=2026-11-17 11:14:42 +0800 | sql=sql/exp03/q29_rank.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 29：RANK() 窗口函数 —— 按订单总价降序排名，输出订单 key 与排名 —— 指导书 03 §2.3.9
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   指导书别名写成 as ‘Rank’（中文弯引号，语法错误，见 q29_err.sql）；这里用不加引号的 rnk
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q29_rank.sql（只读金表 orders）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:14:44 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- ① 主答案：前 20 名（预期第 1 名 orderkey 209028，总价 505770.15）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_orderkey, o_totalprice, RANK() OVER (ORDER BY o_totalprice DESC) AS rnk
+  FROM orders
+ ORDER BY rnk, o_orderkey
+ LIMIT 20
+--------------
+
++------------+--------------+-----+
+| o_orderkey | o_totalprice | rnk |
++------------+--------------+-----+
+|     209028 |    505770.15 |   1 |
+|     528388 |    497758.84 |   2 |
+|     993697 |    487758.42 |   3 |
+|    1111238 |    485577.76 |   4 |
+|     489319 |    484671.66 |   5 |
+|     366692 |    483521.14 |   6 |
+|     546785 |    481047.81 |   7 |
+|     326117 |    473020.26 |   8 |
+|     149509 |    471154.02 |   9 |
+|     185124 |    460604.60 |  10 |
+|     227297 |    457002.50 |  11 |
+|     800518 |    455125.90 |  12 |
+|     135808 |    450689.29 |  13 |
+|    1005734 |    450359.31 |  14 |
+|     580609 |    448411.89 |  15 |
+|      12070 |    448042.34 |  16 |
+|     123907 |    445855.74 |  17 |
+|     901892 |    444778.64 |  18 |
+|     173796 |    444258.68 |  19 |
+|     532455 |    443332.27 |  20 |
++------------+--------------+-----+
+20 rows in set (1.452 sec)
+
+--------------
+SELECT COUNT(*) AS ranked_rows, MAX(rnk) AS max_rank FROM (
+  SELECT RANK() OVER (ORDER BY o_totalprice DESC) AS rnk FROM orders) t
+--------------
+
++-------------+----------+
+| ranked_rows | max_rank |
++-------------+----------+
+|      300000 |   300000 |
++-------------+----------+
+1 row in set (0.605 sec)
+
+--------------
+-- ② 并列时三种排名函数的差异：找出总价有并列的订单，比较 RANK / DENSE_RANK / ROW_NUMBER
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_totalprice, COUNT(*) AS orders_with_same_price
+  FROM orders GROUP BY o_totalprice HAVING COUNT(*) > 1
+ ORDER BY o_totalprice DESC LIMIT 5
+--------------
+
++--------------+------------------------+
+| o_totalprice | orders_with_same_price |
++--------------+------------------------+
+|    331674.50 |                      2 |
+|    327047.32 |                      2 |
+|    321990.54 |                      2 |
+|    314841.42 |                      2 |
+|    312808.56 |                      2 |
++--------------+------------------------+
+5 rows in set (0.306 sec)
+
+--------------
+SELECT * FROM (
+  SELECT o_orderkey, o_totalprice,
+         RANK()       OVER (ORDER BY o_totalprice DESC) AS rnk,
+         DENSE_RANK() OVER (ORDER BY o_totalprice DESC) AS dense_rnk,
+         ROW_NUMBER() OVER (ORDER BY o_totalprice DESC, o_orderkey) AS row_num
+    FROM orders) t
+ WHERE o_totalprice IN (SELECT o_totalprice FROM (
+          SELECT o_totalprice FROM orders GROUP BY o_totalprice HAVING COUNT(*) > 1 ORDER BY o_totalprice DESC LIMIT 1) x)
+    OR row_num BETWEEN (SELECT MIN(r) - 1 FROM (
+          SELECT ROW_NUMBER() OVER (ORDER BY o_totalprice DESC, o_orderkey) AS r, o_totalprice FROM orders) y
+         WHERE o_totalprice = (SELECT o_totalprice FROM orders GROUP BY o_totalprice HAVING COUNT(*) > 1 ORDER BY o_totalprice DESC LIMIT 1))
+       AND (SELECT MAX(r) + 1 FROM (
+          SELECT ROW_NUMBER() OVER (ORDER BY o_totalprice DESC, o_orderkey) AS r, o_totalprice FROM orders) z
+         WHERE o_totalprice = (SELECT o_totalprice FROM orders GROUP BY o_totalprice HAVING COUNT(*) > 1 ORDER BY o_totalprice DESC LIMIT 1))
+ ORDER BY row_num
+--------------
+
++------------+--------------+------+-----------+---------+
+| o_orderkey | o_totalprice | rnk  | dense_rnk | row_num |
++------------+--------------+------+-----------+---------+
+|     228455 |    331678.50 | 4471 |      4471 |    4471 |
+|     274405 |    331674.50 | 4472 |      4472 |    4472 |
+|     870630 |    331674.50 | 4472 |      4472 |    4473 |
+|     385826 |    331669.25 | 4474 |      4473 |    4474 |
++------------+--------------+------+-----------+---------+
+4 rows in set (2.211 sec)
+
+--------------
+SELECT COUNT(DISTINCT o_totalprice) AS distinct_prices, COUNT(*) AS orders,
+       MAX(rnk) AS max_rank, MAX(dense_rnk) AS max_dense_rank FROM (
+  SELECT o_totalprice, RANK() OVER (ORDER BY o_totalprice DESC) AS rnk, DENSE_RANK() OVER (ORDER BY o_totalprice DESC) AS dense_rnk
+    FROM orders) t
+--------------
+
++-----------------+--------+----------+----------------+
+| distinct_prices | orders | max_rank | max_dense_rank |
++-----------------+--------+----------+----------------+
+|          298413 | 300000 |   300000 |         298413 |
++-----------------+--------+----------+----------------+
+1 row in set (1.320 sec)
+
+--------------
+-- ③ 别名写法对照：OB 4.2.1（MySQL 5.7 语法）中 rank 不是保留字，AS rank / AS 'Rank' / AS `Rank` 都能执行（MySQL 8.0 中 RANK 为保留字，裸写 AS rank 会报错）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o_orderkey, RANK() OVER (ORDER BY o_totalprice DESC) AS rank FROM orders ORDER BY o_totalprice DESC, o_orderkey LIMIT 3
+--------------
+
++------------+------+
+| o_orderkey | rank |
++------------+------+
+|     209028 |    1 |
+|     528388 |    2 |
+|     993697 |    3 |
++------------+------+
+3 rows in set (0.620 sec)
+
+--------------
+SELECT o_orderkey, RANK() OVER (ORDER BY o_totalprice DESC) AS 'Rank' FROM orders ORDER BY o_totalprice DESC, o_orderkey LIMIT 3
+--------------
+
++------------+------+
+| o_orderkey | Rank |
++------------+------+
+|     209028 |    1 |
+|     528388 |    2 |
+|     993697 |    3 |
++------------+------+
+3 rows in set (0.768 sec)
+
+--------------
+SELECT o_orderkey, RANK() OVER (ORDER BY o_totalprice DESC) AS `Rank` FROM orders ORDER BY o_totalprice DESC, o_orderkey LIMIT 3
+--------------
+
++------------+------+
+| o_orderkey | Rank |
++------------+------+
+|     209028 |    1 |
+|     528388 |    2 |
+|     993697 |    3 |
++------------+------+
+3 rows in set (0.858 sec)
+
+--------------
+-- ④ 执行计划（WINDOW FUNCTION 前需按总价排序）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT o_orderkey, o_totalprice, RANK() OVER (ORDER BY o_totalprice DESC) AS rnk FROM orders
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                   |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| =====================================================                                                                                                        |
+| |ID|OPERATOR           |NAME  |EST.ROWS|EST.TIME(us)|                                                                                                        |
+| -----------------------------------------------------                                                                                                        |
+| |0 |WINDOW FUNCTION    |      |300000  |347871      |                                                                                                        |
+| |1 |└─SORT             |      |300000  |130619      |                                                                                                        |
+| |2 |  └─TABLE FULL SCAN|orders|300000  |14999       |                                                                                                        |
+| =====================================================                                                                                                        |
+| Outputs & filters:                                                                                                                                           |
+| -------------------------------------                                                                                                                        |
+|   0 - output([orders.o_orderkey], [orders.o_totalprice], [T_WIN_FUN_RANK()]), filter(nil), rowset=256                                                        |
+|       win_expr(T_WIN_FUN_RANK()), partition_by(nil), order_by([orders.o_totalprice, DESC]), window_type(RANGE), upper(UNBOUNDED PRECEDING), lower(UNBOUNDED  |
+|       FOLLOWING)                                                                                                                                             |
+|   1 - output([orders.o_orderkey], [orders.o_totalprice]), filter(nil), rowset=256                                                                            |
+|       sort_keys([orders.o_totalprice, DESC])                                                                                                                 |
+|   2 - output([orders.o_orderkey], [orders.o_totalprice]), filter(nil), rowset=256                                                                            |
+|       access([orders.o_orderkey], [orders.o_totalprice]), partitions(p0)                                                                                     |
+|       is_index_back=false, is_global_index=false,                                                                                                            |
+|       range_key([orders.o_orderkey]), range(MIN ; MAX)always true                                                                                            |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------+
+18 rows in set (0.003 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:14:52 +0800 | exit=0 | wall=10s | log=logs/exp03/q29_rank.log

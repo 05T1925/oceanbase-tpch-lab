@@ -1,0 +1,280 @@
+-- run_sql.sh | start=2026-11-17 10:55:03 +0800 | sql=sql/exp03/q14_in_vs_join.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 14：明细折扣 < 0.01 的订单 key 与客户姓名 —— IN 子查询 vs 多表连接 —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时另见 sql/exp03/timing/t14_in_join.sql。运行：bash scripts/run_sql.sh sql/exp03/q14_in_vs_join.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:55:04 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- ① 规模：折扣 < 0.01（即 0.00 这一档）的明细数与不同订单数（预期 108372 / 90939）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS line_rows, COUNT(DISTINCT l_orderkey) AS distinct_orders FROM lineitem WHERE l_discount < 0.01
+--------------
+
++-----------+-----------------+
+| line_rows | distinct_orders |
++-----------+-----------------+
+|    108372 |           90939 |
++-----------+-----------------+
+1 row in set (0.194 sec)
+
+--------------
+-- ② IN 子查询版（主答案）：每个订单一行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS in_rows FROM (
+  SELECT o.o_orderkey, c.c_name
+    FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+   WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)) t
+--------------
+
++---------+
+| in_rows |
++---------+
+|   90939 |
++---------+
+1 row in set (0.528 sec)
+
+--------------
+SELECT o.o_orderkey, c.c_name
+  FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+ WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+ ORDER BY o.o_orderkey LIMIT 20
+--------------
+
++------------+--------------------+
+| o_orderkey | c_name             |
++------------+--------------------+
+|          2 | Customer#000015601 |
+|         34 | Customer#000012202 |
+|         65 | Customer#000003251 |
+|         66 | Customer#000025840 |
+|         71 | Customer#000000676 |
+|         97 | Customer#000004213 |
+|         98 | Customer#000020896 |
+|        100 | Customer#000029401 |
+|        101 | Customer#000005600 |
+|        129 | Customer#000014227 |
+|        132 | Customer#000005279 |
+|        133 | Customer#000008800 |
+|        134 | Customer#000001240 |
+|        135 | Customer#000012097 |
+|        160 | Customer#000016499 |
+|        163 | Customer#000017552 |
+|        165 | Customer#000005449 |
+|        192 | Customer#000016514 |
+|        194 | Customer#000012346 |
+|        225 | Customer#000006607 |
++------------+--------------------+
+20 rows in set (0.040 sec)
+
+--------------
+-- ③ 多表连接版：不加 DISTINCT 时，一个订单里有几条折扣为 0 的明细就重复几次
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS join_rows_no_distinct FROM (
+  SELECT o.o_orderkey, c.c_name
+    FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey
+   WHERE l.l_discount < 0.01) t
+--------------
+
++-----------------------+
+| join_rows_no_distinct |
++-----------------------+
+|                108372 |
++-----------------------+
+1 row in set (0.154 sec)
+
+--------------
+SELECT COUNT(*) AS join_rows_distinct FROM (
+  SELECT DISTINCT o.o_orderkey, c.c_name
+    FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey JOIN lineitem l ON l.l_orderkey = o.o_orderkey
+   WHERE l.l_discount < 0.01) t
+--------------
+
++--------------------+
+| join_rows_distinct |
++--------------------+
+|              90939 |
++--------------------+
+1 row in set (0.253 sec)
+
+--------------
+-- ④ 等价性：IN 版 与 连接+DISTINCT 版 的行数 + 校验和（不加 DISTINCT 的连接版作反例）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'in_subquery' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', o_orderkey, c_name))) AS crc FROM (
+  SELECT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+   WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)) t
+UNION ALL
+SELECT 'join_distinct', COUNT(*), SUM(CRC32(CONCAT_WS('|', o_orderkey, c_name))) FROM (
+  SELECT DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+    JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01) t
+UNION ALL
+SELECT 'join_no_distinct', COUNT(*), SUM(CRC32(CONCAT_WS('|', o_orderkey, c_name))) FROM (
+  SELECT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+    JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01) t
+--------------
+
++------------------+--------+-----------------+
+| w                | n      | crc             |
++------------------+--------+-----------------+
+| in_subquery      |  90939 | 195840867408841 |
+| join_distinct    |  90939 | 195840867408841 |
+| join_no_distinct | 108372 | 233227999569160 |
++------------------+--------+-----------------+
+3 rows in set (1.080 sec)
+
+--------------
+-- ⑤ 指导书连接版写的是 SELECT DISTINCT l_orderkey, c_name（取明细表的 key），与 o_orderkey 等值，结果相同
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS guide_join_rows FROM (
+  SELECT DISTINCT l_orderkey, c_name FROM orders, customer, lineitem
+   WHERE o_orderkey = l_orderkey AND c_custkey = o_custkey AND l_discount < 0.01) t
+--------------
+
++-----------------+
+| guide_join_rows |
++-----------------+
+|           90939 |
++-----------------+
+1 row in set (0.216 sec)
+
+--------------
+-- ⑥ 执行计划：IN 是否被改写为 SEMI JOIN；连接版的去重算子在哪里
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+ WHERE o.o_orderkey IN (SELECT l_orderkey FROM lineitem WHERE l_discount < 0.01)
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =============================================================                                        |
+| |ID|OPERATOR                 |NAME    |EST.ROWS|EST.TIME(us)|                                        |
+| -------------------------------------------------------------                                        |
+| |0 |NESTED-LOOP JOIN         |        |204     |59330       |                                        |
+| |1 |├─NESTED-LOOP JOIN       |        |108     |57368       |                                        |
+| |2 |│ ├─SUBPLAN SCAN         |VIEW2   |100     |55542       |                                        |
+| |3 |│ │ └─MERGE DISTINCT     |        |100     |55541       |                                        |
+| |4 |│ │   └─TABLE FULL SCAN  |lineitem|119997  |54206       |                                        |
+| |5 |│ └─DISTRIBUTED TABLE GET|o       |1       |18          |                                        |
+| |6 |└─DISTRIBUTED TABLE GET  |c       |1       |18          |                                        |
+| =============================================================                                        |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([o.o_orderkey], [c.c_name]), filter(nil), rowset=256                                    |
+|       conds(nil), nl_params_([o.o_custkey(:0)]), use_batch=true                                      |
+|   1 - output([o.o_custkey], [o.o_orderkey]), filter(nil), rowset=256                                 |
+|       conds(nil), nl_params_([VIEW2.VIEW1.l_orderkey(:3)]), use_batch=true                           |
+|   2 - output([VIEW2.VIEW1.l_orderkey]), filter(nil), rowset=256                                      |
+|       access([VIEW2.VIEW1.l_orderkey])                                                               |
+|   3 - output([lineitem.l_orderkey]), filter(nil), rowset=256                                         |
+|       distinct([lineitem.l_orderkey])                                                                |
+|   4 - output([lineitem.l_orderkey]), filter([lineitem.l_discount < 0.01]), rowset=256                |
+|       access([lineitem.l_orderkey], [lineitem.l_discount]), partitions(p0)                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                    |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
+|   5 - output([o.o_orderkey], [o.o_custkey]), filter(nil), rowset=256                                 |
+|       access([GROUP_ID], [o.o_orderkey], [o.o_custkey]), partitions(p0)                              |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([o.o_orderkey]), range(MIN ; MAX),                                                   |
+|       range_cond([o.o_orderkey = :3])                                                                |
+|   6 - output([c.c_name]), filter(nil), rowset=256                                                    |
+|       access([GROUP_ID], [c.c_name]), partitions(p0)                                                 |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([c.c_custkey]), range(MIN ; MAX),                                                    |
+|       range_cond([:0 = c.c_custkey])                                                                 |
++------------------------------------------------------------------------------------------------------+
+35 rows in set (0.011 sec)
+
+--------------
+EXPLAIN
+SELECT DISTINCT o.o_orderkey, c.c_name FROM orders o JOIN customer c ON o.o_custkey = c.c_custkey
+  JOIN lineitem l ON l.l_orderkey = o.o_orderkey WHERE l.l_discount < 0.01
+--------------
+
++----------------------------------------------------------------------------------------+
+| Query Plan                                                                             |
++----------------------------------------------------------------------------------------+
+| =====================================================                                  |
+| |ID|OPERATOR             |NAME|EST.ROWS|EST.TIME(us)|                                  |
+| -----------------------------------------------------                                  |
+| |0 |HASH DISTINCT        |    |32987   |137892      |                                  |
+| |1 |└─HASH JOIN          |    |241926  |110896      |                                  |
+| |2 |  ├─TABLE FULL SCAN  |c   |30000   |1235        |                                  |
+| |3 |  └─MERGE JOIN       |    |127708  |85090       |                                  |
+| |4 |    ├─TABLE FULL SCAN|l   |119997  |54206       |                                  |
+| |5 |    └─TABLE FULL SCAN|o   |300000  |17133       |                                  |
+| =====================================================                                  |
+| Outputs & filters:                                                                     |
+| -------------------------------------                                                  |
+|   0 - output([o.o_orderkey], [c.c_name]), filter(nil), rowset=256                      |
+|       distinct([o.o_orderkey])                                                         |
+|   1 - output([o.o_orderkey], [c.c_name]), filter(nil), rowset=256                      |
+|       equal_conds([o.o_custkey = c.c_custkey]), other_conds(nil)                       |
+|   2 - output([c.c_custkey], [c.c_name]), filter(nil), rowset=256                       |
+|       access([c.c_custkey], [c.c_name]), partitions(p0)                                |
+|       is_index_back=false, is_global_index=false,                                      |
+|       range_key([c.c_custkey]), range(MIN ; MAX)always true                            |
+|   3 - output([o.o_orderkey], [o.o_custkey]), filter(nil), rowset=256                   |
+|       equal_conds([l.l_orderkey = o.o_orderkey]), other_conds(nil)                     |
+|       merge_directions([ASC])                                                          |
+|   4 - output([l.l_orderkey]), filter([l.l_discount < 0.01]), rowset=256                |
+|       access([l.l_orderkey], [l.l_discount]), partitions(p0)                           |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],      |
+|       range_key([l.l_orderkey], [l.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true |
+|   5 - output([o.o_orderkey], [o.o_custkey]), filter(nil), rowset=256                   |
+|       access([o.o_orderkey], [o.o_custkey]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                      |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                           |
++----------------------------------------------------------------------------------------+
+31 rows in set (0.004 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:55:07 +0800 | exit=0 | wall=4s | log=logs/exp03/q14_in_vs_join.log

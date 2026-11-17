@@ -1,0 +1,160 @@
+-- run_sql.sh | start=2026-11-17 11:00:31 +0800 | sql=sql/exp03/q19b_noalias_probe.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 19（探针）：指导书原句——FROM 中的派生表没有别名
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   MySQL 对此报 ERROR 1248 (42000) "Every derived table must have its own alias"（MySQL 错误码 ER_DERIVED_MUST_HAVE_ALIAS）；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   本探针看 OB 4.2.1.7 的 MySQL 模式是否同样报错。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   首次按 *_err.sql 用 -f 运行时 OB 未报错、直接返回 23757 行，故改为本探针（外层只取 COUNT 与前 5 行，派生表本身仍不带别名）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q19b_noalias_probe.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:00:32 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 指导书原句的派生表（无别名），外层 COUNT
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+select count(*) as noalias_rows from (
+select ps_partkey, p_size from part, partsupp
+where p_partkey = ps_partkey
+group by ps_partkey, p_size having count(ps_suppkey) > 2
+) where p_size > 20
+--------------
+
++--------------+
+| noalias_rows |
++--------------+
+|        23757 |
++--------------+
+1 row in set (0.281 sec)
+
+--------------
+-- ② 指导书原句前 5 行（加 ORDER BY/LIMIT 只为不刷屏）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+select ps_partkey from (
+select ps_partkey, p_size from part, partsupp
+where p_partkey = ps_partkey
+group by ps_partkey, p_size having count(ps_suppkey) > 2
+) where p_size > 20 order by ps_partkey limit 5
+--------------
+
++------------+
+| ps_partkey |
++------------+
+|          3 |
+|          7 |
+|          8 |
+|         10 |
+|         11 |
++------------+
+5 rows in set (0.020 sec)
+
+--------------
+-- ③ 加别名的规范写法：结果应相同（行数 + 校验和）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+select 'no_alias' as w, count(*) as n, sum(crc32(ps_partkey)) as crc from (
+select ps_partkey, p_size from part, partsupp where p_partkey = ps_partkey
+group by ps_partkey, p_size having count(ps_suppkey) > 2) where p_size > 20
+union all
+select 'with_alias', count(*), sum(crc32(ps_partkey)) from (
+select ps_partkey, p_size from part, partsupp where p_partkey = ps_partkey
+group by ps_partkey, p_size having count(ps_suppkey) > 2) as tmp where tmp.p_size > 20
+--------------
+
++------------+-------+----------------+
+| w          | n     | crc            |
++------------+-------+----------------+
+| no_alias   | 23757 | 51115194618425 |
+| with_alias | 23757 | 51115194618425 |
++------------+-------+----------------+
+2 rows in set (0.118 sec)
+
+--------------
+-- ④ 计划：OB 给无别名派生表自动起的名字
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN select ps_partkey from (
+select ps_partkey, p_size from part, partsupp
+where p_partkey = ps_partkey
+group by ps_partkey, p_size having count(ps_suppkey) > 2
+) where p_size > 20
+--------------
+
++----------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                         |
++----------------------------------------------------------------------------------------------------+
+| ===========================================================                                        |
+| |ID|OPERATOR               |NAME    |EST.ROWS|EST.TIME(us)|                                        |
+| -----------------------------------------------------------                                        |
+| |0 |NESTED-LOOP JOIN       |        |6       |13494       |                                        |
+| |1 |├─SUBPLAN SCAN         |VIEW1   |5       |13402       |                                        |
+| |2 |│ └─MERGE GROUP BY     |        |5       |13402       |                                        |
+| |3 |│   └─TABLE FULL SCAN  |partsupp|160000  |9140        |                                        |
+| |4 |└─DISTRIBUTED TABLE GET|part    |1       |18          |                                        |
+| ===========================================================                                        |
+| Outputs & filters:                                                                                 |
+| -------------------------------------                                                              |
+|   0 - output([VIEW1.partsupp.ps_partkey]), filter(nil), rowset=256                                 |
+|       conds(nil), nl_params_([VIEW1.partsupp.ps_partkey(:1)]), use_batch=true                      |
+|   1 - output([VIEW1.partsupp.ps_partkey]), filter(nil), rowset=256                                 |
+|       access([VIEW1.partsupp.ps_partkey])                                                          |
+|   2 - output([partsupp.ps_partkey]), filter([T_FUN_COUNT(partsupp.ps_suppkey) > 2]), rowset=256    |
+|       group([partsupp.ps_partkey]), agg_func([T_FUN_COUNT(partsupp.ps_suppkey)])                   |
+|   3 - output([partsupp.ps_partkey], [partsupp.ps_suppkey]), filter(nil), rowset=256                |
+|       access([partsupp.ps_partkey], [partsupp.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false,                                                  |
+|       range_key([partsupp.ps_partkey], [partsupp.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   4 - output(nil), filter([part.p_size > 20]), rowset=256                                          |
+|       access([GROUP_ID], [part.p_size]), partitions(p0)                                            |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                  |
+|       range_key([part.p_partkey]), range(MIN ; MAX),                                               |
+|       range_cond([part.p_partkey = :1])                                                            |
++----------------------------------------------------------------------------------------------------+
+26 rows in set (0.008 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:00:33 +0800 | exit=0 | wall=2s | log=logs/exp03/q19b_noalias_probe.log

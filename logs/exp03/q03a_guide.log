@@ -1,0 +1,145 @@
+-- run_sql.sh | start=2026-11-17 10:47:06 +0800 | sql=sql/exp03/q03a_guide.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 3（a）：指导书原写法 A OR B AND C —— 指导书 03 §2.3.2 / 第 3 节示例
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   题意：(1) 电话以 '10' 开头 或 市场领域含 BUILDING，并且 (2) 电话结尾不为 '8'
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   指导书：WHERE c_phone LIKE '10%' OR c_mktsegment LIKE 'BUILDING' AND c_phone NOT LIKE '%8'
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   AND 优先级高于 OR → 实际语义是 A OR (B AND C)，"结尾不为 8"只约束了 BUILDING 分支
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q03a_guide.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:47:07 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.003 sec)
+
+--------------
+-- ① 指导书原句（照抄，只把 SELECT 列表换成 COUNT 以免刷屏；原句输出见 ③ 的前 20 行）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS guide_rows
+  FROM customer
+ WHERE c_phone LIKE '10%'
+    OR c_mktsegment LIKE 'BUILDING'
+   AND c_phone NOT LIKE '%8'
+--------------
+
++------------+
+| guide_rows |
++------------+
+|      30000 |
++------------+
+1 row in set (0.041 sec)
+
+--------------
+-- ② 显式加括号 A OR (B AND C)：与 ① 行数相同，证明 ① 就是这个语义
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS explicit_a_or_bc
+  FROM customer
+ WHERE c_phone LIKE '10%' OR (c_mktsegment LIKE 'BUILDING' AND c_phone NOT LIKE '%8')
+--------------
+
++------------------+
+| explicit_a_or_bc |
++------------------+
+|            30000 |
++------------------+
+1 row in set (0.014 sec)
+
+--------------
+-- ③ 指导书原句前 20 行（原句 SELECT c_custkey, c_name；多列出电话便于看出"以 8 结尾"的行也被选中）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT c_custkey, c_name, c_phone, c_mktsegment
+  FROM customer
+ WHERE c_phone LIKE '10%'
+    OR c_mktsegment LIKE 'BUILDING'
+   AND c_phone NOT LIKE '%8'
+ ORDER BY c_custkey LIMIT 20
+--------------
+
++-----------+--------------------+-----------------+--------------+
+| c_custkey | c_name             | c_phone         | c_mktsegment |
++-----------+--------------------+-----------------+--------------+
+|         1 | Customer#000000001 | 10-989-741-2988 | BUILDING     |
+|         2 | Customer#000000002 | 10-768-687-3665 | AUTOMOBILE   |
+|         3 | Customer#000000003 | 10-719-748-3364 | AUTOMOBILE   |
+|         4 | Customer#000000004 | 10-128-190-5944 | MACHINERY    |
+|         5 | Customer#000000005 | 10-750-942-6364 | HOUSEHOLD    |
+|         6 | Customer#000000006 | 10-114-968-4951 | AUTOMOBILE   |
+|         7 | Customer#000000007 | 10-190-982-9759 | AUTOMOBILE   |
+|         8 | Customer#000000008 | 10-147-574-9335 | BUILDING     |
+|         9 | Customer#000000009 | 10-338-906-3675 | FURNITURE    |
+|        10 | Customer#000000010 | 10-741-346-9870 | HOUSEHOLD    |
+|        11 | Customer#000000011 | 10-464-151-3439 | BUILDING     |
+|        12 | Customer#000000012 | 10-791-276-1263 | HOUSEHOLD    |
+|        13 | Customer#000000013 | 10-761-547-5974 | BUILDING     |
+|        14 | Customer#000000014 | 10-845-129-3851 | FURNITURE    |
+|        15 | Customer#000000015 | 10-687-542-7601 | HOUSEHOLD    |
+|        16 | Customer#000000016 | 10-781-609-3107 | FURNITURE    |
+|        17 | Customer#000000017 | 10-970-682-3487 | AUTOMOBILE   |
+|        18 | Customer#000000018 | 10-155-215-1315 | BUILDING     |
+|        19 | Customer#000000019 | 10-396-526-5053 | HOUSEHOLD    |
+|        20 | Customer#000000020 | 10-957-234-8742 | FURNITURE    |
++-----------+--------------------+-----------------+--------------+
+20 rows in set (0.002 sec)
+
+--------------
+-- ④ 被指导书写法"漏过"的行：电话以 8 结尾却被选中的客户数（这些行在正确写法里应被排除）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS phone_ends_with_8_but_selected
+  FROM customer
+ WHERE (c_phone LIKE '10%' OR c_mktsegment LIKE 'BUILDING' AND c_phone NOT LIKE '%8')
+   AND c_phone LIKE '%8'
+--------------
+
++--------------------------------+
+| phone_ends_with_8_but_selected |
++--------------------------------+
+|                           3085 |
++--------------------------------+
+1 row in set (0.014 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:47:07 +0800 | exit=0 | wall=1s | log=logs/exp03/q03a_guide.log

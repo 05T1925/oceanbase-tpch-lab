@@ -1,0 +1,285 @@
+-- run_sql.sh | start=2026-11-17 10:47:16 +0800 | sql=sql/exp03/q06_max_acctbal.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 6：账户余额最大的供应商 —— EXCEPT / NOT EXISTS / MAX（另附 MINUS、>= ALL 对照）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   指导书 03 §2.3.3；元组变量写法参照教材 3.4.1（同一张表取两个别名做自比较）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 计时另见 sql/exp03/timing/t06_max.sql。运行：bash scripts/run_sql.sh sql/exp03/q06_max_acctbal.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:47:17 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① EXCEPT：全部供应商 − "存在比自己余额更大的供应商"的供应商（指导书原句，括号写法 OB 可接受）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_suppkey, s_name, s_acctbal FROM supplier
+EXCEPT (
+  SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2
+   WHERE t1.s_acctbal < t2.s_acctbal)
+--------------
+
++-----------+--------------------+-----------+
+| s_suppkey | s_name             | s_acctbal |
++-----------+--------------------+-----------+
+|       892 | Supplier#000000892 |   9993.46 |
++-----------+--------------------+-----------+
+1 row in set (0.236 sec)
+
+--------------
+-- ② NOT EXISTS：不存在余额比我大的供应商
+--------------
+
+Query OK, 0 rows affected (0.003 sec)
+
+--------------
+SELECT s1.s_suppkey, s1.s_name, s1.s_acctbal
+  FROM supplier s1
+ WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
++-----------+--------------------+-----------+
+| s_suppkey | s_name             | s_acctbal |
++-----------+--------------------+-----------+
+|       892 | Supplier#000000892 |   9993.46 |
++-----------+--------------------+-----------+
+1 row in set (0.034 sec)
+
+--------------
+-- ③ MAX 子查询
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_suppkey, s_name, s_acctbal FROM supplier
+ WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
++-----------+--------------------+-----------+
+| s_suppkey | s_name             | s_acctbal |
++-----------+--------------------+-----------+
+|       892 | Supplier#000000892 |   9993.46 |
++-----------+--------------------+-----------+
+1 row in set (0.029 sec)
+
+--------------
+-- ④ MINUS：OB MySQL 模式下是 EXCEPT 的同义词
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT s_suppkey, s_name, s_acctbal FROM supplier
+MINUS
+SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2
+ WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
++-----------+--------------------+-----------+
+| s_suppkey | s_name             | s_acctbal |
++-----------+--------------------+-----------+
+|       892 | Supplier#000000892 |   9993.46 |
++-----------+--------------------+-----------+
+1 row in set (0.198 sec)
+
+--------------
+-- ⑤ 等价性：行数 + 校验和（四种写法必须完全一致）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'except' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal))) AS crc FROM (
+  SELECT s_suppkey, s_name, s_acctbal FROM supplier
+  EXCEPT
+  SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal) x
+UNION ALL
+SELECT 'not_exists', COUNT(*), SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal))) FROM (
+  SELECT s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1
+   WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)) x
+UNION ALL
+SELECT 'max', COUNT(*), SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal))) FROM (
+  SELECT s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)) x
+UNION ALL
+SELECT 'minus', COUNT(*), SUM(CRC32(CONCAT_WS('|', s_suppkey, s_name, s_acctbal))) FROM (
+  SELECT s_suppkey, s_name, s_acctbal FROM supplier
+  MINUS
+  SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal) x
+--------------
+
++------------+------+------------+
+| w          | n    | crc        |
++------------+------+------------+
+| except     |    1 | 1608128158 |
+| not_exists |    1 | 1608128158 |
+| max        |    1 | 1608128158 |
+| minus      |    1 | 1608128158 |
++------------+------+------------+
+4 rows in set (0.266 sec)
+
+--------------
+-- ⑥ EXCEPT 写法的代价来源：被减去的那一半是 2000×2000 自连接，满足 t1 < t2 的组合数
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT COUNT(*) AS self_join_pairs_t1_lt_t2, COUNT(DISTINCT t1.s_suppkey) AS t1_distinct
+  FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
++--------------------------+-------------+
+| self_join_pairs_t1_lt_t2 | t1_distinct |
++--------------------------+-------------+
+|                  1998997 |        1999 |
++--------------------------+-------------+
+1 row in set (1.897 sec)
+
+--------------
+SELECT COUNT(*) AS suppliers, COUNT(DISTINCT s_acctbal) AS distinct_acctbal FROM supplier
+--------------
+
++-----------+------------------+
+| suppliers | distinct_acctbal |
++-----------+------------------+
+|      2000 |             1997 |
++-----------+------------------+
+1 row in set (0.011 sec)
+
+--------------
+-- ⑦ 执行计划（计时前先看计划，判断三者是否可比）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey, s_name, s_acctbal FROM supplier
+EXCEPT SELECT t1.s_suppkey, t1.s_name, t1.s_acctbal FROM supplier t1, supplier t2 WHERE t1.s_acctbal < t2.s_acctbal
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =========================================================                                            |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| ---------------------------------------------------------                                            |
+| |0 |MERGE EXCEPT DISTINCT|        |2000    |259549      |                                            |
+| |1 |├─TABLE FULL SCAN    |supplier|2000    |118         |                                            |
+| |2 |└─NESTED-LOOP JOIN   |        |1333334 |98787       |                                            |
+| |3 |  ├─TABLE FULL SCAN  |t1      |2000    |118         |                                            |
+| |4 |  └─MATERIAL         |        |2000    |134         |                                            |
+| |5 |    └─TABLE FULL SCAN|t2      |2000    |58          |                                            |
+| =========================================================                                            |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([EXCEPT([1])], [EXCEPT([2])], [EXCEPT([3])]), filter(nil), rowset=256                   |
+|   1 - output([supplier.s_suppkey], [supplier.s_name], [supplier.s_acctbal]), filter(nil), rowset=256 |
+|       access([supplier.s_suppkey], [supplier.s_name], [supplier.s_acctbal]), partitions(p0)          |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                   |
+|   2 - output([t1.s_suppkey], [t1.s_name], [t1.s_acctbal]), filter(nil), rowset=256                   |
+|       conds([t1.s_acctbal < t2.s_acctbal]), nl_params_(nil), use_batch=false                         |
+|   3 - output([t1.s_suppkey], [t1.s_acctbal], [t1.s_name]), filter(nil), rowset=256                   |
+|       access([t1.s_suppkey], [t1.s_acctbal], [t1.s_name]), partitions(p0)                            |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([t1.s_suppkey]), range(MIN ; MAX)always true                                         |
+|   4 - output([t2.s_acctbal]), filter(nil), rowset=256                                                |
+|   5 - output([t2.s_acctbal]), filter(nil), rowset=256                                                |
+|       access([t2.s_acctbal]), partitions(p0)                                                         |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([t2.s_suppkey]), range(MIN ; MAX)always true                                         |
++------------------------------------------------------------------------------------------------------+
+28 rows in set (0.005 sec)
+
+--------------
+EXPLAIN SELECT s1.s_suppkey, s1.s_name, s1.s_acctbal FROM supplier s1
+ WHERE NOT EXISTS (SELECT 1 FROM supplier s2 WHERE s1.s_acctbal < s2.s_acctbal)
+--------------
+
++------------------------------------------------------------------------------------+
+| Query Plan                                                                         |
++------------------------------------------------------------------------------------+
+| ======================================================                             |
+| |ID|OPERATOR              |NAME|EST.ROWS|EST.TIME(us)|                             |
+| ------------------------------------------------------                             |
+| |0 |NESTED-LOOP ANTI JOIN |    |1334    |69079       |                             |
+| |1 |├─TABLE FULL SCAN     |s1  |2000    |118         |                             |
+| |2 |└─MATERIAL            |    |2000    |134         |                             |
+| |3 |  └─TABLE FULL SCAN   |s2  |2000    |58          |                             |
+| ======================================================                             |
+| Outputs & filters:                                                                 |
+| -------------------------------------                                              |
+|   0 - output([s1.s_suppkey], [s1.s_name], [s1.s_acctbal]), filter(nil), rowset=256 |
+|       conds([s1.s_acctbal < s2.s_acctbal]), nl_params_(nil), use_batch=false       |
+|   1 - output([s1.s_suppkey], [s1.s_acctbal], [s1.s_name]), filter(nil), rowset=256 |
+|       access([s1.s_suppkey], [s1.s_acctbal], [s1.s_name]), partitions(p0)          |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([s1.s_suppkey]), range(MIN ; MAX)always true                       |
+|   2 - output([s2.s_acctbal]), filter(nil), rowset=256                              |
+|   3 - output([s2.s_acctbal]), filter(nil), rowset=256                              |
+|       access([s2.s_acctbal]), partitions(p0)                                       |
+|       is_index_back=false, is_global_index=false,                                  |
+|       range_key([s2.s_suppkey]), range(MIN ; MAX)always true                       |
++------------------------------------------------------------------------------------+
+21 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT s_suppkey, s_name, s_acctbal FROM supplier WHERE s_acctbal = (SELECT MAX(s_acctbal) FROM supplier)
+--------------
+
++------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                           |
++------------------------------------------------------------------------------------------------------+
+| =========================================================                                            |
+| |ID|OPERATOR             |NAME    |EST.ROWS|EST.TIME(us)|                                            |
+| ---------------------------------------------------------                                            |
+| |0 |NESTED-LOOP JOIN     |        |2       |247         |                                            |
+| |1 |├─SUBPLAN SCAN       |VIEW1   |1       |94          |                                            |
+| |2 |│ └─SCALAR GROUP BY  |        |1       |94          |                                            |
+| |3 |│   └─TABLE FULL SCAN|supplier|2000    |58          |                                            |
+| |4 |└─TABLE FULL SCAN    |supplier|2000    |118         |                                            |
+| =========================================================                                            |
+| Outputs & filters:                                                                                   |
+| -------------------------------------                                                                |
+|   0 - output([supplier.s_suppkey], [supplier.s_name], [supplier.s_acctbal]), filter(nil), rowset=256 |
+|       conds([supplier.s_acctbal = VIEW1.MAX(s_acctbal)]), nl_params_(nil), use_batch=false           |
+|   1 - output([VIEW1.MAX(s_acctbal)]), filter(nil), rowset=256                                        |
+|       access([VIEW1.MAX(s_acctbal)])                                                                 |
+|   2 - output([T_FUN_MAX(T_FUN_MAX(supplier.s_acctbal))]), filter(nil), rowset=256                    |
+|       group(nil), agg_func([T_FUN_MAX(T_FUN_MAX(supplier.s_acctbal))])                               |
+|   3 - output([T_FUN_MAX(supplier.s_acctbal)]), filter(nil), rowset=256                               |
+|       access([supplier.s_acctbal]), partitions(p0)                                                   |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                   |
+|   4 - output([supplier.s_suppkey], [supplier.s_acctbal], [supplier.s_name]), filter(nil), rowset=256 |
+|       access([supplier.s_suppkey], [supplier.s_acctbal], [supplier.s_name]), partitions(p0)          |
+|       is_index_back=false, is_global_index=false,                                                    |
+|       range_key([supplier.s_suppkey]), range(MIN ; MAX)always true                                   |
++------------------------------------------------------------------------------------------------------+
+25 rows in set (0.011 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:47:20 +0800 | exit=0 | wall=4s | log=logs/exp03/q06_max_acctbal.log

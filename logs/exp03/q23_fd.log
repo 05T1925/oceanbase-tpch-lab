@@ -1,0 +1,183 @@
+-- run_sql.sh | start=2026-11-17 10:59:25 +0800 | sql=sql/exp03/q23_fd.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 23：函数依赖 零件 key → 价格（l_partkey → l_extendedprice）是否成立；找出违例元组 —— 指导书 03 §2.3.8
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q23_fd.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:26 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 判定：同一 l_partkey 对应多个不同 l_extendedprice 的零件数（> 0 即不成立；预期 40000/40000 全部违例）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS violating_parts, (SELECT COUNT(DISTINCT l_partkey) FROM lineitem) AS parts_in_lineitem FROM (
+  SELECT l_partkey FROM lineitem GROUP BY l_partkey HAVING COUNT(DISTINCT l_extendedprice) > 1) v
+--------------
+
++-----------------+-------------------+
+| violating_parts | parts_in_lineitem |
++-----------------+-------------------+
+|           40000 |             40000 |
++-----------------+-------------------+
+1 row in set (4.684 sec)
+
+--------------
+SELECT l_partkey, COUNT(*) AS line_rows, COUNT(DISTINCT l_extendedprice) AS distinct_prices
+  FROM lineitem GROUP BY l_partkey HAVING COUNT(DISTINCT l_extendedprice) > 1
+ ORDER BY l_partkey LIMIT 10
+--------------
+
++-----------+-----------+-----------------+
+| l_partkey | line_rows | distinct_prices |
++-----------+-----------+-----------------+
+|         1 |        38 |              24 |
+|         2 |        20 |              15 |
+|         3 |        29 |              23 |
+|         4 |        32 |              23 |
+|         5 |        16 |              15 |
+|         6 |        34 |              23 |
+|         7 |        40 |              27 |
+|         8 |        29 |              22 |
+|         9 |        24 |              20 |
+|        10 |        24 |              19 |
++-----------+-----------+-----------------+
+10 rows in set (4.089 sec)
+
+--------------
+-- ② 导致不成立的元组：违例零件涉及的全部明细（全量约 120 万行，只给 COUNT + 前 20 行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS violating_tuples FROM lineitem a
+ WHERE a.l_partkey IN (SELECT b.l_partkey FROM lineitem b GROUP BY b.l_partkey HAVING COUNT(DISTINCT b.l_extendedprice) > 1)
+--------------
+
++------------------+
+| violating_tuples |
++------------------+
+|          1199969 |
++------------------+
+1 row in set (3.153 sec)
+
+--------------
+SELECT a.l_partkey, a.l_orderkey, a.l_linenumber, a.l_quantity, a.l_extendedprice FROM lineitem a
+ WHERE a.l_partkey IN (SELECT b.l_partkey FROM lineitem b GROUP BY b.l_partkey HAVING COUNT(DISTINCT b.l_extendedprice) > 1)
+ ORDER BY a.l_partkey, a.l_extendedprice, a.l_orderkey LIMIT 20
+--------------
+
++-----------+------------+--------------+------------+-----------------+
+| l_partkey | l_orderkey | l_linenumber | l_quantity | l_extendedprice |
++-----------+------------+--------------+------------+-----------------+
+|         1 |     737060 |            4 |       1.00 |          901.00 |
+|         1 |    1048800 |            2 |       1.00 |          901.00 |
+|         1 |      20480 |            3 |       4.00 |         3604.00 |
+|         1 |     805472 |            5 |       5.00 |         4505.00 |
+|         1 |     661955 |            3 |       7.00 |         6307.00 |
+|         1 |     906720 |            3 |       7.00 |         6307.00 |
+|         1 |     234214 |            2 |       8.00 |         7208.00 |
+|         1 |    1023492 |            1 |       8.00 |         7208.00 |
+|         1 |     195718 |            2 |      13.00 |        11713.00 |
+|         1 |     939492 |            4 |      13.00 |        11713.00 |
+|         1 |     953571 |            2 |      15.00 |        13515.00 |
+|         1 |     608129 |            2 |      17.00 |        15317.00 |
+|         1 |     632739 |            2 |      17.00 |        15317.00 |
+|         1 |     643237 |            1 |      18.00 |        16218.00 |
+|         1 |     751137 |            1 |      18.00 |        16218.00 |
+|         1 |     186181 |            3 |      19.00 |        17119.00 |
+|         1 |      66500 |            5 |      20.00 |        18020.00 |
+|         1 |    1051905 |            4 |      22.00 |        19822.00 |
+|         1 |      85380 |            3 |      23.00 |        20723.00 |
+|         1 |     154853 |            1 |      23.00 |        20723.00 |
++-----------+------------+--------------+------------+-----------------+
+20 rows in set (3.412 sec)
+
+--------------
+-- ③ 延伸：单价 = l_extendedprice / l_quantity 是否由零件决定（l_partkey → 单价）——预期成立（每件只有 1 个单价）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS parts_with_multiple_unit_price FROM (
+  SELECT l_partkey FROM lineitem GROUP BY l_partkey
+  HAVING COUNT(DISTINCT ROUND(l_extendedprice / l_quantity, 4)) > 1) u
+--------------
+
++--------------------------------+
+| parts_with_multiple_unit_price |
++--------------------------------+
+|                              0 |
++--------------------------------+
+1 row in set (5.522 sec)
+
+--------------
+-- ④ 并且这个单价恰好等于 part.p_retailprice：l_extendedprice = l_quantity × p_retailprice（逐行核对）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS line_rows,
+       SUM(l.l_extendedprice = l.l_quantity * p.p_retailprice) AS rows_price_eq_qty_x_retail,
+       SUM(l.l_extendedprice <> l.l_quantity * p.p_retailprice) AS rows_mismatch
+  FROM lineitem l JOIN part p ON l.l_partkey = p.p_partkey
+--------------
+
++-----------+----------------------------+---------------+
+| line_rows | rows_price_eq_qty_x_retail | rows_mismatch |
++-----------+----------------------------+---------------+
+|   1199969 |                    1199969 |             0 |
++-----------+----------------------------+---------------+
+1 row in set (0.343 sec)
+
+--------------
+SELECT l.l_partkey, l.l_quantity, l.l_extendedprice, p.p_retailprice, l.l_quantity * p.p_retailprice AS qty_x_retail
+  FROM lineitem l JOIN part p ON l.l_partkey = p.p_partkey
+ ORDER BY l.l_partkey, l.l_quantity LIMIT 10
+--------------
+
++-----------+------------+-----------------+---------------+--------------+
+| l_partkey | l_quantity | l_extendedprice | p_retailprice | qty_x_retail |
++-----------+------------+-----------------+---------------+--------------+
+|         1 |       1.00 |          901.00 |        901.00 |     901.0000 |
+|         1 |       1.00 |          901.00 |        901.00 |     901.0000 |
+|         1 |       4.00 |         3604.00 |        901.00 |    3604.0000 |
+|         1 |       5.00 |         4505.00 |        901.00 |    4505.0000 |
+|         1 |       7.00 |         6307.00 |        901.00 |    6307.0000 |
+|         1 |       7.00 |         6307.00 |        901.00 |    6307.0000 |
+|         1 |       8.00 |         7208.00 |        901.00 |    7208.0000 |
+|         1 |       8.00 |         7208.00 |        901.00 |    7208.0000 |
+|         1 |      13.00 |        11713.00 |        901.00 |   11713.0000 |
+|         1 |      13.00 |        11713.00 |        901.00 |   11713.0000 |
++-----------+------------+-----------------+---------------+--------------+
+10 rows in set (0.226 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:48 +0800 | exit=0 | wall=23s | log=logs/exp03/q23_fd.log

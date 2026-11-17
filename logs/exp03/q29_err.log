@@ -1,0 +1,37 @@
+-- run_sql.sh | start=2026-11-17 11:15:44 +0800 | sql=sql/exp03/q29_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 3 章 · 查询 29（故意报错）：别名 ‘Rank’ 含弯引号后，用普通名字 Rank 去引用它会找不到列
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp03/q29_err.sql（-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:15:45 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 预期报错：Unknown column（真实列名是 ‘Rank’，带两个弯引号）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT Rank FROM (select O_ORDERKEY ,O_TOTALPRICE,rank() over(order by O_TOTALPRICE desc) as ‘Rank’ from ORDERS) t LIMIT 3
+--------------
+
+Bye
+ERROR 1054 (42S22) at line 6: Unknown column 'Rank' in 'field list'
+-- run_sql.sh | end=2026-11-17 11:15:46 +0800 | exit=0 | wall=2s | log=logs/exp03/q29_err.log

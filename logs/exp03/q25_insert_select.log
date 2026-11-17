@@ -1,0 +1,226 @@
+-- run_sql.sh | start=2026-11-17 11:10:01 +0800 | sql=sql/exp03/q25_insert_select.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 25：把零件 32 的全部供应商作为零件 20 的供应商加入 e03_partsupp（DML 顺序第 2 步）—— 指导书 03 §2.3.9
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   用 NOT EXISTS 排除"零件 20 已有的供应商"，避免主键冲突；预期插入 4 行（两组供应商无重叠）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   新行取值：ps_availqty、ps_supplycost 沿用该供应商供应零件 32 的条件（没有零件 20 的报价数据，按同一供应商既有报价作初值；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--             ps_availqty 全表本就恒为 1，A5）；ps_comment 写明来源，便于追溯
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q25_insert_select.sql（前置：q24）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:10:02 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 执行前：两个零件各自的供应商（是否重叠）、副本行数
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT ps_partkey, ps_suppkey, ps_availqty, ps_supplycost FROM e03_partsupp WHERE ps_partkey IN (20, 32) ORDER BY ps_partkey, ps_suppkey
+--------------
+
++------------+------------+-------------+---------------+
+| ps_partkey | ps_suppkey | ps_availqty | ps_supplycost |
++------------+------------+-------------+---------------+
+|         20 |         21 |           1 |        675.54 |
+|         20 |        521 |           1 |        305.84 |
+|         20 |       1021 |           1 |        546.66 |
+|         20 |       1521 |           1 |        115.89 |
+|         32 |         33 |           1 |        406.03 |
+|         32 |        533 |           1 |        109.34 |
+|         32 |       1033 |           1 |        747.14 |
+|         32 |       1533 |           1 |        856.09 |
++------------+------------+-------------+---------------+
+8 rows in set (0.035 sec)
+
+--------------
+SELECT COUNT(*) AS overlap_suppliers FROM e03_partsupp a JOIN e03_partsupp b ON a.ps_suppkey = b.ps_suppkey
+ WHERE a.ps_partkey = 32 AND b.ps_partkey = 20
+--------------
+
++-------------------+
+| overlap_suppliers |
++-------------------+
+|                 0 |
++-------------------+
+1 row in set (0.044 sec)
+
+--------------
+SELECT COUNT(*) AS rows_before, SUM(ps_partkey = 20) AS part20_rows_before FROM e03_partsupp
+--------------
+
++-------------+--------------------+
+| rows_before | part20_rows_before |
++-------------+--------------------+
+|      160000 |                  4 |
++-------------+--------------------+
+1 row in set (0.095 sec)
+
+--------------
+-- 指导书写法 INSERT INTO t (SELECT …)（括号 + NOT IN + 字符串字面量）能否执行：放进事务后回滚，只看影响行数
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+START TRANSACTION
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+insert into e03_partsupp(
+select '20', ps_suppkey, ps_availqty, ps_supplycost, ps_comment from e03_partsupp
+where ps_partkey = '32'
+and ps_suppkey not in(
+select ps_suppkey from e03_partsupp
+where ps_partkey = '20' )
+)
+--------------
+
+Query OK, 4 rows affected (0.022 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+ROLLBACK
+--------------
+
+Query OK, 0 rows affected (0.004 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after_rollback FROM e03_partsupp
+--------------
+
++---------------------+
+| rows_after_rollback |
++---------------------+
+|              160000 |
++---------------------+
+1 row in set (0.077 sec)
+
+--------------
+-- 主答案
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+INSERT INTO e03_partsupp (ps_partkey, ps_suppkey, ps_availqty, ps_supplycost, ps_comment)
+SELECT 20, s.ps_suppkey, s.ps_availqty, s.ps_supplycost, 'added by Q25: supplier of part 32 now supplies part 20'
+  FROM e03_partsupp s
+ WHERE s.ps_partkey = 32
+   AND NOT EXISTS (SELECT 1 FROM e03_partsupp t WHERE t.ps_partkey = 20 AND t.ps_suppkey = s.ps_suppkey)
+--------------
+
+Query OK, 4 rows affected (0.020 sec)
+Records: 4  Duplicates: 0  Warnings: 0
+
+--------------
+-- 执行后
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS rows_after, SUM(ps_partkey = 20) AS part20_rows_after FROM e03_partsupp
+--------------
+
++------------+-------------------+
+| rows_after | part20_rows_after |
++------------+-------------------+
+|     160004 |                 8 |
++------------+-------------------+
+1 row in set (0.066 sec)
+
+--------------
+SELECT ps_partkey, ps_suppkey, ps_availqty, ps_supplycost, ps_comment FROM e03_partsupp WHERE ps_partkey = 20 ORDER BY ps_suppkey
+--------------
+
++------------+------------+-------------+---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ps_partkey | ps_suppkey | ps_availqty | ps_supplycost | ps_comment                                                                                                                                                                                   |
++------------+------------+-------------+---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+|         20 |         21 |           1 |        675.54 | s, ironic deposits haggle across the quickly bold asymptotes. express, ironic pinto beans wake carefully enticingly special foxes. requests are at the c                                     |
+|         20 |         33 |           1 |        406.03 | added by Q25: supplier of part 32 now supplies part 20                                                                                                                                       |
+|         20 |        521 |           1 |        305.84 | nal, bold frets cajole slyly regular, unusual platelets. slyly permanent deposits wake carefully carefully silent accounts. even, even requests wake quickly. furiously pending packages are |
+|         20 |        533 |           1 |        109.34 | added by Q25: supplier of part 32 now supplies part 20                                                                                                                                       |
+|         20 |       1021 |           1 |        546.66 | ing deposits use furiously. ironically final pinto bea                                                                                                                                       |
+|         20 |       1033 |           1 |        747.14 | added by Q25: supplier of part 32 now supplies part 20                                                                                                                                       |
+|         20 |       1521 |           1 |        115.89 | xcuses wake at the deposits. regular pinto beans nag slyly fluffi                                                                                                                            |
+|         20 |       1533 |           1 |        856.09 | added by Q25: supplier of part 32 now supplies part 20                                                                                                                                       |
++------------+------------+-------------+---------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+8 rows in set (0.002 sec)
+
+--------------
+-- 与金表按主键连接核对：副本只多出 (20, 零件 32 的 4 家供应商)；金表 160000 行在副本中全部存在且整行相同
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT e.ps_partkey, e.ps_suppkey FROM e03_partsupp e
+  LEFT JOIN partsupp g ON e.ps_partkey = g.ps_partkey AND e.ps_suppkey = g.ps_suppkey
+ WHERE g.ps_partkey IS NULL ORDER BY e.ps_suppkey
+--------------
+
++------------+------------+
+| ps_partkey | ps_suppkey |
++------------+------------+
+|         20 |         33 |
+|         20 |        533 |
+|         20 |       1033 |
+|         20 |       1533 |
++------------+------------+
+4 rows in set (0.155 sec)
+
+--------------
+SELECT (SELECT COUNT(*) FROM e03_partsupp e LEFT JOIN partsupp g ON e.ps_partkey = g.ps_partkey AND e.ps_suppkey = g.ps_suppkey
+         WHERE g.ps_partkey IS NULL) AS rows_only_in_copy,
+       (SELECT COUNT(*) FROM e03_partsupp e JOIN partsupp g32 ON g32.ps_partkey = 32 AND g32.ps_suppkey = e.ps_suppkey
+          LEFT JOIN partsupp g ON e.ps_partkey = g.ps_partkey AND e.ps_suppkey = g.ps_suppkey
+         WHERE g.ps_partkey IS NULL AND e.ps_partkey = 20) AS new_rows_matching_part32_suppliers,
+       (SELECT COUNT(*) FROM partsupp g LEFT JOIN e03_partsupp e ON e.ps_partkey = g.ps_partkey AND e.ps_suppkey = g.ps_suppkey
+         WHERE e.ps_partkey IS NULL) AS rows_only_in_gold,
+       (SELECT COUNT(*) FROM partsupp g JOIN e03_partsupp e ON e.ps_partkey = g.ps_partkey AND e.ps_suppkey = g.ps_suppkey
+         WHERE CONCAT_WS('|', e.ps_availqty, e.ps_supplycost, e.ps_comment) <> CONCAT_WS('|', g.ps_availqty, g.ps_supplycost, g.ps_comment)) AS common_rows_changed
+--------------
+
++-------------------+------------------------------------+-------------------+---------------------+
+| rows_only_in_copy | new_rows_matching_part32_suppliers | rows_only_in_gold | common_rows_changed |
++-------------------+------------------------------------+-------------------+---------------------+
+|                 4 |                                  4 |                 0 |                   0 |
++-------------------+------------------------------------+-------------------+---------------------+
+1 row in set (0.714 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:10:03 +0800 | exit=0 | wall=2s | log=logs/exp03/q25_insert_select.log

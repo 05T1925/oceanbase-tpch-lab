@@ -1,0 +1,274 @@
+-- run_sql.sh | start=2026-11-17 11:12:20 +0800 | sql=sql/exp03/q28_update_case.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 28：UPDATE … JOIN + CASE —— 订单优先级低于 medium 的明细预计到达日期推后 2 天，其余推后 1 天
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   （e03_lineitem；DML 顺序第 4 步）—— 指导书 03 §2.3.9
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   优先级从高到低：1-URGENT > 2-HIGH > 3-MEDIUM > 4-NOT SPECIFIED > 5-LOW → "低于 medium" = 4-NOT SPECIFIED、5-LOW
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   指导书写成 o_orderpriority = '3-MEDIUM' → +2，是错的（把 medium 本身当成了"低于 medium"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   预期（基线 §3 03-Q28）：+2 天 481555 行、+1 天 718414 行；全表 120 万行单事务
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q28_update_case.sql（前置：q27）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:12:21 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.001 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 执行前：各优先级的明细数（决定 +2 / +1 的行数）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o.o_orderpriority, COUNT(*) AS line_rows,
+       CASE WHEN o.o_orderpriority IN ('4-NOT SPECIFIED', '5-LOW') THEN 2 ELSE 1 END AS plan_add_days,
+       CASE WHEN o.o_orderpriority = '3-MEDIUM' THEN 2 ELSE 1 END AS guide_add_days
+  FROM e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+ GROUP BY o.o_orderpriority ORDER BY o.o_orderpriority
+--------------
+
++-----------------+-----------+---------------+----------------+
+| o_orderpriority | line_rows | plan_add_days | guide_add_days |
++-----------------+-----------+---------------+----------------+
+| 1-URGENT        |    240170 |             1 |              1 |
+| 2-HIGH          |    240343 |             1 |              1 |
+| 3-MEDIUM        |    237901 |             1 |              2 |
+| 4-NOT SPECIFIED |    239844 |             2 |              1 |
+| 5-LOW           |    241711 |             2 |              1 |
++-----------------+-----------+---------------+----------------+
+5 rows in set (2.996 sec)
+
+--------------
+-- 指导书写法的后果（只计算、不执行）：被错误 +2 的行（3-MEDIUM）与本该 +2 却只 +1 的行（4、5 两档）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT SUM(o.o_orderpriority = '3-MEDIUM') AS guide_wrongly_plus2,
+       SUM(o.o_orderpriority IN ('4-NOT SPECIFIED', '5-LOW')) AS guide_should_be_plus2_but_plus1
+  FROM e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+--------------
+
++---------------------+---------------------------------+
+| guide_wrongly_plus2 | guide_should_be_plus2_but_plus1 |
++---------------------+---------------------------------+
+|              237901 |                          481555 |
++---------------------+---------------------------------+
+1 row in set (1.175 sec)
+
+--------------
+EXPLAIN
+UPDATE e03_lineitem SET l_commitdate = CASE WHEN l_orderkey IN (SELECT o_orderkey FROM e03_orders WHERE o_orderpriority = '3-MEDIUM')
+                                            THEN DATE_ADD(l_commitdate, INTERVAL 2 DAY) ELSE DATE_ADD(l_commitdate, INTERVAL 1 DAY) END
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                                      |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===========================================================                                                                                                                                     |
+| |ID|OPERATOR           |NAME        |EST.ROWS|EST.TIME(us)|                                                                                                                                     |
+| -----------------------------------------------------------                                                                                                                                     |
+| |0 |UPDATE             |            |1199969 |29412022    |                                                                                                                                     |
+| |1 |└─SUBPLAN FILTER   |            |1199969 |20333750    |                                                                                                                                     |
+| |2 |  ├─TABLE FULL SCAN|e03_lineitem|1199969 |408074      |                                                                                                                                     |
+| |3 |  └─TABLE FULL SCAN|e03_orders  |5941    |31722       |                                                                                                                                     |
+| ===========================================================                                                                                                                                     |
+| Outputs & filters:                                                                                                                                                                              |
+| -------------------------------------                                                                                                                                                           |
+|   0 - output(nil), filter(nil)                                                                                                                                                                  |
+|       table_columns([{e03_lineitem: ({e03_lineitem: (e03_lineitem.l_orderkey, e03_lineitem.l_linenumber, e03_lineitem.l_partkey, e03_lineitem.l_suppkey,                                        |
+|        e03_lineitem.l_quantity, e03_lineitem.l_extendedprice, e03_lineitem.l_discount, e03_lineitem.l_tax, e03_lineitem.l_returnflag, e03_lineitem.l_linestatus,                                |
+|        e03_lineitem.l_shipdate, e03_lineitem.l_commitdate, e03_lineitem.l_receiptdate, e03_lineitem.l_shipinstruct, e03_lineitem.l_shipmode, e03_lineitem.l_comment)})}]),                      |
+|                                                                                                                                                                                                 |
+|       update([e03_lineitem.l_commitdate=column_conv(DATE,PS:(10,0),NOT NULL,CASE WHEN e03_lineitem.l_orderkey = ANY(subquery(1)) THEN date_add(e03_lineitem.l_commitdate,                       |
+|        cast(2, VARCHAR(1048576)), 4) ELSE date_add(e03_lineitem.l_commitdate, cast(1, VARCHAR(1048576)), 4) END)])                                                                              |
+|   1 - output([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber], [e03_lineitem.l_partkey], [e03_lineitem.l_suppkey], [e03_lineitem.l_quantity], [e03_lineitem.l_extendedprice],             |
+|        [e03_lineitem.l_discount], [e03_lineitem.l_tax], [e03_lineitem.l_returnflag], [e03_lineitem.l_linestatus], [e03_lineitem.l_shipdate], [e03_lineitem.l_commitdate],                       |
+|        [e03_lineitem.l_receiptdate], [e03_lineitem.l_shipinstruct], [e03_lineitem.l_shipmode], [e03_lineitem.l_comment], [e03_lineitem.l_orderkey = ANY(subquery(1))]), filter(nil), rowset=256 |
+|       exec_params_(nil), onetime_exprs_(nil), init_plan_idxs_([1]), use_batch=false                                                                                                             |
+|   2 - output([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber], [e03_lineitem.l_commitdate], [e03_lineitem.l_partkey], [e03_lineitem.l_suppkey], [e03_lineitem.l_quantity],                |
+|        [e03_lineitem.l_extendedprice], [e03_lineitem.l_discount], [e03_lineitem.l_tax], [e03_lineitem.l_returnflag], [e03_lineitem.l_linestatus], [e03_lineitem.l_shipdate],                    |
+|        [e03_lineitem.l_receiptdate], [e03_lineitem.l_shipinstruct], [e03_lineitem.l_shipmode], [e03_lineitem.l_comment]), filter(nil), rowset=256                                               |
+|       access([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber], [e03_lineitem.l_commitdate], [e03_lineitem.l_partkey], [e03_lineitem.l_suppkey], [e03_lineitem.l_quantity],                |
+|        [e03_lineitem.l_extendedprice], [e03_lineitem.l_discount], [e03_lineitem.l_tax], [e03_lineitem.l_returnflag], [e03_lineitem.l_linestatus], [e03_lineitem.l_shipdate],                    |
+|        [e03_lineitem.l_receiptdate], [e03_lineitem.l_shipinstruct], [e03_lineitem.l_shipmode], [e03_lineitem.l_comment]), partitions(p0)                                                        |
+|       is_index_back=false, is_global_index=false,                                                                                                                                               |
+|       range_key([e03_lineitem.l_orderkey], [e03_lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                                    |
+|   3 - output([e03_orders.o_orderkey]), filter([e03_orders.o_orderpriority = '3-MEDIUM']), rowset=256                                                                                            |
+|       access([e03_orders.o_orderkey], [e03_orders.o_orderpriority]), partitions(p0)                                                                                                             |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],                                                                                                               |
+|       range_key([e03_orders.o_orderkey]), range(MIN ; MAX)always true                                                                                                                           |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+33 rows in set (0.008 sec)
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_before, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++-------------------------+------------+
+| memstore_used_mb_before | freeze_cnt |
++-------------------------+------------+
+|                     304 |          4 |
++-------------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+EXPLAIN
+UPDATE e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+   SET e.l_commitdate = CASE WHEN o.o_orderpriority IN ('4-NOT SPECIFIED', '5-LOW') THEN DATE_ADD(e.l_commitdate, INTERVAL 2 DAY)
+                             ELSE DATE_ADD(e.l_commitdate, INTERVAL 1 DAY) END
+--------------
+
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                                     |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                                            |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                                                                                                            |
+| ---------------------------------------------------                                                                                                                            |
+| |0 |UPDATE             |    |1187970 |9503356     |                                                                                                                            |
+| |1 |└─MERGE JOIN       |    |1187970 |515862      |                                                                                                                            |
+| |2 |  ├─TABLE FULL SCAN|o   |600001  |22918       |                                                                                                                            |
+| |3 |  └─TABLE FULL SCAN|e   |1199969 |408074      |                                                                                                                            |
+| ===================================================                                                                                                                            |
+| Outputs & filters:                                                                                                                                                             |
+| -------------------------------------                                                                                                                                          |
+|   0 - output(nil), filter(nil)                                                                                                                                                 |
+|       table_columns([{e: ({e03_lineitem: (e.l_orderkey, e.l_linenumber, e.l_partkey, e.l_suppkey, e.l_quantity, e.l_extendedprice, e.l_discount, e.l_tax,                      |
+|        e.l_returnflag, e.l_linestatus, e.l_shipdate, e.l_commitdate, e.l_receiptdate, e.l_shipinstruct, e.l_shipmode, e.l_comment)})}]),                                       |
+|       update([e.l_commitdate=column_conv(DATE,PS:(10,0),NOT NULL,CASE WHEN o.o_orderpriority IN ('4-NOT SPECIFIED', '5-LOW') THEN date_add(e.l_commitdate,                     |
+|        cast(2, VARCHAR(1048576)), 4) ELSE date_add(e.l_commitdate, cast(1, VARCHAR(1048576)), 4) END)])                                                                        |
+|   1 - output([e.l_orderkey], [e.l_linenumber], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], [e.l_tax], [e.l_returnflag],                 |
+|        [e.l_linestatus], [e.l_shipdate], [e.l_commitdate], [e.l_receiptdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment], [o.o_orderpriority]), filter(nil), rowset=256 |
+|       equal_conds([e.l_orderkey = o.o_orderkey]), other_conds(nil)                                                                                                             |
+|       merge_directions([ASC])                                                                                                                                                  |
+|   2 - output([o.o_orderkey], [o.o_orderpriority]), filter(nil), rowset=256                                                                                                     |
+|       access([o.o_orderkey], [o.o_orderpriority]), partitions(p0)                                                                                                              |
+|       is_index_back=false, is_global_index=false,                                                                                                                              |
+|       range_key([o.o_orderkey]), range(MIN ; MAX)always true                                                                                                                   |
+|   3 - output([e.l_orderkey], [e.l_linenumber], [e.l_commitdate], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], [e.l_tax],                 |
+|        [e.l_returnflag], [e.l_linestatus], [e.l_shipdate], [e.l_receiptdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment]), filter(nil), rowset=256                      |
+|       access([e.l_orderkey], [e.l_linenumber], [e.l_commitdate], [e.l_partkey], [e.l_suppkey], [e.l_quantity], [e.l_extendedprice], [e.l_discount], [e.l_tax],                 |
+|        [e.l_returnflag], [e.l_linestatus], [e.l_shipdate], [e.l_receiptdate], [e.l_shipinstruct], [e.l_shipmode], [e.l_comment]), partitions(p0)                               |
+|       is_index_back=false, is_global_index=false,                                                                                                                              |
+|       range_key([e.l_orderkey], [e.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                                                         |
++--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+29 rows in set (0.010 sec)
+
+--------------
+-- 主答案
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+UPDATE e03_lineitem e JOIN e03_orders o ON e.l_orderkey = o.o_orderkey
+   SET e.l_commitdate = CASE WHEN o.o_orderpriority IN ('4-NOT SPECIFIED', '5-LOW') THEN DATE_ADD(e.l_commitdate, INTERVAL 2 DAY)
+                             ELSE DATE_ADD(e.l_commitdate, INTERVAL 1 DAY) END
+--------------
+
+Query OK, 1199969 rows affected (44.056 sec)
+Rows matched: 1199969  Changed: 1199969  Warnings: 0
+
+--------------
+SELECT ROUND(memstore_used/1048576) AS memstore_used_mb_after, freeze_cnt FROM oceanbase.GV$OB_MEMSTORE WHERE tenant_id = 1002
+--------------
+
++------------------------+------------+
+| memstore_used_mb_after | freeze_cnt |
++------------------------+------------+
+|                    392 |          7 |
++------------------------+------------+
+1 row in set (0.001 sec)
+
+--------------
+-- 执行后核对：与金表按主键连接，按 (优先级, 推后天数) 分组（预期 4、5 两档全为 2，1～3 档全为 1）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT o.o_orderpriority, DATEDIFF(e.l_commitdate, g.l_commitdate) AS days_added, COUNT(*) AS line_rows
+  FROM e03_lineitem e
+  JOIN lineitem g ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+  JOIN orders   o ON o.o_orderkey = g.l_orderkey
+ GROUP BY o.o_orderpriority, DATEDIFF(e.l_commitdate, g.l_commitdate)
+ ORDER BY o.o_orderpriority, days_added
+--------------
+
++-----------------+------------+-----------+
+| o_orderpriority | days_added | line_rows |
++-----------------+------------+-----------+
+| 1-URGENT        |          1 |    240170 |
+| 2-HIGH          |          1 |    240343 |
+| 3-MEDIUM        |          1 |    237901 |
+| 4-NOT SPECIFIED |          2 |    239844 |
+| 5-LOW           |          2 |    241711 |
++-----------------+------------+-----------+
+5 rows in set (3.833 sec)
+
+--------------
+SELECT SUM(DATEDIFF(e.l_commitdate, g.l_commitdate) = 2) AS rows_plus2,
+       SUM(DATEDIFF(e.l_commitdate, g.l_commitdate) = 1) AS rows_plus1,
+       SUM(DATEDIFF(e.l_commitdate, g.l_commitdate) NOT IN (1, 2)) AS rows_other,
+       -- Q28 没有碰 receiptdate：它应仍是 Q27 之后的值（口径 A 内 = 原 commitdate，口径外 = 原 receiptdate）
+       SUM(e.l_receiptdate <> CASE WHEN o.o_orderdate >= '2019-01-01' THEN g.l_commitdate ELSE g.l_receiptdate END) AS receipt_not_as_after_q27,
+       -- 其余列不变
+       SUM(CONCAT_WS('|', e.l_partkey, e.l_suppkey, e.l_quantity, e.l_extendedprice, e.l_discount, e.l_tax, e.l_returnflag, e.l_linestatus,
+                     e.l_shipdate, e.l_shipinstruct, e.l_shipmode, e.l_comment)
+        <> CONCAT_WS('|', g.l_partkey, g.l_suppkey, g.l_quantity, g.l_extendedprice, g.l_discount, g.l_tax, g.l_returnflag, g.l_linestatus,
+                     g.l_shipdate, g.l_shipinstruct, g.l_shipmode, g.l_comment)) AS other_cols_diff,
+       COUNT(*) AS joined_rows
+  FROM e03_lineitem e
+  JOIN lineitem g ON e.l_orderkey = g.l_orderkey AND e.l_linenumber = g.l_linenumber
+  JOIN orders   o ON o.o_orderkey = g.l_orderkey
+--------------
+
++------------+------------+------------+--------------------------+-----------------+-------------+
+| rows_plus2 | rows_plus1 | rows_other | receipt_not_as_after_q27 | other_cols_diff | joined_rows |
++------------+------------+------------+--------------------------+-----------------+-------------+
+|     481555 |     718414 |          0 |                        0 |               0 |     1199969 |
++------------+------------+------------+--------------------------+-----------------+-------------+
+1 row in set (7.244 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:13:21 +0800 | exit=0 | wall=61s | log=logs/exp03/q28_update_case.log

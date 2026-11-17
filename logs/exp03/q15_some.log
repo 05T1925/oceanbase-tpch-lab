@@ -1,0 +1,330 @@
+-- run_sql.sh | start=2026-11-17 10:55:08 +0800 | sql=sql/exp03/q15_some.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 15-1 / 15-2：集合比较运算符 SOME —— 指导书 03 §2.3.6
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q15_some.sql
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:55:09 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+-- ===================== 查询 15-1 =====================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 题意：明细数量 > "发货日期在 [?,?] 之间的部分（至少一个）明细的数量"，列出流水号、订单 key、税
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 参数：发货日期 [2015-01-02, 2015-01-03]——数据中最早的两个发货日（共 10 条明细），子查询集合小、可全部列出，
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--       且其最小数量为 5，使 "> SOME" 的门槛不是平凡的 1（任何稍长的区间最小数量都是 1）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 子查询集合本身
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_shipdate, l_quantity FROM lineitem
+ WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03' ORDER BY l_quantity, l_orderkey
+--------------
+
++------------+--------------+------------+------------+
+| l_orderkey | l_linenumber | l_shipdate | l_quantity |
++------------+--------------+------------+------------+
+|     434722 |            3 | 2015-01-03 |       5.00 |
+|     902276 |            3 | 2015-01-03 |       5.00 |
+|     799394 |            5 | 2015-01-03 |       9.00 |
+|     463072 |            4 | 2015-01-03 |      20.00 |
+|     234946 |            3 | 2015-01-02 |      22.00 |
+|     255876 |            2 | 2015-01-03 |      32.00 |
+|     842980 |            4 | 2015-01-03 |      37.00 |
+|     890020 |            6 | 2015-01-03 |      38.00 |
+|     859649 |            3 | 2015-01-03 |      47.00 |
+|     252960 |            2 | 2015-01-03 |      50.00 |
++------------+--------------+------------+------------+
+10 rows in set (0.485 sec)
+
+--------------
+-- ② 主答案：行数 + 前 20 行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS some_rows FROM lineitem
+ WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+--------------
+
++-----------+
+| some_rows |
++-----------+
+|   1080514 |
++-----------+
+1 row in set (1.399 sec)
+
+--------------
+SELECT l_linenumber, l_orderkey, l_tax, l_quantity FROM lineitem
+ WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+ ORDER BY l_orderkey, l_linenumber LIMIT 20
+--------------
+
++--------------+------------+-------+------------+
+| l_linenumber | l_orderkey | l_tax | l_quantity |
++--------------+------------+-------+------------+
+|            1 |          1 |  0.02 |      17.00 |
+|            2 |          1 |  0.06 |      36.00 |
+|            3 |          1 |  0.02 |       8.00 |
+|            4 |          1 |  0.06 |      28.00 |
+|            5 |          1 |  0.04 |      24.00 |
+|            6 |          1 |  0.02 |      32.00 |
+|            1 |          2 |  0.08 |      24.00 |
+|            1 |          3 |  0.05 |      38.00 |
+|            2 |          3 |  0.01 |      30.00 |
+|            3 |          3 |  0.03 |      44.00 |
+|            4 |          3 |  0.05 |      37.00 |
+|            5 |          3 |  0.01 |       6.00 |
+|            6 |          3 |  0.05 |      35.00 |
+|            1 |          5 |  0.00 |      45.00 |
+|            2 |          5 |  0.00 |      49.00 |
+|            3 |          5 |  0.07 |      27.00 |
+|            1 |          7 |  0.00 |      28.00 |
+|            2 |          7 |  0.02 |      26.00 |
+|            3 |          7 |  0.06 |      38.00 |
+|            4 |          7 |  0.08 |      30.00 |
++--------------+------------+-------+------------+
+20 rows in set (0.360 sec)
+
+--------------
+-- ③ 等价性："> SOME (集合)" ≡ "> MIN(集合)"（集合非空时）——行数 + 校验和
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'gt_some' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', l_orderkey, l_linenumber, l_tax))) AS crc FROM lineitem
+ WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+UNION ALL
+SELECT 'gt_min', COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_linenumber, l_tax))) FROM lineitem
+ WHERE l_quantity > (SELECT MIN(l_quantity) FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+UNION ALL
+SELECT 'gt_any', COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_linenumber, l_tax))) FROM lineitem
+ WHERE l_quantity > ANY (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+--------------
+
++---------+---------+------------------+
+| w       | n       | crc              |
++---------+---------+------------------+
+| gt_some | 1080514 | 2319188207730940 |
+| gt_min  | 1080514 | 2319188207730940 |
+| gt_any  | 1080514 | 2319188207730940 |
++---------+---------+------------------+
+3 rows in set (2.572 sec)
+
+--------------
+-- ④ 指导书参数 (2015-01-01, 2015-02-02) 开区间：子查询最小数量为 1 → 几乎所有明细（数量 > 1）都满足
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT (SELECT MIN(l_quantity) FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02') AS guide_range_min_qty,
+       (SELECT COUNT(*) FROM lineitem
+         WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02')) AS guide_rows,
+       (SELECT COUNT(*) FROM lineitem) AS total_rows
+--------------
+
++---------------------+------------+------------+
+| guide_range_min_qty | guide_rows | total_rows |
++---------------------+------------+------------+
+|                1.00 |    1176049 |    1199969 |
++---------------------+------------+------------+
+1 row in set (16.270 sec)
+
+--------------
+-- ⑤ 执行计划：> SOME 如何执行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT l_linenumber, l_orderkey, l_tax FROM lineitem
+ WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03')
+--------------
+
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                        |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ==========================================================                                                                                                        |
+| |ID|OPERATOR              |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                        |
+| ----------------------------------------------------------                                                                                                        |
+| |0 |NESTED-LOOP SEMI JOIN |        |399990  |247837848   |                                                                                                        |
+| |1 |├─TABLE FULL SCAN     |lineitem|1199969 |106986      |                                                                                                        |
+| |2 |└─MATERIAL            |        |12000   |44277       |                                                                                                        |
+| |3 |  └─SUBPLAN SCAN      |VIEW1   |12000   |43822       |                                                                                                        |
+| |4 |    └─TABLE FULL SCAN |lineitem|12000   |43790       |                                                                                                        |
+| ==========================================================                                                                                                        |
+| Outputs & filters:                                                                                                                                                |
+| -------------------------------------                                                                                                                             |
+|   0 - output([lineitem.l_linenumber], [lineitem.l_orderkey], [lineitem.l_tax]), filter(nil), rowset=256                                                           |
+|       conds([lineitem.l_quantity > VIEW1.l_quantity]), nl_params_(nil), use_batch=false                                                                           |
+|   1 - output([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_quantity], [lineitem.l_tax]), filter(nil), rowset=256                                    |
+|       access([lineitem.l_orderkey], [lineitem.l_linenumber], [lineitem.l_quantity], [lineitem.l_tax]), partitions(p0)                                             |
+|       is_index_back=false, is_global_index=false,                                                                                                                 |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                              |
+|   2 - output([VIEW1.l_quantity]), filter(nil), rowset=256                                                                                                         |
+|   3 - output([VIEW1.l_quantity]), filter(nil), rowset=256                                                                                                         |
+|       access([VIEW1.l_quantity])                                                                                                                                  |
+|   4 - output([lineitem.l_quantity]), filter([cast(lineitem.l_shipdate, DATETIME(-1, -1)) >= INTERNAL_FUNCTION('2015-01-02', 114, 17)], [cast(lineitem.l_shipdate, |
+|        DATETIME(-1, -1)) <= INTERNAL_FUNCTION('2015-01-03', 112, 17)]), rowset=256                                                                                |
+|       access([lineitem.l_shipdate], [lineitem.l_quantity]), partitions(p0)                                                                                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                           |
+|       range_key([lineitem.l_orderkey], [lineitem.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                                                              |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+25 rows in set (0.009 sec)
+
+--------------
+-- ===================== 查询 15-2 =====================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 题意：订单状态为 'O'（外层条件），总价 > 部分 "2020 年之后下单" 的订单的总价；列出订单 key、客户 key、收银员
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 口径："2020 年之后" 取 o_orderdate >= '2020-01-01'（含 2020 年，与指导书答案的日期一致）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ⑥ 主答案：行数（预期 146319）+ 前 20 行
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS q15_2_rows FROM orders
+ WHERE o_orderstatus = 'O'
+   AND o_totalprice > SOME (SELECT o_totalprice FROM orders WHERE o_orderdate >= '2020-01-01')
+--------------
+
++------------+
+| q15_2_rows |
++------------+
+|     146319 |
++------------+
+1 row in set (2.399 sec)
+
+--------------
+SELECT o_orderkey, o_custkey, o_clerk, o_totalprice FROM orders
+ WHERE o_orderstatus = 'O'
+   AND o_totalprice > SOME (SELECT o_totalprice FROM orders WHERE o_orderdate >= '2020-01-01')
+ ORDER BY o_orderkey LIMIT 20
+--------------
+
++------------+-----------+-----------------+--------------+
+| o_orderkey | o_custkey | o_clerk         | o_totalprice |
++------------+-----------+-----------------+--------------+
+|          1 |      7381 | Clerk#000000951 |    181585.13 |
+|          2 |     15601 | Clerk#000000880 |     40736.64 |
+|          4 |     27356 | Clerk#000000124 |      5053.65 |
+|          7 |      7828 | Clerk#000000470 |    201050.68 |
+|         32 |     26012 | Clerk#000000616 |    222247.61 |
+|         34 |     12202 | Clerk#000000223 |    163243.09 |
+|         35 |     25519 | Clerk#000000259 |    174658.48 |
+|         36 |     23051 | Clerk#000000358 |     83979.37 |
+|         38 |     24967 | Clerk#000000604 |      6753.73 |
+|         39 |     16354 | Clerk#000000659 |    150879.93 |
+|         67 |     11323 | Clerk#000000547 |    208931.31 |
+|         68 |      5710 | Clerk#000000440 |    176912.19 |
+|         71 |       676 | Clerk#000000271 |    377135.44 |
+|        100 |     29401 | Clerk#000000577 |    198797.26 |
+|        101 |      5600 | Clerk#000000419 |    176464.57 |
+|        102 |       145 | Clerk#000000596 |     79442.23 |
+|        103 |      5821 | Clerk#000000090 |    134647.84 |
+|        133 |      8800 | Clerk#000000738 |    141313.30 |
+|        135 |     12097 | Clerk#000000804 |    201635.24 |
+|        160 |     16499 | Clerk#000000342 |    139910.49 |
++------------+-----------+-----------------+--------------+
+20 rows in set (0.085 sec)
+
+--------------
+-- ⑦ 指导书写法：'O' 放进了子查询，外层不限状态（预期 299995 行）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS guide_rows FROM orders
+ WHERE o_totalprice > SOME (SELECT o_totalprice FROM orders WHERE o_orderstatus = 'O' AND o_orderdate >= '2020-01-01')
+--------------
+
++------------+
+| guide_rows |
++------------+
+|     299995 |
++------------+
+1 row in set (3.847 sec)
+
+--------------
+-- ⑧ 口径对照：子查询集合的最小值；若 "2020 年之后" 理解为 >= 2021-01-01 的结果
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT (SELECT MIN(o_totalprice) FROM orders WHERE o_orderdate >= '2020-01-01') AS min_price_2020_on,
+       (SELECT MIN(o_totalprice) FROM orders WHERE o_orderstatus = 'O' AND o_orderdate >= '2020-01-01') AS min_price_guide_set,
+       (SELECT COUNT(*) FROM orders WHERE o_orderstatus = 'O') AS status_o_orders,
+       (SELECT COUNT(*) FROM orders WHERE o_orderstatus = 'O'
+           AND o_totalprice > SOME (SELECT o_totalprice FROM orders WHERE o_orderdate >= '2021-01-01')) AS rows_if_2021_on
+--------------
+
++-------------------+---------------------+-----------------+-----------------+
+| min_price_2020_on | min_price_guide_set | status_o_orders | rows_if_2021_on |
++-------------------+---------------------+-----------------+-----------------+
+|            866.01 |              866.01 |          146321 |          146317 |
++-------------------+---------------------+-----------------+-----------------+
+1 row in set (2.107 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:55:39 +0800 | exit=0 | wall=31s | log=logs/exp03/q15_some.log

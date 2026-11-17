@@ -1,0 +1,260 @@
+-- run_sql.sh | start=2026-11-17 10:48:22 +0800 | sql=sql/exp03/q04_custkey_len.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 4：客户 key 由 2 个字符组成、地址长度不小于 18 —— 指导书 03 §2.3.2
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q04_custkey_len.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:48:23 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 主答案（推荐写法：数值区间，可用主键范围扫描）。预期 63 行（基线 §3 03-Q4）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT c_custkey, c_name, c_address, CHAR_LENGTH(c_address) AS addr_chars
+  FROM customer
+ WHERE c_custkey BETWEEN 10 AND 99
+   AND CHAR_LENGTH(c_address) >= 18
+ ORDER BY c_custkey
+--------------
+
++-----------+--------------------+------------------------------------------+------------+
+| c_custkey | c_name             | c_address                                | addr_chars |
++-----------+--------------------+------------------------------------------+------------+
+|        10 | Customer#000000010 | Lbrg3EIDieI0B10bB0Aymm                   |         22 |
+|        12 | Customer#000000012 | l5aBVJ2YxVxKiAFTjUsCuxfeleNqefumTrjS     |         36 |
+|        13 | Customer#000000013 | DM1A9KfdQq6LrEaV6K                       |         18 |
+|        14 | Customer#000000014 | l2ArL Q3rqzLzcT1 v2F lFJPx62L9PkWS 3H    |         37 |
+|        15 | Customer#000000015 | Kg633BEixyHYCDkzhQ                       |         18 |
+|        17 | Customer#000000017 | yZ5Rbr  rFVZlwJaaTHKnzLfNwdj             |         28 |
+|        18 | Customer#000000018 | 0oVjD7PM659uC3SRSp                       |         18 |
+|        19 | Customer#000000019 | RO8p,GDBoy9P,9GKXkletMlL2JQEA OapesHd    |         37 |
+|        20 | Customer#000000020 | 2nCiZr7fuamiyjaYtWggXoOLdwdo7b           |         30 |
+|        22 | Customer#000000022 | 6Dn67WawBpcYiaeMLZSMAOQ2                 |         25 |
+|        23 | Customer#000000023 | itKvQ89LCyjkEjQEOg7VW7Ee9izrh 6          |         31 |
+|        24 | Customer#000000024 | tbkswDD8SG4SzXruMfIXyR                   |         22 |
+|        25 | Customer#000000025 | 3txGO AiuFux3zT0Z9NYaFRnZt               |         26 |
+|        27 | Customer#000000027 | HIx84H,wdrmLOjVsiqXCq2                   |         22 |
+|        28 | Customer#000000028 | 2x3qv3ekhOJrPk8Pqplj4Ne6oizUjcD          |         31 |
+|        30 | Customer#000000030 | r9yAHDEnFP8LODym5wJ                      |         19 |
+|        31 | Customer#000000031 | rsWSGS9yrHoyaBNQI6p41,FNs5k              |         27 |
+|        33 | Customer#000000033 | aETBDOdY W13N7Be3OC5Mpgfmc               |         26 |
+|        35 | Customer#000000035 | IAyjxtdqwimt13Y3OZO 4                    |         21 |
+|        36 | Customer#000000036 | GdabNRVbCgHp8GyFQgGHFYSilH5tBfe,Xw       |         34 |
+|        37 | Customer#000000037 | ZuinMMd2SqnKEBF8ljrc5Z                   |         22 |
+|        38 | Customer#000000038 | X1CSnXtFFcYaoRnw3x59RnsG7nNS             |         28 |
+|        39 | Customer#000000039 | yxpBrLpMT0u7tQXvdiMU7WiAYkBwc            |         29 |
+|        40 | Customer#000000040 | anXjYiVyg0daQ,Tha8x2WPWA9m2529mGBT0Dp    |         37 |
+|        41 | Customer#000000041 | kZrDusJ5adtfyAkCK63df2,vF                |         25 |
+|        43 | Customer#000000043 | nJDsELGAavU63Jl0c5NKsKfL8rIJQQkQnYL2QJY  |         39 |
+|        44 | Customer#000000044 | LUACbO0viaAv6eXOAebryDB xjVst            |         29 |
+|        45 | Customer#000000045 | EiKJri,45fjD2xZzi                        |         18 |
+|        49 | Customer#000000049 | jQT7A9mMtVQ6G9wZ6dnczmtOx509x            |         29 |
+|        50 | Customer#000000050 | V1Ym3EBWP05ksgcU2rWMTEjWGE4nB            |         29 |
+|        52 | Customer#000000052 | LQQZmOTNHg3TvCzjuPzpJ0,Dd                |         25 |
+|        53 | Customer#000000053 | ULW r1Zya0FQ9Ah46BVOmD,E                 |         24 |
+|        54 | Customer#000000054 | wh,3SboctTWtttVBAsAeNTiRbvCW             |         28 |
+|        55 | Customer#000000055 | rPXtka5Ee5e9568R8RLP                     |         20 |
+|        56 | Customer#000000056 | w4zrvHHMmW,9clq7NgGNXLm4,nnbRg,Pvy33dfk  |         39 |
+|        57 | Customer#000000057 | deZ60zM,YBGCERyqhLGY6ZFhIgOnGW           |         30 |
+|        59 | Customer#000000059 | DPeKUyCtty8lScCIM9mzm                    |         21 |
+|        61 | Customer#000000061 | bus1XziSrvyyBkewANk45XjLKrw34TTZPPLI     |         36 |
+|        63 | Customer#000000063 | zGso3ZSIj9Aa3PoaFdGcOZSfDnibRwOi,dOSPwDu |         40 |
+|        65 | Customer#000000065 | vTc 64v3OcpFgoOmMG,CbnF,4m               |         26 |
+|        66 | Customer#000000066 | ytBqqkWhF,cYH9TeaTXWWm10L9,E l9V0e       |         34 |
+|        67 | Customer#000000067 | xPbVkqF8RW26Rs5OWA1qb0UgocSqEW5 gd       |         34 |
+|        68 | Customer#000000068 | mWToE2wCd7rQ809lh1g3SxEYz0UU             |         29 |
+|        69 | Customer#000000069 | FvemNBNqTFyFp36RfJ8                      |         19 |
+|        74 | Customer#000000074 | 4zQYB5X9UTuR,wEaiTvo4KBQrYQdf            |         29 |
+|        75 | Customer#000000075 | 3YxABIFAS94tI4AdeFXS7 QOqGqqSy9jfV51     |         36 |
+|        77 | Customer#000000077 | HnaxHzTfFTZs8MuCpJyTbZ47Cm4wFOOgib       |         34 |
+|        80 | Customer#000000080 | kmhIazIRBR4KNEl HzaiV3                   |         22 |
+|        81 | Customer#000000081 | rxzDEh8r8pDomcOOiqaLBJYZYJQk4yD5BXt      |         35 |
+|        82 | Customer#000000082 | y29I32OQw3QiDfA7yAuG                     |         20 |
+|        84 | Customer#000000084 | qL5DG3iF,HRFDT1vb900jOyFAg9ap7           |         30 |
+|        85 | Customer#000000085 | 9fcXEWjpMYpBZIRUohi TCukVvnUQndT2        |         33 |
+|        87 | Customer#000000087 | uIbvl4agXKw,1SSwo8HkFyodhjwMChsZmUz7Jz0  |         39 |
+|        88 | Customer#000000088 | ni5pnq,kWWcUk5pvJPM59kn                  |         23 |
+|        89 | Customer#000000089 | xhg3veF BfXr7AqOsT39o gtqjaYE            |         29 |
+|        91 | Customer#000000091 | J,0vRxQsZal0D6mRPHOAbrD0HIXRSpVWWZr      |         35 |
+|        92 | Customer#000000092 | f0T5p1g2Rl8wV8x l9WGLSXgUsgkxi           |         30 |
+|        93 | Customer#000000093 | Y20kaKK3oalJD,OTLrvcalXOi6lkD6           |         30 |
+|        94 | Customer#000000094 | cAh40RGT yzQ0y4l0H90P783                 |         24 |
+|        95 | Customer#000000095 | bXQFDRXbWa1sl,Xs4LmsXbsEqXH1ETbJYYtA1Ar  |         39 |
+|        96 | Customer#000000096 | RlbUPQYihjfaCbzJFIoZrfG0cOgtr5W8 xILkwp  |         39 |
+|        97 | Customer#000000097 | 31ia5PZc1fdA1T4D,eCko8A                  |         23 |
+|        98 | Customer#000000098 | vQFh8hF,7o 4OurJWKQPRiEZe2               |         26 |
+|        99 | Customer#000000099 | Ltx17nO9Wwhtdbe9QZVxNgP98V7xW97uvSH1prEw |         40 |
++-----------+--------------------+------------------------------------------+------------+
+64 rows in set (0.001 sec)
+
+--------------
+-- ② 三种"2 个字符"写法的结果比较（行数 + 校验和必须一致）
+--------------
+
+Query OK, 0 rows affected (0.006 sec)
+
+--------------
+--    w1 数值区间；w2 显式转成字符串再数字符；w3 指导书 LIKE '__'（整数列与字符串模式匹配，依赖隐式转换）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'w1_between' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', c_custkey, c_name))) AS crc
+  FROM customer WHERE c_custkey BETWEEN 10 AND 99 AND CHAR_LENGTH(c_address) >= 18
+UNION ALL
+SELECT 'w2_char_length', COUNT(*), SUM(CRC32(CONCAT_WS('|', c_custkey, c_name)))
+  FROM customer WHERE CHAR_LENGTH(CAST(c_custkey AS CHAR)) = 2 AND CHAR_LENGTH(c_address) >= 18
+UNION ALL
+SELECT 'w3_guide_like', COUNT(*), SUM(CRC32(CONCAT_WS('|', c_custkey, c_name)))
+  FROM customer WHERE c_custkey LIKE '__' AND LENGTH(c_address) >= 18
+--------------
+
++----------------+------+--------------+
+| w              | n    | crc          |
++----------------+------+--------------+
+| w1_between     |   64 | 125452063103 |
+| w2_char_length |   64 | 125452063103 |
+| w3_guide_like  |   64 | 125452063103 |
++----------------+------+--------------+
+3 rows in set (0.014 sec)
+
+--------------
+-- ③ 计划对比：数值区间能走主键范围（range），LIKE '__' 只能全表扫描后逐行转换比较
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM customer WHERE c_custkey BETWEEN 10 AND 99 AND CHAR_LENGTH(c_address) >= 18
+--------------
+
++----------------------------------------------------------------------------------------------+
+| Query Plan                                                                                   |
++----------------------------------------------------------------------------------------------+
+| ====================================================                                         |
+| |ID|OPERATOR        |NAME    |EST.ROWS|EST.TIME(us)|                                         |
+| ----------------------------------------------------                                         |
+| |0 |TABLE RANGE SCAN|customer|30      |8           |                                         |
+| ====================================================                                         |
+| Outputs & filters:                                                                           |
+| -------------------------------------                                                        |
+|   0 - output([customer.c_name]), filter([CHAR_LENGTH(customer.c_address) >= 18]), rowset=256 |
+|       access([customer.c_address], [customer.c_name]), partitions(p0)                        |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],            |
+|       range_key([customer.c_custkey]), range[10 ; 99],                                       |
+|       range_cond([customer.c_custkey >= 10], [customer.c_custkey <= 99])                     |
++----------------------------------------------------------------------------------------------+
+12 rows in set (0.003 sec)
+
+--------------
+EXPLAIN SELECT c_name FROM customer WHERE c_custkey LIKE '__' AND LENGTH(c_address) >= 18
+--------------
+
++----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                                                                                     |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| ===================================================                                                                                                            |
+| |ID|OPERATOR       |NAME    |EST.ROWS|EST.TIME(us)|                                                                                                            |
+| ---------------------------------------------------                                                                                                            |
+| |0 |TABLE FULL SCAN|customer|3334    |2652        |                                                                                                            |
+| ===================================================                                                                                                            |
+| Outputs & filters:                                                                                                                                             |
+| -------------------------------------                                                                                                                          |
+|   0 - output([customer.c_name]), filter([(T_OP_LIKE, cast(customer.c_custkey, VARCHAR(1048576)), '__', '\\')], [LENGTH(customer.c_address) >= 18]), rowset=256 |
+|       access([customer.c_custkey], [customer.c_address], [customer.c_name]), partitions(p0)                                                                    |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false,false],                                                                        |
+|       range_key([customer.c_custkey]), range(MIN ; MAX)always true                                                                                             |
++----------------------------------------------------------------------------------------------------------------------------------------------------------------+
+11 rows in set (0.002 sec)
+
+--------------
+-- ④ LENGTH 是字节数、CHAR_LENGTH 是字符数：本数据地址全是 ASCII，两者相同；中文字符串上两者不同
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT SUM(LENGTH(c_address) <> CHAR_LENGTH(c_address)) AS addr_rows_len_differs,
+       LENGTH('数据库') AS len_bytes_utf8, CHAR_LENGTH('数据库') AS char_len
+  FROM customer
+--------------
+
++-----------------------+----------------+----------+
+| addr_rows_len_differs | len_bytes_utf8 | char_len |
++-----------------------+----------------+----------+
+|                     0 |              9 |        3 |
++-----------------------+----------------+----------+
+1 row in set (0.005 sec)
+
+--------------
+-- ⑤ 与基线（63 行）差 1 行的排查：custkey=45 的地址末尾有一个空格（原始 txt 中就有，HEX 20）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--    VARCHAR 保留尾随空格，按原值算 18 个字符（满足 >=18）；若先 TRIM 则只有 17 个、结果变 63。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT c_custkey, CONCAT('[', c_address, ']') AS addr_bracketed, CHAR_LENGTH(c_address) AS chars,
+       CHAR_LENGTH(TRIM(c_address)) AS chars_trimmed, HEX(RIGHT(c_address, 1)) AS last_char_hex
+  FROM customer
+ WHERE c_custkey BETWEEN 10 AND 99 AND CHAR_LENGTH(c_address) >= 18 AND CHAR_LENGTH(TRIM(c_address)) < 18
+--------------
+
++-----------+----------------------+-------+---------------+---------------+
+| c_custkey | addr_bracketed       | chars | chars_trimmed | last_char_hex |
++-----------+----------------------+-------+---------------+---------------+
+|        45 | [EiKJri,45fjD2xZzi ] |    18 |            17 | 20            |
++-----------+----------------------+-------+---------------+---------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT COUNT(*) AS rows_raw_len_ge_18,
+       SUM(CHAR_LENGTH(TRIM(c_address)) >= 18) AS rows_trimmed_len_ge_18
+  FROM customer WHERE c_custkey BETWEEN 10 AND 99 AND CHAR_LENGTH(c_address) >= 18
+--------------
+
++--------------------+------------------------+
+| rows_raw_len_ge_18 | rows_trimmed_len_ge_18 |
++--------------------+------------------------+
+|                 64 |                     63 |
++--------------------+------------------------+
+1 row in set (0.019 sec)
+
+--------------
+SELECT COUNT(*) AS customers_addr_trailing_space FROM customer WHERE c_address LIKE '% '
+--------------
+
++-------------------------------+
+| customers_addr_trailing_space |
++-------------------------------+
+|                           480 |
++-------------------------------+
+1 row in set (0.032 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:48:23 +0800 | exit=0 | wall=1s | log=logs/exp03/q04_custkey_len.log

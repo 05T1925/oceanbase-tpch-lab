@@ -1,0 +1,65 @@
+-- run_sql.sh | start=2026-11-17 10:59:53 +0800 | sql=sql/exp03/q22_err.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=1
+--------------
+-- 第 3 章 · 查询 22（故意报错）：SQL 标准的 UNIQUE 谓词（指导书 03 §2.2 实验内容 4 提到"unique 的嵌套查询"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   教材写法：WHERE UNIQUE (SELECT …)；MySQL 不支持该谓词，探针看 OB 4.2.1 的反应
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh -f sql/exp03/q22_err.sql（-f 下退出码恒 0，以日志 ERROR 行为准）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:54 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- 教材式：每个订单中零件都不重复的订单数（只看小范围订单）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+ERROR 1064 (42000) at line 7: You have an error in your SQL syntax; check the manual that corresponds to your OceanBase version for the right syntax to use near 'UNIQUE (SELECT l.l_partkey FROM lineitem l WHERE l.l_orderkey = o.o_orderkey)' at line 3
+--------------
+SELECT COUNT(*) FROM orders o
+ WHERE o.o_orderkey <= 100
+   AND UNIQUE (SELECT l.l_partkey FROM lineitem l WHERE l.l_orderkey = o.o_orderkey)
+--------------
+
+--------------
+-- 等价改写（可执行）：NOT EXISTS + GROUP BY … HAVING COUNT(*) > 1
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS orders_with_unique_parts FROM orders o
+ WHERE o.o_orderkey <= 100
+   AND NOT EXISTS (SELECT l.l_partkey FROM lineitem l WHERE l.l_orderkey = o.o_orderkey
+                    GROUP BY l.l_partkey HAVING COUNT(*) > 1)
+--------------
+
++--------------------------+
+| orders_with_unique_parts |
++--------------------------+
+|                       28 |
++--------------------------+
+1 row in set (0.020 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:54 +0800 | exit=0 | wall=2s | log=logs/exp03/q22_err.log

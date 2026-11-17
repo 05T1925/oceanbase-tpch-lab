@@ -1,0 +1,208 @@
+-- run_sql.sh | start=2026-11-17 10:50:59 +0800 | sql=sql/exp03/q10_tuple_var.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 10：元组变量（AS 重命名）—— 折扣高于"订单 1 的第 1 行"的明细 —— 指导书 03 §2.3.4
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+--   题目要求用教材 3.4.1 的元组变量 as/rename：同一张 lineitem 取两个别名 T（被查的明细）与 S（基准明细）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q10_tuple_var.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:51:00 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.004 sec)
+
+--------------
+SET ob_query_timeout = 600000000
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ① 基准明细：订单 1、流水号 1 的折扣（预期 0.04）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT l_orderkey, l_linenumber, l_partkey, l_discount FROM lineitem WHERE l_orderkey = 1 AND l_linenumber = 1
+--------------
+
++------------+--------------+-----------+------------+
+| l_orderkey | l_linenumber | l_partkey | l_discount |
++------------+--------------+-----------+------------+
+|          1 |            1 |     31038 |       0.04 |
++------------+--------------+-----------+------------+
+1 row in set (0.011 sec)
+
+--------------
+-- ② 主答案（元组变量自连接）：行数（预期 655380）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT COUNT(*) AS tuple_var_rows
+  FROM lineitem AS T, lineitem AS S
+ WHERE S.l_orderkey = 1 AND S.l_linenumber = 1
+   AND T.l_discount > S.l_discount
+--------------
+
++----------------+
+| tuple_var_rows |
++----------------+
+|         655380 |
++----------------+
+1 row in set (0.350 sec)
+
+--------------
+-- ③ 主答案前 20 行：订单 key、流水号、零件、折扣，按折扣降序
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT T.l_orderkey, T.l_linenumber, T.l_partkey, T.l_discount
+  FROM lineitem AS T, lineitem AS S
+ WHERE S.l_orderkey = 1 AND S.l_linenumber = 1
+   AND T.l_discount > S.l_discount
+ ORDER BY T.l_discount DESC, T.l_orderkey, T.l_linenumber
+ LIMIT 20
+--------------
+
++------------+--------------+-----------+------------+
+| l_orderkey | l_linenumber | l_partkey | l_discount |
++------------+--------------+-----------+------------+
+|          1 |            3 |     12740 |       0.10 |
+|          1 |            5 |      4806 |       0.10 |
+|          3 |            2 |     38902 |       0.10 |
+|          3 |            6 |     39136 |       0.10 |
+|          7 |            3 |      6104 |       0.10 |
+|         96 |            1 |     24546 |       0.10 |
+|        101 |            1 |     34612 |       0.10 |
+|        131 |            1 |     35036 |       0.10 |
+|        132 |            4 |     23042 |       0.10 |
+|        163 |            5 |     36228 |       0.10 |
+|        164 |            6 |     25420 |       0.10 |
+|        225 |            7 |      2372 |       0.10 |
+|        226 |            4 |     28990 |       0.10 |
+|        228 |            1 |     31903 |       0.10 |
+|        256 |            2 |     37651 |       0.10 |
+|        258 |            2 |      9348 |       0.10 |
+|        260 |            4 |     12417 |       0.10 |
+|        288 |            5 |      7364 |       0.10 |
+|        289 |            3 |     38165 |       0.10 |
+|        289 |            5 |     18262 |       0.10 |
++------------+--------------+-----------+------------+
+20 rows in set (0.208 sec)
+
+--------------
+-- ④ 结果按折扣档分布（0.05～0.10 六档）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT T.l_discount, COUNT(*) AS n
+  FROM lineitem AS T, lineitem AS S
+ WHERE S.l_orderkey = 1 AND S.l_linenumber = 1 AND T.l_discount > S.l_discount
+ GROUP BY T.l_discount ORDER BY T.l_discount DESC
+--------------
+
++------------+--------+
+| l_discount | n      |
++------------+--------+
+|       0.10 | 109346 |
+|       0.09 | 109570 |
+|       0.08 | 109376 |
+|       0.07 | 108720 |
+|       0.06 | 108535 |
+|       0.05 | 109833 |
++------------+--------+
+6 rows in set (0.254 sec)
+
+--------------
+-- ⑤ 对照：指导书的标量子查询写法（结果应等价：行数 + 校验和）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'tuple_var' AS w, COUNT(*) AS n, SUM(CRC32(CONCAT_WS('|', T.l_orderkey, T.l_linenumber, T.l_partkey, T.l_discount))) AS crc
+  FROM lineitem AS T, lineitem AS S
+ WHERE S.l_orderkey = 1 AND S.l_linenumber = 1 AND T.l_discount > S.l_discount
+UNION ALL
+SELECT 'guide_scalar_subquery', COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_linenumber, l_partkey, l_discount)))
+  FROM lineitem
+ WHERE l_discount > (SELECT l_discount FROM lineitem WHERE l_orderkey = '1' AND l_linenumber = '1')
+--------------
+
++-----------------------+--------+------------------+
+| w                     | n      | crc              |
++-----------------------+--------+------------------+
+| tuple_var             | 655380 | 1408200252733540 |
+| guide_scalar_subquery | 655380 | 1408200252733540 |
++-----------------------+--------+------------------+
+2 rows in set (0.840 sec)
+
+--------------
+-- ⑥ 执行计划：S 侧按主键点查（TABLE GET），再与 T 做连接
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+SELECT T.l_orderkey, T.l_linenumber, T.l_partkey, T.l_discount
+  FROM lineitem AS T, lineitem AS S
+ WHERE S.l_orderkey = 1 AND S.l_linenumber = 1 AND T.l_discount > S.l_discount
+ ORDER BY T.l_discount DESC
+--------------
+
++--------------------------------------------------------------------------------------------------------+
+| Query Plan                                                                                             |
++--------------------------------------------------------------------------------------------------------+
+| ===================================================                                                    |
+| |ID|OPERATOR           |NAME|EST.ROWS|EST.TIME(us)|                                                    |
+| ---------------------------------------------------                                                    |
+| |0 |SORT               |    |399990  |327444      |                                                    |
+| |1 |└─NESTED-LOOP JOIN |    |399990  |144908      |                                                    |
+| |2 |  ├─TABLE GET      |S   |1       |3           |                                                    |
+| |3 |  └─TABLE FULL SCAN|T   |1199969 |115521      |                                                    |
+| ===================================================                                                    |
+| Outputs & filters:                                                                                     |
+| -------------------------------------                                                                  |
+|   0 - output([T.l_orderkey], [T.l_linenumber], [T.l_partkey], [T.l_discount]), filter(nil), rowset=256 |
+|       sort_keys([T.l_discount, DESC])                                                                  |
+|   1 - output([T.l_discount], [T.l_orderkey], [T.l_linenumber], [T.l_partkey]), filter(nil), rowset=256 |
+|       conds([T.l_discount > S.l_discount]), nl_params_(nil), use_batch=false                           |
+|   2 - output([S.l_discount]), filter(nil), rowset=256                                                  |
+|       access([S.l_discount]), partitions(p0)                                                           |
+|       is_index_back=false, is_global_index=false,                                                      |
+|       range_key([S.l_orderkey], [S.l_linenumber]), range[1,1 ; 1,1],                                   |
+|       range_cond([S.l_orderkey = 1], [S.l_linenumber = 1])                                             |
+|   3 - output([T.l_orderkey], [T.l_linenumber], [T.l_discount], [T.l_partkey]), filter(nil), rowset=256 |
+|       access([T.l_orderkey], [T.l_linenumber], [T.l_discount], [T.l_partkey]), partitions(p0)          |
+|       is_index_back=false, is_global_index=false,                                                      |
+|       range_key([T.l_orderkey], [T.l_linenumber]), range(MIN,MIN ; MAX,MAX)always true                 |
++--------------------------------------------------------------------------------------------------------+
+23 rows in set (0.010 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:51:02 +0800 | exit=0 | wall=3s | log=logs/exp03/q10_tuple_var.log

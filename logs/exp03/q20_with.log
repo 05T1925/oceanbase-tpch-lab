@@ -1,0 +1,179 @@
+-- run_sql.sh | start=2026-11-17 10:59:06 +0800 | sql=sql/exp03/q20_with.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 3 章 · 查询 20：用 WITH 临时视图实现查询 19 —— 指导书 03 §2.3.7
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+--   口径与 q19 主答案相同（供应商数 >= 2、p_size >= 20）；结果须与 q19 的行数 + 校验和一致
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp03/q20_with.sql
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 10:59:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ① 主答案：行数 + 校验和 + 前 20 个
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+WITH part_supp_cnt AS (
+  SELECT ps.ps_partkey, p.p_size, COUNT(ps.ps_suppkey) AS supp_cnt
+    FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+   GROUP BY ps.ps_partkey, p.p_size
+  HAVING COUNT(ps.ps_suppkey) >= 2)
+SELECT 'q20_with_ge' AS w, COUNT(*) AS n, SUM(CRC32(ps_partkey)) AS crc FROM part_supp_cnt WHERE p_size >= 20
+--------------
+
++-------------+-------+----------------+
+| w           | n     | crc            |
++-------------+-------+----------------+
+| q20_with_ge | 24593 | 52911592687073 |
++-------------+-------+----------------+
+1 row in set (0.141 sec)
+
+--------------
+WITH part_supp_cnt AS (
+  SELECT ps.ps_partkey, p.p_size, COUNT(ps.ps_suppkey) AS supp_cnt
+    FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+   GROUP BY ps.ps_partkey, p.p_size
+  HAVING COUNT(ps.ps_suppkey) >= 2)
+SELECT ps_partkey, p_size, supp_cnt FROM part_supp_cnt WHERE p_size >= 20 ORDER BY ps_partkey LIMIT 20
+--------------
+
++------------+--------+----------+
+| ps_partkey | p_size | supp_cnt |
++------------+--------+----------+
+|          3 |     21 |        4 |
+|          7 |     45 |        4 |
+|          8 |     41 |        4 |
+|         10 |     44 |        4 |
+|         11 |     43 |        4 |
+|         12 |     25 |        4 |
+|         14 |     28 |        4 |
+|         15 |     45 |        4 |
+|         18 |     42 |        4 |
+|         19 |     33 |        4 |
+|         20 |     48 |        4 |
+|         21 |     31 |        4 |
+|         23 |     42 |        4 |
+|         24 |     20 |        4 |
+|         26 |     32 |        4 |
+|         27 |     20 |        4 |
+|         32 |     31 |        4 |
+|         37 |     48 |        4 |
+|         39 |     43 |        4 |
+|         40 |     27 |        4 |
++------------+--------+----------+
+20 rows in set (0.011 sec)
+
+--------------
+-- ② 指导书 WITH 写法（> 2、> 20），应与 q19 ② 一致
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+WITH temp AS (
+  SELECT ps_partkey, p_size FROM part, partsupp
+   WHERE p_partkey = ps_partkey
+   GROUP BY ps_partkey, p_size HAVING COUNT(ps_suppkey) > 2)
+SELECT 'q20_with_gt_guide' AS w, COUNT(*) AS n, SUM(CRC32(ps_partkey)) AS crc FROM temp WHERE p_size > 20
+--------------
+
++-------------------+-------+----------------+
+| w                 | n     | crc            |
++-------------------+-------+----------------+
+| q20_with_gt_guide | 23757 | 51115194618425 |
++-------------------+-------+----------------+
+1 row in set (0.227 sec)
+
+--------------
+-- ③ 同一会话内再跑一次 q19 的派生表写法，便于在同一份日志里并排对照
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT 'q19_derived_ge' AS w, COUNT(*) AS n, SUM(CRC32(ps_partkey)) AS crc FROM (
+  SELECT t.ps_partkey FROM (
+    SELECT ps.ps_partkey, p.p_size, COUNT(ps.ps_suppkey) AS supp_cnt
+      FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+     GROUP BY ps.ps_partkey, p.p_size
+    HAVING COUNT(ps.ps_suppkey) >= 2) AS t
+   WHERE t.p_size >= 20) r
+--------------
+
++----------------+-------+----------------+
+| w              | n     | crc            |
++----------------+-------+----------------+
+| q19_derived_ge | 24593 | 52911592687073 |
++----------------+-------+----------------+
+1 row in set (0.114 sec)
+
+--------------
+-- ④ 执行计划：WITH（非递归 CTE）被内联展开，计划与派生表写法相同
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+EXPLAIN
+WITH part_supp_cnt AS (
+  SELECT ps.ps_partkey, p.p_size FROM part p JOIN partsupp ps ON p.p_partkey = ps.ps_partkey
+   GROUP BY ps.ps_partkey, p.p_size HAVING COUNT(ps.ps_suppkey) >= 2)
+SELECT ps_partkey FROM part_supp_cnt WHERE p_size >= 20
+--------------
+
++----------------------------------------------------------------------------------------+
+| Query Plan                                                                             |
++----------------------------------------------------------------------------------------+
+| ========================================================                               |
+| |ID|OPERATOR               |NAME |EST.ROWS|EST.TIME(us)|                               |
+| --------------------------------------------------------                               |
+| |0 |NESTED-LOOP JOIN       |     |6       |13494       |                               |
+| |1 |├─SUBPLAN SCAN         |VIEW1|5       |13402       |                               |
+| |2 |│ └─MERGE GROUP BY     |     |5       |13402       |                               |
+| |3 |│   └─TABLE FULL SCAN  |ps   |160000  |9140        |                               |
+| |4 |└─DISTRIBUTED TABLE GET|p    |1       |18          |                               |
+| ========================================================                               |
+| Outputs & filters:                                                                     |
+| -------------------------------------                                                  |
+|   0 - output([VIEW1.ps.ps_partkey]), filter(nil), rowset=256                           |
+|       conds(nil), nl_params_([VIEW1.ps.ps_partkey(:1)]), use_batch=true                |
+|   1 - output([VIEW1.ps.ps_partkey]), filter(nil), rowset=256                           |
+|       access([VIEW1.ps.ps_partkey])                                                    |
+|   2 - output([ps.ps_partkey]), filter([T_FUN_COUNT(ps.ps_suppkey) >= 2]), rowset=256   |
+|       group([ps.ps_partkey]), agg_func([T_FUN_COUNT(ps.ps_suppkey)])                   |
+|   3 - output([ps.ps_partkey], [ps.ps_suppkey]), filter(nil), rowset=256                |
+|       access([ps.ps_partkey], [ps.ps_suppkey]), partitions(p0)                         |
+|       is_index_back=false, is_global_index=false,                                      |
+|       range_key([ps.ps_partkey], [ps.ps_suppkey]), range(MIN,MIN ; MAX,MAX)always true |
+|   4 - output(nil), filter([p.p_size >= 20]), rowset=256                                |
+|       access([GROUP_ID], [p.p_size]), partitions(p0)                                   |
+|       is_index_back=false, is_global_index=false, filter_before_indexback[false],      |
+|       range_key([p.p_partkey]), range(MIN ; MAX),                                      |
+|       range_cond([p.p_partkey = :1])                                                   |
++----------------------------------------------------------------------------------------+
+26 rows in set (0.012 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 10:59:07 +0800 | exit=0 | wall=2s | log=logs/exp03/q20_with.log
