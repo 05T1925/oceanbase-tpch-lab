@@ -1,0 +1,4 @@
+-- t13h poll archive until STOP | start=2026-11-17 13:26:20 +0800 | every 5 s | sql=SELECT NOW(6), tenant_id, round_id, status, checkpoint_scn_display FROM oceanbase.CDB_OB_ARCHIVELOG
+[13:26:21] 2026-11-17 13:26:20.884394	1002	1	STOPPING	2026-11-17 05:26:10.626682
+[13:26:26] 2026-11-17 13:26:26.707592	1002	1	STOP	2026-11-17 05:26:10.626682
+-- end=2026-11-17 13:26:26 +0800

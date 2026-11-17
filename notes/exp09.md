@@ -14,7 +14,7 @@ OceanBase CE 4.2.1.7（Docker 单机 mini 模式，容器 `oblab`），业务租
 
 ## 3 实验内容与要求
 指导书 §1.3："完成全部实验内容（1～7）"，"选择 TPC-H 中不同的关系表"。本章逐项完成，并加做 §2.4 备份（恢复做可行性评估）。取舍与约定：
-- **换表**：指导书示例全用 partsupp，而本数据 `ps_availqty` 全为 1（基线 A5），示例在 partsupp 上整体退化。本章主用 `e09_supplier.s_acctbal`（T1、T7、T9～T11）与 `e09_customer.c_acctbal`（T2、T4、T8），保存点与语句失败用 `e09_part`（指导书 §2.1.5/2.1.6 点名 part），DDL 实验用小表 `e09_nation`（25 行，DDL 快）。四张副本由 `sql/exp09/t0_setup.sql` 以 `CREATE TABLE … LIKE` + `INSERT … SELECT` 建立，行数与整行校验和与金表一致（supplier 4264789146345、customer 64659130927079、part 85862315996157、nation 54858902867），只有主键、没有外键与触发器（`logs/exp09/t0_setup.log` ①②）。
+- **换表**：指导书示例全用 partsupp，而本数据 `ps_availqty` 全为 1（基线 A5），示例在 partsupp 上整体退化。本章主用 `e09_supplier.s_acctbal`（T1、T7、T9～T11）与 `e09_customer.c_acctbal`（T2、T4、T8），保存点与语句失败用 `e09_part`（指导书 §2.1.5/2.1.6 点名 part），DDL 实验用小表 `e09_nation`（25 行，DDL 快）。四张副本由 `sql/exp09/t0_setup.sql` 以 `CREATE TABLE … LIKE` + `INSERT … SELECT` 建立，行数与整行校验和与金表一致（supplier 4264789146345、customer 64659130927079、part 85862315996157、nation 54858902867），只有主键、没有外键与触发器（`logs/exp09/t0_setup.log` ①②）。阶段末已用 `bash scripts/clean_copies.sh` 全部删除（`logs/misc/clean_copies.log`），之后 `check_gold.sh` 47 项 PASS；本章没有建触发器与视图。截图需要时按 SCREENSHOTS_TODO 第 9 章的说明临时重建。
 - **多会话编排**：每个并发场景由 harness 驱动 2～3 个连接（s1=窗口1、s2=窗口2、mon=窗口3 监控），预期阻塞的语句放在线程里，主线程等待指定秒数后记录"仍阻塞"再驱动另一会话；每步记录客户端时间、服务端 `NOW(6)`（语句前后各一次，由旁路连接取，不进入被测事务）、结果与阻塞时长；每个会话开头记录 `CONNECTION_ID / @@autocommit / @@transaction_isolation`。每个场景开头把用到的 e09_ 行按金表重置，结束时所有会话 ROLLBACK 并断开。
 - **隔离级别取证**：除了会话变量，还用 `oceanbase.GV$OB_TRANSACTION_SCHEDULERS`（test 租户可查）读服务端为**当前事务**登记的 `isolation_level` 与 `snapshot_version`——这比变量更直接（见 4.7）。
 - **超时规则**：持锁方一律先 `SET ob_query_timeout = 120000000`（任务卡预探结论 5）；等待方按实验目的单独设。
@@ -328,11 +328,32 @@ OceanBase CE 4.2.1.7（Docker 单机 mini 模式，容器 `oblab`），业务租
 - 与指导书差异：`trx_try_wait_lock_timeout` 在 4.2.1.7 中已不存在（指导书标注"V3.1.0 起弃用"）；§1.2.5.8 与 §2.3.2 关于 `ob_trx_lock_timeout` 默认值的说法不一致（实测 −1）。
 
 ### 4.19 T13 备份与恢复（指导书 §2.4）
-- 需求理解：（待本阶段最后执行，见下一次提交）
-- SQL：
+- 需求理解：在 sys 租户为 test 租户设置日志归档目的地 → 开启归档并等到 DOING → 设置数据备份目的地 → 发起一次全量备份 → 在备份视图中确认成功，记录备份集大小、耗时；做完关闭归档，记录系统配置改动。恢复只做可行性评估（任务卡：不为恢复缩容 test 租户）。本节在其余内容提交（`0777bd3`）之后执行。语法依据 OceanBase 4.2.x 文档："ARCHIVELOG"（`ALTER SYSTEM SET LOG_ARCHIVE_DEST … TENANT =` / `ALTER SYSTEM ARCHIVELOG | NOARCHIVELOG TENANT =`）、"Initiate a full data backup job / 发起数据备份"（前提：归档 STATUS = DOING；`ALTER SYSTEM BACKUP TENANT =`）、"日志归档状态机介绍"（PREPARE → BEGINNING → DOING；STOPPING → STOP）、"Views related to data backup"（V4.2.1：CDB_OB_BACKUP_JOBS / _JOB_HISTORY / _TASKS / _SET_FILES）。
+- SQL：`sql/exp09/t13a_backup_precheck_sys.sql` → `t13b_archive_on_sys.sql` →（轮询）→ `t13d_backup_start_sys.sql` →（轮询）→ `t13f_backup_result_sys.sql` → `t13g_archive_off_sys.sql` →（轮询）→ `t13i_restore_feasibility_sys_err.sql` → `t13j_final_state_sys.sql`，均为 `run_sql.sh -t sys`；容器内目录与大小 `logs/exp09/t13_container_fs.log`；三次轮询 `t13c_wait_archive.log`、`t13e_wait_backup.log`、`t13h_wait_archive_stop.log`。
 - 结果：
+  | 时刻（北京时间） | 操作 / 状态 | 证据 |
+  |---|---|---|
+  | 13:22:04 | 容器内 `mkdir -p /root/ob/backup`（oblab_ob 卷，剩余 925 G）；备份前 test 租户 `log_mode = NOARCHIVELOG`，无归档、无备份任务 | `t13_container_fs.log`、`t13a_backup_precheck_sys.log` |
+  | 13:22:0x | `ALTER SYSTEM SET LOG_ARCHIVE_DEST = 'LOCATION=file:///root/ob/backup/archive' TENANT = test`（dest_id 1001、binding OPTIONAL、piece_switch_interval 1d）；`ALTER SYSTEM ARCHIVELOG TENANT = test` → `log_mode = ARCHIVELOG` | `t13b_archive_on_sys.log` |
+  | 13:22:32 | 归档轮次 1 **DOING**，start_scn 13:22:10.56，已归档 61.95 MB | `t13c_wait_archive.log` |
+  | 13:22:46.6 | `ALTER SYSTEM SET DATA_BACKUP_DEST = 'file:///root/ob/backup/data' TENANT = test`；`ALTER SYSTEM BACKUP TENANT = test` → sys 的发起任务（tenant 1，job_level CLUSTER）+ test 的执行任务（tenant 1002，USER_TENANT，backup_set_id 1），状态 INIT → DOING | `t13d_backup_start_sys.log`、`t13e_wait_backup.log` |
+  | 13:25:07.10 | test 的备份任务 **COMPLETED**（140.41 s）；13:25:16.79 sys 的发起任务 COMPLETED（150.18 s） | `t13f_backup_result_sys.log` |
+  | 13:26:19 | `ALTER SYSTEM NOARCHIVELOG TENANT = test` → 13:26:21 STOPPING → 13:26:26 **STOP**（归档 checkpoint 13:26:10.63） | `t13g_archive_off_sys.log`、`t13h_wait_archive_stop.log` |
+
+  **备份集 1**（`CDB_OB_BACKUP_SET_FILES`）：FULL、`status = SUCCESS`、`file_status = AVAILABLE`、elapsed 140 s；input 340,671,708 B（约 325 MiB）→ output **79,943,889 B（76.24 MiB）**；608 个 tablet、162 个宏块；start_replay_scn 13:22:10.56，**min_restore_scn 13:25:06.836**；tenant_compatible / cluster_version 4.2.1.7。归档 piece `d1001r1p1` 62.31 MB。容器内实际占用：archive 63 M、data 80 M，共 59 个文件；目录结构与指导书 §2.4.1.1 / §2.4.2 的描述一致——归档目录有 `format.obbak`、`check_file/1002_connect_file_*.obbak`、`rounds/round_d1001r1_start.obarc`、`pieces/piece_d1001r1p1_start_*.obarc`、`piece_d1001r1p1/{logstream_1, logstream_1001, checkpoint}`；数据目录有 `backup_sets/backup_set_1_full_start.obbak`、`backup_set_1_full_end_success_20261117T052506.obbak`、`backup_set_1_full/{infos, logstream_1, logstream_1001, single_backup_set_info.obbak, tenant_backup_set_infos.obbak}`（`t13_container_fs.log`）。视图中 *_SCN_DISPLAY 与文件名里的时间都是 UTC（05:22 = 北京时间 13:22）。
+
+  **恢复可行性**（`t13i_restore_feasibility_sys_err.log`）：节点 CPU 16 / 已分配 16，内存 5.00 GB / 已分配 5.00 GB（`memory_limit = 6G` − `system_memory = 1G`，全部分给 sys 2 GB + test 3 GB），日志盘 6.00 / 6.00 GB，空闲均为 0。隐藏参数 `__min_full_resource_pool_memory = 2147483648`（2 GiB）。试建 1 G 内存的资源池 → `ERROR 1235: unit MEMORY_SIZE less than __min_full_resource_pool_memory not supported`；按下限 2 G 试建 → **`ERROR 4733: zone 'zone1' resource not enough to hold 1 unit`**。试建的两个资源规格已删除，资源池列表只剩 sys_pool / test_pool（`t13j_final_state_sys.log`）。
 - 分析：
+  - **物理备份架构**：数据备份是租户级的"快照点"副本——按日志流把基线（Major SSTable）与转储（Minor SSTable）宏块拷到备份集；日志归档持续把各日志流的 clog 拷到归档目录（按 round / piece 组织）。数据备份的各宏块不是同一瞬间拷贝的，必须用归档日志从 start_replay_scn 回放到 min_restore_scn 才得到一致状态，所以**数据备份要求归档已经 DOING**。恢复 = 新建租户 → 加载备份集 → 回放归档日志到指定 SCN / 时间点。本次备份可恢复的时间窗口是 **[min_restore_scn 13:25:06.836, 归档 checkpoint 13:26:10.63]**——关闭归档后窗口不再向后延伸；若要不依赖归档，可用 `ALTER SYSTEM BACKUP … PLUS ARCHIVELOG` 生成自带日志的备份集。
+  - 输出 76 MiB 远小于输入 325 MiB：备份按宏块拷贝且有压缩，测试数据（TPC-H SF=0.2）本身压缩率高。
+  - sys 用 `BACKUP TENANT = test` 发起时，视图里有两条任务：sys 自己的发起任务（tenant 1、backup_set_id 0，job_level 显示为 CLUSTER）与 test 的执行任务（USER_TENANT）。4.2.1 文档对"sys 为指定租户发起"的 job_level 写作 SYS_TENANT，实测显示 CLUSTER，记录为观察到的差异。
+  - **恢复不可行**：恢复必须先为新租户分配一个资源池，而 mini 模式下 5 GB 可分配内存已被 sys + test 占满，且单个资源池至少 2 GiB 内存。可行的路线只有三条——缩容 test（任务卡禁止）、调大 `memory_limit`（容器以 `OB_MEMORY_LIMIT=6G` 启动，宿主空闲内存约 0.7 GB，不具备条件）、恢复到另一套集群。若资源允许，命令应为：`CREATE RESOURCE UNIT … MEMORY_SIZE = '2G' …; CREATE RESOURCE POOL restore_pool …; ALTER SYSTEM RESTORE test_restore FROM 'file:///root/ob/backup/data,file:///root/ob/backup/archive' UNTIL TIME = '2026-11-17 13:25:30' WITH 'pool_list=restore_pool';`（时间点须落在上面的可恢复窗口内）。
+  - 系统配置改动与回退：归档 **已关闭**（STOP，三个租户都是 NOARCHIVELOG）；恢复评估试建的资源规格 / 资源池 **已删除**；**保留** test 租户的 `LOG_ARCHIVE_DEST`（`file:///root/ob/backup/archive`，dest state ENABLE 只表示该目的地配置有效）与 `DATA_BACKUP_DEST`（`file:///root/ob/backup/data`）两项配置，以及容器卷内约 143 MB 的备份文件——它们指向一个可用的备份集，保留便于日后恢复或再次备份；将来若要重新开启归档，目的地非空时需另设新路径（指导书 §2.4.6.3 提到的 9080 报错）。
 - 与指导书差异：
+  - 指导书 §2.4.5 先部署 NFS（多机部署要求所有 OBServer 挂同一 NFS；Docker 环境要在宿主机挂载后映射）。本实验单机单容器，直接用数据卷内的 `file://` 本地路径即可完成备份；
+  - 指导书在新建的 mq_t1 租户内设置归档目的地，本实验在 sys 租户用 `… TENANT = test` 为已有业务租户设置（文档列出的两种方式之一）；
+  - 指导书"全量备份过程中，可以实时查看全量备份进度"没有给出查询，本实验用 `CDB_OB_BACKUP_JOBS / _JOB_HISTORY / _TASK_HISTORY / _SET_FILES` 与 `CDB_OB_ARCHIVELOG` 取证；
+  - 指导书的恢复示例要先建 2C2G 的资源池，在本机资源下创建即报 4733，故只做可行性评估。
 
 ## 5 问题与处理
 1. **pymysql 默认 `autocommit=False`**：harness 连接时显式 `autocommit=True`，事务一律显式开启；每个会话开头记录 `@@autocommit`。PyMySQL 的 `pymysql.__version__` 返回的是兼容 mysqlclient 的假版本号（2.2.8），真实版本取 `pymysql.VERSION_STRING`（1.2.4，与 `pip freeze` 一致）；harness 1.0 曾把假版本号写进时序表头，1.1 修正后全部重跑。
@@ -342,6 +363,7 @@ OceanBase CE 4.2.1.7（Docker 单机 mini 模式，容器 `oblab`），业务租
 5. **断开连接后的清理是异步的**：`t2_commit_rollback` 全量重跑时，断开后 17 ms 查服务端事务表仍有 1 行（第一轮恰好为 0），预期标 ✘。核实为时序竞争而非语义差异后，改为"立刻查一次（不设预期）+ 等 1 s 再查（预期 0）+ 再查数据"，13:04 补跑通过。
 6. **新增场景的来由**：`t10_offline_ddl_vs_dml`（在线 ADD COLUMN 不等事务，补离线 DDL 对照）、`t10_lock_tables`（LOCK TABLES 与 LOCK IN SHARE MODE 语法可执行，需从行为上验证）、`t11_case2_rc_insert_dup`（情形 (1) 在 OB 上不死锁，补情形 (2)）、`t7_global_isolation`（核对"默认隔离级别无法更改"）。
 7. **本阶段唯一的 GLOBAL 修改**：`SET GLOBAL transaction_isolation`，两次运行（12:57:35、13:04:02.836）各自改为 REPEATABLE-READ 后 1 s 内恢复为 READ-COMMITTED（场景内恢复 + teardown 兜底），事后 `SELECT @@global.transaction_isolation` = READ-COMMITTED。其余全是会话级变量，随连接断开失效。
+8. **T13 备份**：归档开启后约 22 s 进入 DOING，全量备份 140 s 完成，过程无报错。恢复评估第一次用 1 G 内存试建资源池，被 1235（低于隐藏参数 `__min_full_resource_pool_memory` = 2 GiB）拒绝，这还不能说明"资源不足"；补做 2 G 试建，得到真正的 `4733 resource not enough`。系统配置改动见 4.19 最后一条：归档已关闭、试建对象已删除，两项备份目的地配置与备份文件保留。
 
 ## 6 小结要点【待本人改写】
 - 重要问题与处理：指导书多处结论与实测矛盾（§2.1.1"整个事务回滚"、§2.2.2 RR 出现异常、§2.3.1 示例把锁等待当死锁、RU≡RC），一律以"两会话时序表 + 服务端事务视图"取证后再下结论；预探与基线中的两条结论（RU 映射、语句超时回滚事务）也被实测修正。
@@ -384,6 +406,8 @@ OceanBase CE 4.2.1.7（Docker 单机 mini 模式，容器 `oblab`），业务租
 | 25 | §2.3.2 | `trx_try_wait_lock_timeout` | 4.2.1.7 中已不存在 | 用 `ob_trx_lock_timeout` / `ob_query_timeout` / `ob_trx_timeout` / `ob_trx_idle_timeout` | `t12_lock_params.log` |
 | 26 | §1.4 | "自学 openGauss 事务管理" | 旧版遗留 | OceanBase | — |
 | 27 | §1.2.1 (4) | "回滚到 SAVEPOINT 语句返回以下错误"（图缺失） | 实为 1305 savepoint does not exist | 写明错误码 | `t5_savepoint_err.log` |
+| 28 | §2.4.5 | 备份前先部署 NFS | 多机部署的要求；单机单容器用数据卷内 `file://` 本地路径即可 | `file:///root/ob/backup/{archive,data}` | `t13b_archive_on_sys.log`、`t13f_backup_result_sys.log` |
+| 29 | §2.4.7 | "全量备份过程中，可以实时查看全量备份进度"（未给查询） | 缺少进度 / 结果视图 | CDB_OB_BACKUP_JOBS / _JOB_HISTORY / _SET_FILES、CDB_OB_ARCHIVELOG | `t13e_wait_backup.log`、`t13f_backup_result_sys.log` |
 
 ## 附 B 截图清单
 见 `evidence/SCREENSHOTS_TODO.md` 第 9 章 S9-1～S9-13：S9-1（T1 显式事务中 3819 只回滚该语句）、S9-2（T3 DDL 隐式提交对照，两窗口）、S9-3（RC 不可重复读，两窗口）、S9-4（RR 不发生 + 服务端隔离级别与快照）、S9-5（RR 当前读冲突 6235）、S9-6（SERIALIZABLE 写偏斜）、S9-7（RC 丢失修改）、S9-8（锁视图三时刻）、S9-9（1205 后事务仍可提交）、S9-10（死锁 1213 + COMMIT 6002）、S9-11（交换开始顺序后牺牲者变为 A + priority 解码）、S9-12（RU 被拒与 SET TRANSACTION 变量看不出）、S9-13（备份任务视图）。

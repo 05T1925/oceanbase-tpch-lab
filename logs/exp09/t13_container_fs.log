@@ -1,0 +1,41 @@
+-- t13 container fs | 2026-11-17 13:22:04 +0800 | step=before-archive
+$ docker exec oblab sh -c "mkdir -p /root/ob/backup && ls -la /root/ob/backup && df -h /root/ob"
+total 8
+drwxr-xr-x  2 root root 4096 Nov 17 05:22 .
+drwxr-xr-x 15 root root 4096 Nov 17 05:22 ..
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sde       1007G   32G  925G   4% /root/ob
+
+-- t13 container fs | 2026-11-17 13:25:58 +0800 | step=after-backup
+$ docker exec oblab sh -c "du -sh /root/ob/backup/archive /root/ob/backup/data; find /root/ob/backup -maxdepth 3 | sort | head -60; find /root/ob/backup -type f | wc -l"
+63M	/root/ob/backup/archive
+80M	/root/ob/backup/data
+/root/ob/backup
+/root/ob/backup/archive
+/root/ob/backup/archive/check_file
+/root/ob/backup/archive/check_file/1002_connect_file_20261117T052207.obbak
+/root/ob/backup/archive/format.obbak
+/root/ob/backup/archive/piece_d1001r1p1
+/root/ob/backup/archive/piece_d1001r1p1/checkpoint
+/root/ob/backup/archive/piece_d1001r1p1/logstream_1
+/root/ob/backup/archive/piece_d1001r1p1/logstream_1001
+/root/ob/backup/archive/piece_d1001r1p1/tenant_archive_piece_infos.obarc
+/root/ob/backup/archive/pieces
+/root/ob/backup/archive/pieces/piece_d1001r1p1_start_20261117T052210.obarc
+/root/ob/backup/archive/rounds
+/root/ob/backup/archive/rounds/round_d1001r1_start.obarc
+/root/ob/backup/data
+/root/ob/backup/data/backup_set_1_full
+/root/ob/backup/data/backup_set_1_full/backup_set_1_full_20261117T052259_20261117T052506.obbak
+/root/ob/backup/data/backup_set_1_full/infos
+/root/ob/backup/data/backup_set_1_full/logstream_1
+/root/ob/backup/data/backup_set_1_full/logstream_1001
+/root/ob/backup/data/backup_set_1_full/single_backup_set_info.obbak
+/root/ob/backup/data/backup_set_1_full/tenant_backup_set_infos.obbak
+/root/ob/backup/data/backup_sets
+/root/ob/backup/data/backup_sets/backup_set_1_full_end_success_20261117T052506.obbak
+/root/ob/backup/data/backup_sets/backup_set_1_full_start.obbak
+/root/ob/backup/data/check_file
+/root/ob/backup/data/check_file/1002_connect_file_20261117T052246.obbak
+/root/ob/backup/data/format.obbak
+59

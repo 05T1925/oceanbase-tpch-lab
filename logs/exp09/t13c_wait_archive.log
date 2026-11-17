@@ -1,0 +1,3 @@
+-- t13c poll archive until DOING | start=2026-11-17 13:22:31 +0800 | every 5 s | sql=SELECT NOW(6), tenant_id, round_id, status, start_scn_display, checkpoint_scn_display, input_bytes_display, output_bytes_display FROM oceanbase.CDB_OB_ARCHIVELOG
+[13:22:32] 2026-11-17 13:22:32.240777	1002	1	DOING	2026-11-17 05:22:10.560872	2026-11-17 05:22:10.791699	61.95MB	61.95MB
+-- end=2026-11-17 13:22:32 +0800

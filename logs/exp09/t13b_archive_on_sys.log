@@ -1,0 +1,88 @@
+-- run_sql.sh | start=2026-11-17 13:22:06 +0800 | sql=sql/exp09/t13b_archive_on_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 13:22:07 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T13 ① 为 test 租户设置日志归档目的地并开启归档（sys 租户）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 路径在容器的 oblab_ob 卷内（/root/ob/backup/archive），单机部署，file:// 本地路径（指导书 §2.4.5 的 NFS 是多机场景的要求）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 之后由 Git Bash 轮询 CDB_OB_ARCHIVELOG 直到 STATUS = DOING（logs/exp09/t13c_wait_archive.log）。
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+ALTER SYSTEM SET LOG_ARCHIVE_DEST = 'LOCATION=file:///root/ob/backup/archive' TENANT = test
+--------------
+
+Query OK, 0 rows affected (0.281 sec)
+
+--------------
+SELECT tenant_id, dest_no, name, value FROM oceanbase.CDB_OB_ARCHIVE_DEST ORDER BY tenant_id, dest_no, name
+--------------
+
++-----------+---------+-----------------------+--------------------------------+
+| tenant_id | dest_no | name                  | value                          |
++-----------+---------+-----------------------+--------------------------------+
+|      1002 |       0 | binding               | OPTIONAL                       |
+|      1002 |       0 | dest_id               | 1001                           |
+|      1002 |       0 | path                  | file:///root/ob/backup/archive |
+|      1002 |       0 | piece_switch_interval | 1d                             |
+|      1002 |       0 | state                 | ENABLE                         |
++-----------+---------+-----------------------+--------------------------------+
+5 rows in set (0.002 sec)
+
+--------------
+ALTER SYSTEM ARCHIVELOG TENANT = test
+--------------
+
+Query OK, 0 rows affected (0.055 sec)
+
+--------------
+SELECT NOW(6) AS t, tenant_id, dest_id, round_id, status, start_scn_display, checkpoint_scn_display, path FROM oceanbase.CDB_OB_ARCHIVELOG
+--------------
+
+Empty set (0.010 sec)
+
+--------------
+SELECT tenant_id, tenant_name, log_mode FROM oceanbase.DBA_OB_TENANTS WHERE tenant_id = 1002
+--------------
+
++-----------+-------------+------------+
+| tenant_id | tenant_name | log_mode   |
++-----------+-------------+------------+
+|      1002 | test        | ARCHIVELOG |
++-----------+-------------+------------+
+1 row in set (0.030 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 13:22:07 +0800 | exit=0 | wall=1s | log=logs/exp09/t13b_archive_on_sys.log

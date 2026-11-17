@@ -1,0 +1,154 @@
+-- run_sql.sh | start=2026-11-17 13:21:48 +0800 | sql=sql/exp09/t13a_backup_precheck_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 13:21:50 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- T13 备份前检查（sys 租户，只读）—— bash scripts/run_sql.sh -t sys sql/exp09/t13a_backup_precheck_sys.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 文档依据（OceanBase 4.2.x）：日志归档 ALTER SYSTEM SET LOG_ARCHIVE_DEST / ARCHIVELOG / NOARCHIVELOG（"ARCHIVELOG"语法页）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 发起数据备份前提：归档 STATUS 为 DOING（"Initiate a full data backup job"/"发起数据备份"）；
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 归档状态机 PREPARE → BEGINNING → DOING，关闭 STOPPING → STOP（"日志归档状态机介绍"）；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 备份视图 CDB_OB_BACKUP_JOBS / _JOB_HISTORY / _TASKS / _SET_FILES（"Views related to data backup" V4.2.1）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+SELECT tenant_id, tenant_name, tenant_type, compatibility_mode, status, log_mode FROM oceanbase.DBA_OB_TENANTS ORDER BY tenant_id
+--------------
+
++-----------+-------------+-------------+--------------------+--------+--------------+
+| tenant_id | tenant_name | tenant_type | compatibility_mode | status | log_mode     |
++-----------+-------------+-------------+--------------------+--------+--------------+
+|         1 | sys         | SYS         | MYSQL              | NORMAL | NOARCHIVELOG |
+|      1001 | META$1002   | META        | MYSQL              | NORMAL | NOARCHIVELOG |
+|      1002 | test        | USER        | MYSQL              | NORMAL | NOARCHIVELOG |
++-----------+-------------+-------------+--------------------+--------+--------------+
+3 rows in set (0.004 sec)
+
+--------------
+SELECT tenant_id, dest_no, name, value FROM oceanbase.CDB_OB_ARCHIVE_DEST ORDER BY tenant_id, dest_no, name
+--------------
+
+Empty set (0.002 sec)
+
+--------------
+SELECT tenant_id, name, value FROM oceanbase.CDB_OB_BACKUP_PARAMETER ORDER BY tenant_id, name
+--------------
+
+Empty set (0.002 sec)
+
+--------------
+SELECT tenant_id, dest_id, round_id, status, start_scn_display, checkpoint_scn_display, path FROM oceanbase.CDB_OB_ARCHIVELOG
+--------------
+
+Empty set (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS backup_jobs FROM oceanbase.CDB_OB_BACKUP_JOBS
+--------------
+
++-------------+
+| backup_jobs |
++-------------+
+|           0 |
++-------------+
+1 row in set (0.002 sec)
+
+--------------
+SELECT COUNT(*) AS backup_job_history FROM oceanbase.CDB_OB_BACKUP_JOB_HISTORY
+--------------
+
++--------------------+
+| backup_job_history |
++--------------------+
+|                  0 |
++--------------------+
+1 row in set (0.003 sec)
+
+--------------
+SELECT COUNT(*) AS backup_set_files FROM oceanbase.CDB_OB_BACKUP_SET_FILES
+--------------
+
++------------------+
+| backup_set_files |
++------------------+
+|                0 |
++------------------+
+1 row in set (0.002 sec)
+
+--------------
+-- 资源：恢复可行性评估也用这几行
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT svr_ip, zone, cpu_capacity, cpu_assigned, ROUND(mem_capacity/1024/1024/1024, 2) AS mem_cap_gb, ROUND(mem_assigned/1024/1024/1024, 2) AS mem_assigned_gb,
+       ROUND(log_disk_capacity/1024/1024/1024, 2) AS log_disk_cap_gb, ROUND(log_disk_assigned/1024/1024/1024, 2) AS log_disk_assigned_gb,
+       ROUND(log_disk_in_use/1024/1024/1024, 2) AS log_disk_in_use_gb, ROUND(data_disk_capacity/1024/1024/1024, 2) AS data_disk_cap_gb,
+       ROUND(data_disk_in_use/1024/1024/1024, 2) AS data_disk_in_use_gb
+  FROM oceanbase.GV$OB_SERVERS
+--------------
+
++-----------+-------+--------------+--------------+------------+-----------------+-----------------+----------------------+--------------------+------------------+---------------------+
+| svr_ip    | zone  | cpu_capacity | cpu_assigned | mem_cap_gb | mem_assigned_gb | log_disk_cap_gb | log_disk_assigned_gb | log_disk_in_use_gb | data_disk_cap_gb | data_disk_in_use_gb |
++-----------+-------+--------------+--------------+------------+-----------------+-----------------+----------------------+--------------------+------------------+---------------------+
+| 127.0.0.1 | zone1 |           16 |           16 |       5.00 |            5.00 |            6.00 |                 6.00 |               2.25 |            10.00 |                0.19 |
++-----------+-------+--------------+--------------+------------+-----------------+-----------------+----------------------+--------------------+------------------+---------------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT u.tenant_id, t.tenant_name, u.max_cpu, u.min_cpu, ROUND(u.memory_size/1024/1024/1024, 2) AS mem_gb, ROUND(u.log_disk_size/1024/1024/1024, 2) AS log_disk_gb
+  FROM oceanbase.DBA_OB_UNITS u LEFT JOIN oceanbase.DBA_OB_TENANTS t ON t.tenant_id = u.tenant_id ORDER BY u.tenant_id
+--------------
+
++-----------+-------------+---------+---------+--------+-------------+
+| tenant_id | tenant_name | max_cpu | min_cpu | mem_gb | log_disk_gb |
++-----------+-------------+---------+---------+--------+-------------+
+|         1 | sys         |       3 |       3 |   2.00 |        2.00 |
+|      1002 | test        |      13 |      13 |   3.00 |        4.00 |
++-----------+-------------+---------+---------+--------+-------------+
+2 rows in set (0.002 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 13:21:50 +0800 | exit=0 | wall=2s | log=logs/exp09/t13a_backup_precheck_sys.log

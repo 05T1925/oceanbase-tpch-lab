@@ -1,0 +1,83 @@
+-- run_sql.sh | start=2026-11-17 13:22:45 +0800 | sql=sql/exp09/t13d_backup_start_sys.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=0
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 13:22:46 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T13 ② 设置数据备份目的地并对 test 租户发起一次全量备份（sys 租户）；前提：归档已是 DOING
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 之后由 Git Bash 轮询 CDB_OB_BACKUP_JOBS / _JOB_HISTORY 直到任务结束（logs/exp09/t13e_wait_backup.log）。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT tenant_id, status, checkpoint_scn_display FROM oceanbase.CDB_OB_ARCHIVELOG
+--------------
+
++-----------+--------+----------------------------+
+| tenant_id | status | checkpoint_scn_display     |
++-----------+--------+----------------------------+
+|      1002 | DOING  | 2026-11-17 05:22:10.791699 |
++-----------+--------+----------------------------+
+1 row in set (0.061 sec)
+
+--------------
+ALTER SYSTEM SET DATA_BACKUP_DEST = 'file:///root/ob/backup/data' TENANT = test
+--------------
+
+Query OK, 0 rows affected (0.114 sec)
+
+--------------
+SELECT tenant_id, name, value FROM oceanbase.CDB_OB_BACKUP_PARAMETER ORDER BY tenant_id, name
+--------------
+
++-----------+------------------+-----------------------------+
+| tenant_id | name             | value                       |
++-----------+------------------+-----------------------------+
+|      1002 | data_backup_dest | file:///root/ob/backup/data |
++-----------+------------------+-----------------------------+
+1 row in set (0.004 sec)
+
+--------------
+ALTER SYSTEM BACKUP TENANT = test
+--------------
+
+Query OK, 0 rows affected (0.089 sec)
+
+--------------
+SELECT NOW(6) AS t, tenant_id, job_id, backup_set_id, backup_type, job_level, plus_archivelog, start_timestamp, end_timestamp, status, result, path FROM oceanbase.CDB_OB_BACKUP_JOBS
+--------------
+
++----------------------------+-----------+--------+---------------+-------------+-----------+-----------------+----------------------------+---------------+--------+--------+------+
+| t                          | tenant_id | job_id | backup_set_id | backup_type | job_level | plus_archivelog | start_timestamp            | end_timestamp | status | result | path |
++----------------------------+-----------+--------+---------------+-------------+-----------+-----------------+----------------------------+---------------+--------+--------+------+
+| 2026-11-17 13:22:46.682110 |         1 |      1 |             0 | FULL        | CLUSTER   | OFF             | 2026-11-17 13:22:46.608924 | NULL          | INIT   |      0 |      |
++----------------------------+-----------+--------+---------------+-------------+-----------+-----------------+----------------------------+---------------+--------+--------+------+
+1 row in set (0.014 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 13:22:46 +0800 | exit=0 | wall=1s | log=logs/exp09/t13d_backup_start_sys.log

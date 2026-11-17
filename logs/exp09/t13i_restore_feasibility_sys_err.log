@@ -1,0 +1,256 @@
+-- run_sql.sh | start=2026-11-17 13:27:05 +0800 | sql=sql/exp09/t13i_restore_feasibility_sys_err.sql | tenant=sys user=root db=oceanbase conn=tcp:2881 force=1
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+------------+----------------+
+| NOW()               | VERSION()                    | DATABASE() | CURRENT_USER() |
++---------------------+------------------------------+------------+----------------+
+| 2026-11-17 13:27:06 | 5.7.25-OceanBase_CE-v4.2.1.7 | oceanbase  | root@%         |
++---------------------+------------------------------+------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- T13 ⑤ 恢复可行性评估（sys 租户，run_sql.sh -t sys -f）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 物理恢复要先为新租户建 资源规格 → 资源池（创建资源池时才真正分配 Unit，节点资源不够即失败，见指导书 §2.4.6.1.2），
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 再 ALTER SYSTEM RESTORE <新租户> FROM '<数据备份路径>,<归档路径>' … WITH 'pool_list=…'。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 这里只做到"建资源池"这一步取证：用最小规格（1 CPU / 1G 内存 / 2G 日志盘）试建，预期因内存已分配完而失败；
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 不缩容 test 租户（任务卡要求）。试建的资源规格（以及万一成功的资源池）在本文件末尾删除。
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- ============================================================================
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+-- 节点总量与已分配量
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT svr_ip, cpu_capacity, cpu_assigned, ROUND(mem_capacity/1024/1024/1024, 2) AS mem_cap_gb, ROUND(mem_assigned/1024/1024/1024, 2) AS mem_assigned_gb,
+       ROUND((mem_capacity - mem_assigned)/1024/1024/1024, 2) AS mem_free_gb,
+       ROUND(log_disk_capacity/1024/1024/1024, 2) AS log_disk_cap_gb, ROUND(log_disk_assigned/1024/1024/1024, 2) AS log_disk_assigned_gb,
+       ROUND((log_disk_capacity - log_disk_assigned)/1024/1024/1024, 2) AS log_disk_free_gb
+  FROM oceanbase.GV$OB_SERVERS
+--------------
+
++-----------+--------------+--------------+------------+-----------------+-------------+-----------------+----------------------+------------------+
+| svr_ip    | cpu_capacity | cpu_assigned | mem_cap_gb | mem_assigned_gb | mem_free_gb | log_disk_cap_gb | log_disk_assigned_gb | log_disk_free_gb |
++-----------+--------------+--------------+------------+-----------------+-------------+-----------------+----------------------+------------------+
+| 127.0.0.1 |           16 |           16 |       5.00 |            5.00 |        0.00 |            6.00 |                 6.00 |             0.00 |
++-----------+--------------+--------------+------------+-----------------+-------------+-----------------+----------------------+------------------+
+1 row in set (0.001 sec)
+
+--------------
+SELECT u.tenant_id, t.tenant_name, u.max_cpu, ROUND(u.memory_size/1024/1024/1024, 2) AS mem_gb, ROUND(u.log_disk_size/1024/1024/1024, 2) AS log_disk_gb
+  FROM oceanbase.DBA_OB_UNITS u LEFT JOIN oceanbase.DBA_OB_TENANTS t ON t.tenant_id = u.tenant_id ORDER BY u.tenant_id
+--------------
+
++-----------+-------------+---------+--------+-------------+
+| tenant_id | tenant_name | max_cpu | mem_gb | log_disk_gb |
++-----------+-------------+---------+--------+-------------+
+|         1 | sys         |       3 |   2.00 |        2.00 |
+|      1002 | test        |      13 |   3.00 |        4.00 |
++-----------+-------------+---------+--------+-------------+
+2 rows in set (0.002 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'memory_limit'
+--------------
+
++-------+----------+-----------+----------+--------------+-----------+-------+---------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name         | data_type | value | info                                                                                                                            | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+--------------+-----------+-------+---------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | memory_limit | NULL      | 6G    | the size of the memory reserved for internal use(for testing purpose), 0 means follow memory_limit_percentage. Range: 0, [1G,). | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+--------------+-----------+-------+---------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+1 row in set (0.007 sec)
+
+--------------
+SHOW PARAMETERS LIKE 'system_memory'
+--------------
+
++-------+----------+-----------+----------+---------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone  | svr_type | svr_ip    | svr_port | name          | data_type | value | info                                                                                                                                                                    | section  | scope   | source  | edit_level        |
++-------+----------+-----------+----------+---------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+| zone1 | observer | 127.0.0.1 |     2882 | system_memory | NULL      | 1G    | the memory reserved for internal use which cannot be allocated to any outer-tenant, and should be determined to guarantee every server functions normally. Range: [0M,) | OBSERVER | CLUSTER | DEFAULT | DYNAMIC_EFFECTIVE |
++-------+----------+-----------+----------+---------------+-----------+-------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------+---------+---------+-------------------+
+1 row in set (0.007 sec)
+
+--------------
+SHOW PARAMETERS LIKE '__min_full_resource_pool_memory'
+--------------
+
+Empty set (0.006 sec)
+
+--------------
+SELECT name, value, scope, info FROM oceanbase.GV$OB_PARAMETERS WHERE name IN ('__min_full_resource_pool_memory', 'memory_limit', 'system_memory')
+--------------
+
++---------------------------------+------------+---------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| name                            | value      | scope   | info                                                                                                                                                                    |
++---------------------------------+------------+---------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| __min_full_resource_pool_memory | 2147483648 | CLUSTER | the min memory value which is specified for a full resource pool.                                                                                                       |
+| system_memory                   | 1G         | CLUSTER | the memory reserved for internal use which cannot be allocated to any outer-tenant, and should be determined to guarantee every server functions normally. Range: [0M,) |
+| memory_limit                    | 6G         | CLUSTER | the size of the memory reserved for internal use(for testing purpose), 0 means follow memory_limit_percentage. Range: 0, [1G,).                                         |
++---------------------------------+------------+---------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+3 rows in set (0.003 sec)
+
+--------------
+-- 试建最小资源规格 + 资源池
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE RESOURCE UNIT p4_restore_probe_unit MEMORY_SIZE = '1G', MAX_CPU = 1, MIN_CPU = 1, LOG_DISK_SIZE = '2G'
+--------------
+
+Query OK, 0 rows affected (0.054 sec)
+
+--------------
+SELECT unit_config_id, name, max_cpu, ROUND(memory_size/1024/1024/1024, 2) AS mem_gb, ROUND(log_disk_size/1024/1024/1024, 2) AS log_disk_gb FROM oceanbase.DBA_OB_UNIT_CONFIGS ORDER BY unit_config_id
+--------------
+
++----------------+-----------------------+---------+--------+-------------+
+| unit_config_id | name                  | max_cpu | mem_gb | log_disk_gb |
++----------------+-----------------------+---------+--------+-------------+
+|              1 | sys_unit_config       |       3 |   2.00 |        2.00 |
+|           1001 | test_unit             |      13 |   3.00 |        4.00 |
+|           1003 | p4_restore_probe_unit |       1 |   1.00 |        2.00 |
++----------------+-----------------------+---------+--------+-------------+
+3 rows in set (0.000 sec)
+
+--------------
+CREATE RESOURCE POOL p4_restore_probe_pool UNIT = 'p4_restore_probe_unit', UNIT_NUM = 1, ZONE_LIST = ('zone1')
+--------------
+
+ERROR 1235 (0A000) at line 24: unit MEMORY_SIZE less than __min_full_resource_pool_memory not supported
+--------------
+SELECT resource_pool_id, name, tenant_id, unit_count, unit_config_id FROM oceanbase.DBA_OB_RESOURCE_POOLS ORDER BY resource_pool_id
+--------------
+
++------------------+-----------+-----------+------------+----------------+
+| resource_pool_id | name      | tenant_id | unit_count | unit_config_id |
++------------------+-----------+-----------+------------+----------------+
+|                1 | sys_pool  |         1 |          1 |              1 |
+|             1001 | test_pool |      1002 |          1 |           1001 |
++------------------+-----------+-----------+------------+----------------+
+2 rows in set (0.000 sec)
+
+--------------
+-- 清理（资源池若未建成，DROP 会报错，属预期）
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+DROP RESOURCE POOL p4_restore_probe_pool
+--------------
+
+ERROR 4650 (HY000) at line 27: resource pool 'p4_restore_probe_pool' not exist
+--------------
+DROP RESOURCE UNIT p4_restore_probe_unit
+--------------
+
+Query OK, 0 rows affected (0.020 sec)
+
+--------------
+-- 第二次：按下限 2G 内存试建（若 1G 低于 __min_full_resource_pool_memory 而被拒），看是否因资源不足失败
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+CREATE RESOURCE UNIT p4_restore_probe_unit2 MEMORY_SIZE = '2G', MAX_CPU = 1, MIN_CPU = 1, LOG_DISK_SIZE = '2G'
+--------------
+
+Query OK, 0 rows affected (0.040 sec)
+
+--------------
+CREATE RESOURCE POOL p4_restore_probe_pool2 UNIT = 'p4_restore_probe_unit2', UNIT_NUM = 1, ZONE_LIST = ('zone1')
+--------------
+
+ERROR 4733 (HY000) at line 31: zone 'zone1' resource not enough to hold 1 unit. You can check resource info by views: DBA_OB_UNITS, GV$OB_UNITS, GV$OB_SERVERS.
+server '"127.0.0.1:2882"' CPU resource not enough
+
+--------------
+SELECT resource_pool_id, name, tenant_id, unit_count, unit_config_id FROM oceanbase.DBA_OB_RESOURCE_POOLS ORDER BY resource_pool_id
+--------------
+
++------------------+-----------+-----------+------------+----------------+
+| resource_pool_id | name      | tenant_id | unit_count | unit_config_id |
++------------------+-----------+-----------+------------+----------------+
+|                1 | sys_pool  |         1 |          1 |              1 |
+|             1001 | test_pool |      1002 |          1 |           1001 |
++------------------+-----------+-----------+------------+----------------+
+2 rows in set (0.001 sec)
+
+ERROR 4650 (HY000) at line 33: resource pool 'p4_restore_probe_pool2' not exist
+--------------
+DROP RESOURCE POOL p4_restore_probe_pool2
+--------------
+
+--------------
+DROP RESOURCE UNIT p4_restore_probe_unit2
+--------------
+
+Query OK, 0 rows affected (0.029 sec)
+
+--------------
+SELECT unit_config_id, name FROM oceanbase.DBA_OB_UNIT_CONFIGS ORDER BY unit_config_id
+--------------
+
++----------------+-----------------+
+| unit_config_id | name            |
++----------------+-----------------+
+|              1 | sys_unit_config |
+|           1001 | test_unit       |
++----------------+-----------------+
+2 rows in set (0.000 sec)
+
+--------------
+SELECT resource_pool_id, name, tenant_id FROM oceanbase.DBA_OB_RESOURCE_POOLS ORDER BY resource_pool_id
+--------------
+
++------------------+-----------+-----------+
+| resource_pool_id | name      | tenant_id |
++------------------+-----------+-----------+
+|                1 | sys_pool  |         1 |
+|             1001 | test_pool |      1002 |
++------------------+-----------+-----------+
+2 rows in set (0.000 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 13:27:07 +0800 | exit=0 | wall=2s | log=logs/exp09/t13i_restore_feasibility_sys_err.log
