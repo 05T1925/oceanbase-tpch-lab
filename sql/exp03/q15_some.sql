@@ -29,7 +29,8 @@ SELECT 'gt_any', COUNT(*), SUM(CRC32(CONCAT_WS('|', l_orderkey, l_linenumber, l_
  WHERE l_quantity > ANY (SELECT l_quantity FROM lineitem WHERE l_shipdate BETWEEN '2015-01-02' AND '2015-01-03');
 
 -- ④ 指导书参数 (2015-01-01, 2015-02-02) 开区间：子查询最小数量为 1 → 几乎所有明细（数量 > 1）都满足
-SELECT (SELECT MIN(l_quantity) FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02') AS guide_range_min_qty,
+SELECT (SELECT COUNT(*) FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02') AS guide_range_rows,
+       (SELECT MIN(l_quantity) FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02') AS guide_range_min_qty,
        (SELECT COUNT(*) FROM lineitem
          WHERE l_quantity > SOME (SELECT l_quantity FROM lineitem WHERE l_shipdate > '2015-01-01' AND l_shipdate < '2015-02-02')) AS guide_rows,
        (SELECT COUNT(*) FROM lineitem) AS total_rows;

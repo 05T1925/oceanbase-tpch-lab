@@ -55,3 +55,14 @@ dry-run：未执行任何 DROP
 保留    : （无）
 删除顺序: 视图[] → 表[]
 dry-run：未执行任何 DROP
+
+-- clean_copies.sh | 2026-11-17 11:25:53 +0800 | keep=（无） | dry_run=0
+待删视图: （无）
+待删表  : e03_lineitem e03_orders e03_partsupp
+保留    : （无）
+删除顺序: 视图[] → 表[e03_lineitem e03_orders e03_partsupp]
+DROP TABLE e03_lineitem ok
+DROP TABLE e03_orders ok
+DROP TABLE e03_partsupp ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）

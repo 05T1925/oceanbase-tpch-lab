@@ -134,3 +134,20 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 | 优化器利用外键 | `NOT EXISTS` 反连接若能由外键推出必为空，计划退化为带 `startup_filter([0])` 的扫描、不读子查询表；连接键写成 `col + 0` 可阻止这一改写 | `logs/exp01/01_cardinality.log`（C9） |
 | CASE 中的相关子查询 | 计划为 `SUBPLAN FILTER`，逐行执行（30000 行 63.5 s）；改写为 LEFT JOIN 后 0.038 s | `logs/exp01/01b_c7_correlated_variant.log` |
 | DOUBLE 累加 | `SUM(CAST(l_extendedprice AS DOUBLE))` = 43494521137.7786（DECIMAL 为 …137.78），多次运行结果稳定 | `logs/exp02/08_decimal_vs_double.log` |
+
+## 10 P2 追加的事实（2026-11-17，第 3 章）
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| 主键推理短路 GROUP BY | 分组键包含主键时，`GROUP BY … HAVING COUNT(*) > 1` 被判恒假：计划只剩带 `startup_filter([0])` 的扫描，0 s 返回空集（与 §9"外键消除反连接"同类）；`col + 0` 可阻止 | `logs/exp03/q22_superkey.log` |
+| 派生表别名 | MySQL 模式下 **FROM 子查询不加别名也不报错**（MySQL 报 1248），计划中自动命名 `VIEW1` | `logs/exp03/q19b_noalias_probe.log` |
+| 中文弯引号 | `AS ‘Rank’` 不报错：弯引号（U+2018/2019）被当成不加引号标识符的字符，列名就是 `‘Rank’` | `logs/exp03/q29b_curly_quote_probe.log`、`q29_err.log` |
+| 保留字 | `rank` 不是保留字，`AS rank` 可用（MySQL 8.0 中是保留字） | `logs/exp03/q29_rank.log` |
+| ONLY_FULL_GROUP_BY | 会话级开启后，`GROUP BY 主键` 而 SELECT 依赖于主键的列（n_name）仍报 `ERROR 1055`——不识别主键函数依赖（MySQL 5.7.5+ 会放行） | `logs/exp03/q18_err.log` |
+| UNIQUE 谓词 | `WHERE UNIQUE (子查询)` 报 `ERROR 1064` | `logs/exp03/q22_err.log` |
+| 子查询改写 | `> SOME` 执行为 NESTED-LOOP SEMI JOIN（不改写为 `> MIN`）；`>= ALL` 改写为 NESTED-LOOP ANTI JOIN；`EXISTS`（父表主键）改写为 HASH JOIN；`IN`（子表）展开为"子查询去重 + 主键点查"；不相关子查询走 `init_plan`（只算一次） | `logs/exp03/q15_some.log`、`q16_all.log`、`q17a_exists_japan.log`、`q14_in_vs_join.log`、`q28_update_case.log` |
+| CTE | 只引用一次时内联；引用两次时 `TEMP TABLE TRANSFORMATION` 物化 | `logs/exp03/q20_with.log`、`q21_with_max.log` |
+| CREATE TABLE … LIKE | 复制主键，**不复制外键** | `logs/exp03/dml_00_copies.log` |
+| 大事务 DML | 单事务 INSERT…SELECT 120 万行 13.0 s、UPDATE 120 万行 44.1 s、DELETE 29.6 万行 14.6 s，均未触发 -4030（memstore 最高约 392 MB，期间自动冻结） | `logs/exp03/dml_00_copies.log`、`q28_update_case.log`、`q26_delete.log` |
+| 可查的系统视图 | test 租户可查 `oceanbase.GV$OB_SQL_AUDIT`（含 sid、elapsed_time、is_hit_plan）与 `oceanbase.GV$OB_MEMSTORE` | `logs/exp03/timing/*.log` |
+| 容器空闲 CPU | `docker stats` 空闲时约 70～90%（不到 1 核，OB 后台线程常态） | `logs/exp03/timing_summary.md` |
