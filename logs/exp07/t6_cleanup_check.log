@@ -1,0 +1,38 @@
+-- t6 cleanup check | 2026-11-17 15:46:32 +0800
+$ bash scripts/clean_copies.sh --dry-run
+待删表  : e07_orders e07_orders_y
+保留    : （无）
+删除顺序: 视图[] → 表[e07_orders e07_orders_y]
+dry-run：未执行任何 DROP
+
+$ bash scripts/clean_copies.sh
+保留    : （无）
+删除顺序: 视图[] → 表[e07_orders e07_orders_y]
+DROP TABLE e07_orders ok
+DROP TABLE e07_orders_y ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）
+
+$ bash scripts/clean_copies.sh --dry-run
+待删表  : （无）
+保留    : （无）
+删除顺序: 视图[] → 表[]
+dry-run：未执行任何 DROP
+
+$ obclient(test): e07 表 / 触发器 / 视图 / 库内表清单 / GLOBAL 变量 / 计划缓存相关参数
+0
+0
+0
+0
+customer,lineitem,nation,orders,part,partsupp,region,supplier
+READ-COMMITTED	1	10000000	-1	1
+zone1	observer	127.0.0.1	2882	max_partition_num	NULL	8192	set max partition num in mysql mode	TENANT	TENANT	DEFAULT	DYNAMIC_EFFECTIVE
+
+$ obclient(sys): 归档状态
+1	NOARCHIVELOG
+1001	NOARCHIVELOG
+1002	NOARCHIVELOG
+
+$ bash scripts/check_gold.sh
+check_gold: PASS —— 47 项与基线完全一致（2026-11-17 15:46:52）
+-- end 2026-11-17 15:46:52 +0800

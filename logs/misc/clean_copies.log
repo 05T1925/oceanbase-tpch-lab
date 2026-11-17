@@ -99,3 +99,13 @@ DROP TABLE e09_part ok
 DROP TABLE e09_supplier ok
 清理后剩余的 eNN_ 对象：
 （以上为空表示没有）
+
+-- clean_copies.sh | 2026-11-17 15:46:36 +0800 | keep=（无） | dry_run=0
+待删视图: （无）
+待删表  : e07_orders e07_orders_y
+保留    : （无）
+删除顺序: 视图[] → 表[e07_orders e07_orders_y]
+DROP TABLE e07_orders ok
+DROP TABLE e07_orders_y ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）

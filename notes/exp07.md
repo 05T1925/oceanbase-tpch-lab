@@ -360,7 +360,7 @@ OceanBase CE 4.2.1.7（Docker 单机 mini 模式），业务租户 `test`，库 
 ### 4.19 T4.7 删除分区表索引；收尾清理
 - 需求理解：按指导书 §2.6.2 删除分区表上的索引，指导书的写法留报错；阶段末删除全部 e07_ 副本。
 - SQL：`sql/exp07/t4e_part_index_drop_err.sql` ②；清理 `bash scripts/clean_copies.sh`，校验 `bash scripts/check_gold.sh`（日志 `logs/exp07/t6_cleanup_check.log`）。
-- 结果：`DROP INDEX idx_y_custkey_global;` → **1064**；`DROP INDEX … ON e07_orders_y` 与 `ALTER TABLE … DROP INDEX …` 删除 7 个索引，每个 0.47～0.70 s；`ALTER TABLE … DROP INDEX idx_y_status PARTITION (p2016)`（只删 LOCAL 索引的一个分区）→ 1064；删完后 `SHOW INDEX` 只剩主键 (o_orderkey, o_orderdate)，该表的索引 tablet 0 个。清理与金表校验的结果见 `logs/exp07/t6_cleanup_check.log`（报告第 6 节）。
+- 结果：`DROP INDEX idx_y_custkey_global;` → **1064**；`DROP INDEX … ON e07_orders_y` 与 `ALTER TABLE … DROP INDEX …` 删除 7 个索引，每个 0.47～0.70 s；`ALTER TABLE … DROP INDEX idx_y_status PARTITION (p2016)`（只删 LOCAL 索引的一个分区）→ 1064；删完后 `SHOW INDEX` 只剩主键 (o_orderkey, o_orderdate)，该表的索引 tablet 0 个。收尾（`logs/exp07/t6_cleanup_check.log`，15:46）：`clean_copies.sh` 删除最后两张副本 `e07_orders`、`e07_orders_y`，之后 `--dry-run` 待删表为"（无）"；库内只剩 8 张金表，触发器 0、视图 0、非主键索引 0；test 租户 GLOBAL 变量 `transaction_isolation=READ-COMMITTED`、`autocommit=1`、`ob_query_timeout=10000000`、`ob_trx_lock_timeout=-1`、`ob_enable_plan_cache=1`，`max_partition_num=8192`（均为默认）；三个租户 `NOARCHIVELOG`；**`check_gold.sh` → PASS（47 项，15:46:52）**。本章没有修改任何参数或 GLOBAL 变量；`ALTER SYSTEM FLUSH PLAN CACHE` 只清空 test 租户的计划缓存（不是配置），统计信息只收集在 e07_ 副本上，随副本一起删除。
 - 分析：LOCAL 索引的各个分区只能随索引整体删除（指导书"要删除索引只能删除整个索引"）。
 - 与指导书差异：§2.6.2 的 `drop index global_index_custkey;` 缺 `ON partition_orders_0`（附 A 第 20 条）。
 
