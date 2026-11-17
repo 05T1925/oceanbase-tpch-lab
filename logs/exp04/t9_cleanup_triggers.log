@@ -1,0 +1,132 @@
+-- run_sql.sh | start=2026-11-17 11:59:43 +0800 | sql=sql/exp04/t9_cleanup_triggers.sql | tenant=test user=root db=tpch_2024212936 conn=tcp:2881 force=0
+--------------
+-- 第 4 章 · 收尾第 1 步：显式删除本章建立的全部触发器，并留证 SHOW TRIGGERS 为空（_通用约定 D5）
+--------------
+
+Query OK, 0 rows affected (0.002 sec)
+
+--------------
+--   第 2 步 bash scripts/clean_copies.sh 删除 e04_ 副本；第 3 步 bash scripts/check_gold.sh（基线含"触发器 0"）
+--------------
+
+Query OK, 0 rows affected (0.001 sec)
+
+--------------
+-- 运行：bash scripts/run_sql.sh sql/exp04/t9_cleanup_triggers.sql
+--------------
+
+Query OK, 0 rows affected (0.000 sec)
+
+--------------
+SELECT NOW(), VERSION(), DATABASE(), CURRENT_USER()
+--------------
+
++---------------------+------------------------------+-----------------+----------------+
+| NOW()               | VERSION()                    | DATABASE()      | CURRENT_USER() |
++---------------------+------------------------------+-----------------+----------------+
+| 2026-11-17 11:59:43 | 5.7.25-OceanBase_CE-v4.2.1.7 | tpch_2024212936 | root@%         |
++---------------------+------------------------------+-----------------+----------------+
+1 row in set (0.000 sec)
+
+--------------
+SELECT trigger_name, event_object_table, action_timing, event_manipulation
+  FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE() ORDER BY trigger_name
+--------------
+
++---------------------------+--------------------+---------------+--------------------+
+| trigger_name              | event_object_table | action_timing | event_manipulation |
++---------------------------+--------------------+---------------+--------------------+
+| trg_e04_lineitem_bi_dates | e04_lineitem       | BEFORE        | INSERT             |
+| trg_e04_lineitem_bu_dates | e04_lineitem       | BEFORE        | UPDATE             |
+| trg_e04_orders_bi_balance | e04_orders         | BEFORE        | INSERT             |
+| trg_e04_part_audit_ad     | e04_part           | AFTER         | DELETE             |
+| trg_e04_part_audit_ai     | e04_part           | AFTER         | INSERT             |
+| trg_e04_part_audit_au     | e04_part           | AFTER         | UPDATE             |
+| trg_e04_part_stage_ai     | e04_part_stage     | AFTER         | INSERT             |
++---------------------------+--------------------+---------------+--------------------+
+7 rows in set (0.022 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_stage_ai
+--------------
+
+Query OK, 0 rows affected (0.052 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_ai
+--------------
+
+Query OK, 0 rows affected (0.049 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_au
+--------------
+
+Query OK, 0 rows affected (0.061 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_part_audit_ad
+--------------
+
+Query OK, 0 rows affected (0.043 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_lineitem_bi_dates
+--------------
+
+Query OK, 0 rows affected (0.042 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_lineitem_bu_dates
+--------------
+
+Query OK, 0 rows affected (0.042 sec)
+
+--------------
+DROP TRIGGER IF EXISTS trg_e04_orders_bi_balance
+--------------
+
+Query OK, 0 rows affected (0.048 sec)
+
+--------------
+SHOW TRIGGERS
+--------------
+
+Empty set (0.053 sec)
+
+--------------
+SELECT COUNT(*) AS triggers_left FROM information_schema.TRIGGERS WHERE trigger_schema = DATABASE()
+--------------
+
++---------------+
+| triggers_left |
++---------------+
+|             0 |
++---------------+
+1 row in set (0.044 sec)
+
+--------------
+SELECT table_name FROM information_schema.TABLES WHERE table_schema = DATABASE() AND table_name LIKE 'e04%' ORDER BY table_name
+--------------
+
++--------------------+
+| table_name         |
++--------------------+
+| e04_lineitem       |
+| e04_lineitem_clean |
+| e04_nation         |
+| e04_nation1        |
+| e04_orders         |
+| e04_part           |
+| e04_part_audit     |
+| e04_part_child_c   |
+| e04_part_child_r   |
+| e04_part_stage     |
+| e04_supplier       |
+| e04_supplier1      |
+| e04_supplier2      |
++--------------------+
+13 rows in set (0.044 sec)
+
+Bye
+-- run_sql.sh | end=2026-11-17 11:59:44 +0800 | exit=0 | wall=1s | log=logs/exp04/t9_cleanup_triggers.log

@@ -151,3 +151,19 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 | 大事务 DML | 单事务 INSERT…SELECT 120 万行 13.0 s、UPDATE 120 万行 44.1 s、DELETE 29.6 万行 14.6 s，均未触发 -4030（memstore 最高约 392 MB，期间自动冻结） | `logs/exp03/dml_00_copies.log`、`q28_update_case.log`、`q26_delete.log` |
 | 可查的系统视图 | test 租户可查 `oceanbase.GV$OB_SQL_AUDIT`（含 sid、elapsed_time、is_hit_plan）与 `oceanbase.GV$OB_MEMSTORE` | `logs/exp03/timing/*.log` |
 | 容器空闲 CPU | `docker stats` 空闲时约 70～90%（不到 1 核，OB 后台线程常态） | `logs/exp03/timing_summary.md` |
+
+## 11 P3 追加的事实（2026-11-17，第 4 章）
+
+| 项 | 结论 | 证据 |
+|---|---|---|
+| CHECK 影响外键消除 | 子表上只要有一条**含函数或 CAST 的 CHECK**（如 `CAST(LEFT(ph,2) AS UNSIGNED) >= 10`，哪怕不涉及外键列），`NOT EXISTS` 反连接就**不再**被外键消除（仍是 HASH ANTI JOIN）；只含比较运算的 CHECK 不影响。外键内部标志（`oceanbase.__all_foreign_key` 的 enable/validate/rely）相同。实测规律，内部原因未查明 | `logs/exp04/t1e_fk_elimination_probe.log` |
+| 可空 UNIQUE 与短路 | 可空的 UNIQUE 列做 `GROUP BY … HAVING COUNT(*) > 1` **不**被短路（多个 NULL 同组）；补上 NOT NULL 后被短路为 `startup_filter([0])` | `logs/exp04/t1c_alter_add_constraints.log` ⑤、`t2_violations_err.log` |
+| 主键 → 聚集化简 | 按主键分组的 `COUNT(DISTINCT 列)` 被改写成逐行的 `CASE WHEN 列 IS NOT NULL THEN 1 ELSE 0 END`，分组被消除 | `logs/exp04/t4_fd.log` ⑥ |
+| 约束报错 | NOT NULL `1048`、主键/唯一 `1062`（带键名）、无默认值 `1364`、CHECK `3819 check constraint violated`（**不带约束名**）、外键子表 `1452` / 父表 `1451`（**不带约束名与键值**）、MODIFY NOT NULL 遇存量 NULL `1138`、SET NULL 外键用于 NOT NULL 列 `1830`（建外键时即报）、ADD CHECK 遇存量违规 `3819`、ADD FK 遇孤儿 `5785` | `logs/exp04/t2_*.log`、`t3*_*.log`、`t5e_*.log` |
+| 多重违规 | 一条语句同时违反主键重复与 NOT NULL，只报 `1048`（非空先检查） | `logs/exp04/t2_violations_err.log` C19 |
+| DDL 语法 | `ALTER TABLE … DROP CONSTRAINT fk` 与 `DROP FOREIGN KEY fk` **都可用**；`ALTER COLUMN … SET NOT NULL`（PostgreSQL 语法）报 `1064`，`ALTER COLUMN … SET/DROP DEFAULT` 可用；主键的约束名被忽略，统一为 `PRIMARY`；`information_schema.CHECK_CONSTRAINTS` 存在 | `logs/exp04/t1_err.log`、`t1d_compare.log`、`t3e_cascade_err.log` |
+| 级联回显 | `ON UPDATE/DELETE CASCADE`、`SET NULL` 连带修改的子行**不计入** `rows affected`（回显只有父表的 1 行） | `logs/exp04/t3e_cascade_err.log`、`t3f_set_null_err.log` |
+| 触发器 | 经 `run_sql.sh`（管道 + `DELIMITER $$`）创建正常，`character_set_client = utf8mb4`；`SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 变量` 可用（`1644` + 自定义消息）；触发器修改本表 → `1442`（**主键不重复的插入也失败**）；`SELECT … INTO` 查不到行时变量保持 NULL、`SHOW WARNINGS` 为空；`CREATE TABLE … LIKE` 不复制触发器 | `logs/exp04/t5*_*.log` |
+| REPLACE 语义 | `REPLACE` = 删除 + 插入：触发 DELETE 触发器；被 RESTRICT 外键引用时报 `1451`；被 CASCADE 外键引用时子行被静默删除。`INSERT … ON DUPLICATE KEY UPDATE` 回显 2 / 1 / 0（更新 / 插入 / 未变） | `logs/exp04/t5c_odku_vs_replace_err.log` |
+| 断言 | `CREATE ASSERTION` → `1064` | `logs/exp04/t5f_orders_balance_err.log` |
+| 数据事实（新） | **supplier.s_address 全表只有 1 个取值 `0000000000`**（原始 txt 亦然），与 p_name/p_type/l_shipinstruct 同属单值列 | `logs/exp04/t1a_analysis.log` ③、`t4_fd.log` ④ |

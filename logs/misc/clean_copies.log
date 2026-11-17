@@ -66,3 +66,24 @@ DROP TABLE e03_orders ok
 DROP TABLE e03_partsupp ok
 清理后剩余的 eNN_ 对象：
 （以上为空表示没有）
+
+-- clean_copies.sh | 2026-11-17 11:59:45 +0800 | keep=（无） | dry_run=0
+待删视图: （无）
+待删表  : e04_lineitem e04_lineitem_clean e04_nation e04_nation1 e04_orders e04_part e04_part_audit e04_part_child_c e04_part_child_r e04_part_stage e04_supplier e04_supplier1 e04_supplier2
+保留    : （无）
+删除顺序: 视图[] → 表[e04_lineitem e04_lineitem_clean e04_orders e04_part_audit e04_part_child_c e04_part_child_r e04_part_stage e04_supplier e04_supplier1 e04_supplier2 e04_nation e04_nation1 e04_part]
+DROP TABLE e04_lineitem ok
+DROP TABLE e04_lineitem_clean ok
+DROP TABLE e04_orders ok
+DROP TABLE e04_part_audit ok
+DROP TABLE e04_part_child_c ok
+DROP TABLE e04_part_child_r ok
+DROP TABLE e04_part_stage ok
+DROP TABLE e04_supplier ok
+DROP TABLE e04_supplier1 ok
+DROP TABLE e04_supplier2 ok
+DROP TABLE e04_nation ok
+DROP TABLE e04_nation1 ok
+DROP TABLE e04_part ok
+清理后剩余的 eNN_ 对象：
+（以上为空表示没有）
