@@ -5,9 +5,9 @@ export MSYS_NO_PATHCONV=1
 #   - 先删视图，再删表；表按"没有其他待删表引用它"的顺序逐轮删除（子表先于父表）
 #   - --keep <前缀> 可重复，保留指定前缀（如 --keep e04_）
 #   - 若保留的表（或其他非待删表）有外键指向某张待删表 → 列出并中止，不删任何东西
-#   - --dry-run 只打印计划
+#   - --dry-run 只打印计划（只输出到终端，不写日志）
 # 用法: bash scripts/clean_copies.sh [--keep <前缀>]... [--dry-run]
-# 日志: 追加到 logs/misc/clean_copies.log
+# 日志: 真正删除时追加到 logs/misc/clean_copies.log；--dry-run 不写
 # ---------------------------------------------------------------------------
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +23,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 LOG="$LAB_ROOT/logs/misc/clean_copies.log"; mkdir -p "$(dirname "$LOG")"
+# dry-run 只输出到终端、不追加被 git 跟踪的日志（否则每次预演都会让工作区变脏）
+[ "$DRY" -eq 1 ] && LOG=/dev/null
 
 is_kept() { local n="$1" p; for p in "${KEEP[@]}"; do [[ "$n" == "$p"* ]] && return 0; done; return 1; }
 
