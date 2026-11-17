@@ -59,7 +59,7 @@
 - [x] S4-10 | 目的：余额 < 50 触发器，以及不存在的客户被放行的漏洞与修补 | 操作：在 Git Bash 执行 `grep -E "^\| [BA]0[0-9] |^ERROR|^Query OK, 1|^\| +1300" logs/exp04/t5f_orders_balance_err.log` | 应看到：B01 1644；B02 成功；B03（99999）成功、表中出现孤儿订单 1300003；B04 1644 not found；A01 CREATE ASSERTION 1064 | 存为：evidence/screenshots/exp04/S4-10.png
 
 ## 第 9 章 · 事务管理（P4 登记）
-> **逐条可复制的步骤（日志类命令 + 多窗口逐步粘贴）见 `evidence/截图操作单-第9章.md`**；本节只负责登记与打勾。
+> **逐条可复制的步骤（日志类命令 + 多窗口逐步粘贴）见 `evidence/截图操作单-第5、9章.md`**；本节只负责登记与打勾。
 > 日志类截图（S9-1、S9-11 后半、S9-12）在 Git Bash 里 `cd` 到 `Experiment/lab` 后执行给出的命令即可。
 > 两/三窗口复现类截图：e09_ 副本在阶段末已清理，**拍之前**先在任一 `bash scripts/ob_sql.sh` 会话粘贴下面 8 条重建副本（约 3 s）：
 > `CREATE TABLE e09_supplier LIKE supplier; INSERT INTO e09_supplier SELECT * FROM supplier; CREATE TABLE e09_customer LIKE customer; INSERT INTO e09_customer SELECT * FROM customer; CREATE TABLE e09_part LIKE part; INSERT INTO e09_part SELECT * FROM part; CREATE TABLE e09_nation LIKE nation; INSERT INTO e09_nation SELECT * FROM nation;`
@@ -78,12 +78,13 @@
 - [ ] S9-8b | 目的：S9-8 的窗口 1、2：T2 的 UPDATE 阻塞到 T1 COMMIT 才返回 | 操作：S9-8 做完后窗口 1、2 左右并排 | 应看到：窗口 2 的 UPDATE 在窗口 1 COMMIT 之后才出现 Query OK | 存为：evidence/screenshots/exp09/S9-8b.png（S9-8 主图为窗口 3 的锁视图，放不下另存 S9-8c.png）
 - [ ] S9-9 | 目的：锁等待超时 1205 只回滚该语句，事务仍可提交（两窗口） | 操作：按 `logs/exp09/t11_lockwait_3s.md` 末尾表格 | 应看到：窗口 2 的 UPDATE 约 3 s 后报 ERROR 1205；前后两次 NOW(6) 相差约 3 s；之后读到自己的 2 号 4034.68，COMMIT 成功 | 存为：evidence/screenshots/exp09/S9-9.png
 - [ ] S9-10 | 目的：真死锁：后开始的 B 被选为牺牲者（1213），其 COMMIT 报 6002（两窗口） | 操作：按 `logs/exp09/t11_deadlock_ab.md` 末尾表格（双方先调大语句超时；窗口 1 先开始） | 应看到：窗口 2 请求 1 号后约 0.1 s 报 ERROR 1213 Deadlock，窗口 1 被阻塞的 UPDATE 随即成功；窗口 2 COMMIT 报 ERROR 6002 Transaction rollbacked | 存为：evidence/screenshots/exp09/S9-10.png
-- [ ] S9-11 | 目的：交换开始顺序（窗口 2 先开始）后牺牲者变为窗口 1 | 操作：按 `evidence/截图操作单-第9章.md` 的 S9-11 步骤（来自 `logs/exp09/t11_deadlock_ba.md`）两窗口复现 | 应看到：这次是窗口 1 报 1213、其 COMMIT 报 6002 | 存为：evidence/screenshots/exp09/S9-11.png
+- [ ] S9-11 | 目的：交换开始顺序（窗口 2 先开始）后牺牲者变为窗口 1 | 操作：按 `evidence/截图操作单-第5、9章.md` 的 S9-11 步骤（来自 `logs/exp09/t11_deadlock_ba.md`）两窗口复现 | 应看到：这次是窗口 1 报 1213、其 COMMIT 报 6002 | 存为：evidence/screenshots/exp09/S9-11.png
 - [ ] S9-11b | 目的：死锁历史的 priority 编码了开始时间 | 操作：在 Git Bash 执行 `sed -n '/victim_has_lower_priority/,/rows in set/p' logs/exp09/t11_deadlock_history.log | tail -12` | 应看到：7 个事件 victim_has_lower_priority 全为 1，victim_start 都晚于 witness_start | 存为：evidence/screenshots/exp09/S9-11b.png
 - [ ] S9-12 | 目的：READ UNCOMMITTED 被拒（1235，级别不变）；SET TRANSACTION 的效果变量看不出 | 操作：在 Git Bash 执行 `awk '/^\| step /{h=$0; next} /^\| [A-Z][0-9]+[a-z]? /{if(h!=""){print h; h=""} print; next} /^ERROR/ || /^SET .*([Ii][Ss][Oo][Ll][Aa][Tt][Ii][Oo][Nn])/{print}' logs/exp09/t7_isolation_syntax_err.log | cut -c1-150`（带表头） | 应看到：设 RU 都报 1235；V4b 从 SERIALIZABLE 设 RU 后仍是 SERIALIZABLE；S1 行变量 READ-COMMITTED、服务端 REPEATABLE READ | 存为：evidence/screenshots/exp09/S9-12.png
 - [ ] S9-13 | 目的：物理备份成功与归档已关闭的视图证据 | 操作：在 Git Bash 执行 `docker exec -i oblab obclient -h127.0.0.1 -P2881 -uroot@sys -t -e "SELECT tenant_id, backup_set_id, backup_type, status, file_status, elapsed_secondes, ROUND(output_bytes/1024/1024,2) AS output_mb, min_restore_scn_display, path FROM oceanbase.CDB_OB_BACKUP_SET_FILES; SELECT tenant_id, round_id, status, checkpoint_scn_display FROM oceanbase.CDB_OB_ARCHIVELOG;"` 再执行 `docker exec oblab du -sh /root/ob/backup/archive /root/ob/backup/data`（一个窗口一张图） | 应看到：备份集 1 FULL / SUCCESS / AVAILABLE、140 s、76.24 MB、path file:///root/ob/backup/data；归档 round 1 为 STOP；archive 63M、data 80M | 存为：evidence/screenshots/exp09/S9-13.png
 
 ## 第 5 章 · 数据库接口 JDBC（P5 登记）
+> **逐条可复制的命令见 `evidence/截图操作单-第5、9章.md` 第一部分**（2026-11-17 14:59 实测，结果与下列"应看到"一致）。
 > 全部在 Git Bash 里执行：先 `cd "/c/Users/28641/Desktop/大三上/数据库系统原理/Experiment/lab"`，再 **`export EXP05_LOG_DIR=/tmp`**（让脚本把日志写到 /tmp，不改动仓库里已提交的日志）。
 > 演示程序每次运行都会自己重建 `e05_` 副本、结束时删除，可以反复运行；每条命令约 3～10 s（S5-6、S5-8 直接截已提交的日志，不重跑）。中文正常显示依赖 `run.sh` 里的 `-Dstdout.encoding=UTF-8`，不要改用 `java` 直接运行。
 - [ ] S5-1 | 目的：驱动来自 Maven Central 且 SHA-1 校验通过；编译成功 | 操作：`bash java/fetch_driver.sh && bash java/build.sh | tail -14` | 应看到：两个 jar 都是"本地已存在且 SHA-1 一致，跳过下载"并列出 sha1 OK（b1bc0f47… / ff471325…）；`javac exit=0` 及 11 个 class；`-- end … rc=0` | 存为：evidence/screenshots/exp05/S5-1.png
