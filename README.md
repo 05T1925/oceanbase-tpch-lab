@@ -184,7 +184,7 @@ DOCX_RPC_TIMEOUT=300 python report/build_report.py                           # �
 - `DOCX_RPC_TIMEOUT`：转换脚本对本地文档服务的单次请求超时写死为 30 s，宿主空闲内存只有几百 MB 时全书的插入步骤会超时；设置后构建脚本在子进程里于运行时放宽该默认值（不改插件文件，转换与出门校验不变）。`REPORT_SRC` / `REPORT_SHOTS` / `REPORT_OUT` 只供自测脚本把源文件、截图与输出指向临时目录，平时不要设置。
 
 - 构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < 40%（`meta.json` 的 `limits.small_shot_scale`）的列为"过小截图"；统计与缩放表写入 `report/out/build_stats.json`。
-- 自查的数字溯源：章查 `notes/expNN.md` 与 `logs/expNN/`；附录查 `meta.json` 中该部分的 `sources`；句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字可到被引用章溯源，日志标"跨章：expNN"。
+- 自查的数字溯源：章查 `notes/expNN.md` 与 `logs/expNN/`；附录查 `meta.json` 中该部分的 `sources`；句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字可到被引用章溯源，日志标"跨章：expNN"。N.7 心得中溯源不到的数字只输出 `[提示]`（请本人确认），不判失败。
 - 自查的跨章引用：正文中的"见 N.x / 见 N.x.y"、"N.6 第 k 条"、手写的"表 N-k / 图 N-k"必须指向存在的标题、勘误条目或图表；全书模式下无效即失败，只查部分章时指向范围外章节的只告警。
 
 - 管线：`src/*.md` →（`build_report.py` 内置的 Markdown 子集转换器，不依赖 pandoc / python-docx / markdown 库）→ 单个 `report/out/report.html` → WorkBuddy `workbuddy-docx` 插件的 `convert_doc.py`（传 `--require-page-furniture --require-toc`）→ docx。转换依赖 WorkBuddy 桌面端的本地文档服务；脚本默认取插件缓存中版本最新的 `convert_doc.py`，可用环境变量 `DOCX_CONVERTER` 指定。转换脚本会在 `docProps/custom.xml` 写入 AIGC 标识，保持原样。

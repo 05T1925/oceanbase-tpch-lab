@@ -7,7 +7,8 @@
   1 数字溯源：src 中所有 ≥3 位整数与小数，须在 notes/expNN.md 或 logs/expNN/ 中找到；
     附录没有对应的 expNN，按 meta.json 该部分的 "sources"（如 ENV.md、README.md）查找；
     句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字允许到被引用章的 notes / logs 中溯源，记为"跨章：expNN"；
-    仍找不到的若已在 report/check_allow.tsv 中写明来源（派生数字写算式）记为"已说明"，否则失败
+    仍找不到的若已在 report/check_allow.tsv 中写明来源（派生数字写算式）记为"已说明"，否则失败；
+    例外：N.7 实验总结是本人心得，其中溯源不到的数字只记"提示"、不判失败（请本人确认）
   2 作废说法：按关键词列出命中行，并标注语境（勘误表 / 含"实测""指导书"等）供人工确认
   3 过程用语与敏感信息：必须 0 命中（旧版残留词只允许出现在 N.6 勘误表中）
   4 结构：N.1～N.7 齐全且名称正确；N.4 下每个 h3 五要素齐全；【待本人改写】计数；
@@ -289,10 +290,14 @@ def main():
             f"（其中跨章溯源 {len(cross)} 处）")
         for i, tok, where, ctx in cross:
             out(f"  [跨章：{where}] 第 {i} 行 {tok}：{ctx}")
+        n7s, n7e = section_range(src_lines, f"## {L}.7 ") if str(L).isdigit() else (0, 0)
         for i, tok, ctx in unmatched:
             why = allow.get((L, tok))
             if why:
                 out(f"  [已说明] 第 {i} 行 {tok} —— {why}")
+            elif n7s <= i < n7e:
+                # N.7 是本人心得，可含个人数字（用时、次数等）：只提示、不判失败，请本人确认数字无误
+                out(f"  [提示] 第 {i} 行 {tok} 在 {L}.7 心得中，未在本章笔记/日志中找到（不判失败，请本人确认）：{ctx}")
             else:
                 out(f"  [FAIL] 第 {i} 行 {tok} 未溯源且未说明：{ctx}")
                 fails.append(f"{part['file']}:{i} 数字 {tok} 未溯源")
