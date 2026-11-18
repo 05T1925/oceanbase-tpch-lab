@@ -49,3 +49,10 @@ e8dea54	【P7】第 8 章查询优化：T0 统计信息（副本对照 + 收集 
 a01b8e6	【P8】第 6 章物理文件与日志：T0～T7（日志目录与共用名额、格式、三层级别（DEBUG 9.8 s）、trace_id 追踪与 SHOW TRACE、审计慢 SQL、clog 预分配、LSN 证明先写日志、提交等 clog 25.75 ms、MINOR FREEZE、跨 80% 回收 1 块、MAJOR FREEZE）、notes/exp06.md、ENV §16、矩阵 15 行、截图 S6-1～S6-10 及操作单第 6 章
 14610af	【审查】P8 通过；更正 E26（syslog 名额共用）；新增 E27（P8 实测）、E28（P9 预探：docx 路线可行、<pre> 不可用、表格+段落代码块、&nbsp; 被删）；06-1 勘误 5 条；重写 P9 任务卡（P9a/b/c、构建管线、自查）
 fc9ae96	【P9】报告管线 + 第 3 章样章：report/meta.json、assets/logo.jpeg、build_report.py（自写 Markdown 子集转换器、表格+段落代码块、C-1 误报窄放行）、check_report.py（数字溯源/作废说法/过程用语/结构/截图登记）、src/ch03.md 全文与其余章骨架、README 报告构建一节
+d146f23	【审查】P9a 通过（样章第 3 章）；P9 卡 §10：版式决定、章名、P9b 分 B1～B4 四批、截图缩放表（中位数 33%）、跨章引用校验、PDF 导出提示
+12e2433	【截图】截图窗口：第 1～9 章合并为一份 evidence/截图操作单.md（终端约 100 列、单图 ≤ 1100 px）；新增 scripts/shot_widths.py（截图宽度与报告缩放自查）
+1603b35	【截图】用户截图第 5、6 章及第 6/7/8 章、第 9 章日志类截图；截图窗口 00:15 审核勾选 39 项，S9-1a 改名 S9-1、原 S9-11b 改为 S9-14；修正 S8-5、S6-2 命令
+08068d8	【P9】B1：第 1、2 章与附录 A 成文；章名按 §10.1 简化；build_report 输出截图缩放表与 build_stats.json；check_report 增加 --no-log、跨章引用校验、跨章数字溯源；README 更新
+474f369	【P9】B2：第 4、5 章成文（各 22、13 个实验小节），check_report PASS
+feffcba	【P9】B3：第 6、7 章成文（各 15、19 个实验小节），check_report PASS
+67206ec	【P9】B4：第 8、9 章与附录 B（勘误索引 179 条）成文；全书构建（107 图位，缺 25）与全书自查 PASS；check_report 作废说法规则加数字边界；check_gold PASS
