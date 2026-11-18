@@ -6,6 +6,9 @@
     python report/build_report.py --chapters 3 --out report/out/样章-第3章.docx
     python report/build_report.py --chapters 3 --html-only         # 只生成 HTML，不转换
 环境变量 DOCX_CONVERTER 可指定 convert_doc.py 路径（默认取 workbuddy-docx 插件缓存中版本最新者）。
+环境变量 REPORT_SRC / REPORT_SHOTS / REPORT_OUT 可把源文件目录 / 截图根目录 / 输出目录换成临时目录（仅供自测，正常构建不要设置）。
+环境变量 DOCX_RPC_TIMEOUT=秒数：转换脚本对本地文档服务的单次请求超时写死为 30 s，宿主内存紧张时全书的
+    doc_insert_html_content 会超时；设置后在子进程里于运行时放宽该默认值（不改插件文件，转换与校验流程不变）。
 构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < meta.limits.small_shot_scale 的列为"过小截图"；
 统计与缩放表写入 report/out/build_stats.json（--html-only 时 docx 字段为 null）。
 
@@ -20,6 +23,8 @@
     表题：标题 {#标签 w=10,30,60}    紧接其后的管道表格的表题（自动编号"表 N-k"）；w= 为各列宽百分比（可省）
     ![图注](shot:S3-1)              截图（自动编号"图 N-k"），文件 evidence/screenshots/expNN/S3-1.png；
                                      文件不存在时生成带边框的占位段落并列入缺图清单
+    ![图注](shot?:S9-2)             可选截图：文件存在时与上一行完全相同；不存在时整张图连同图注都不生成、
+                                     不占编号、不列入缺图清单。正文不得用 [[图:…]] 引用可选截图
     行内：**粗体**  `代码`  [[图:S3-1]]  [[表:标签]]（引用自动编号）
     <!-- … -->                      单行注释，忽略
 """
@@ -37,9 +42,9 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)                     # 仓库根 lab/
-SRC = os.path.join(HERE, "src")
-OUT = os.path.join(HERE, "out")
-SHOTS = os.path.join(ROOT, "evidence", "screenshots")
+SRC = os.environ.get("REPORT_SRC") or os.path.join(HERE, "src")
+OUT = os.environ.get("REPORT_OUT") or os.path.join(HERE, "out")
+SHOTS = os.environ.get("REPORT_SHOTS") or os.path.join(ROOT, "evidence", "screenshots")
 TODO = os.path.join(ROOT, "evidence", "SCREENSHOTS_TODO.md")
 
 
@@ -100,7 +105,7 @@ def load_todo():
 # ---------------------------------------------------------------- 解析
 RE_FENCE = re.compile(r"^```(\S*)\s*(.*)$")
 RE_CAPTION = re.compile(r"^表题：(.+?)\s*(?:\{([^}]*)\})?\s*$")
-RE_FIG = re.compile(r"^!\[(.+)\]\(shot:(S\d+-\d+[a-z]?)\)\s*$")
+RE_FIG = re.compile(r"^!\[(.+)\]\(shot(\?)?:(S\d+-\d+[a-z]?)\)\s*$")
 RE_LIST = re.compile(r"^(\s*)(?:([-*])|(\d+)\.)\s+(.*)$")
 RE_HEADING = re.compile(r"^(#{1,4})\s+(.*)$")
 
@@ -241,7 +246,8 @@ def parse_part(path, part):
         m = RE_FIG.match(s)
         if m:
             flush_para()
-            blocks.append({"t": "fig", "caption": m.group(1).strip(), "shot": m.group(2), "line": ln})
+            blocks.append({"t": "fig", "caption": m.group(1).strip(), "shot": m.group(3),
+                           "optional": bool(m.group(2)), "line": ln})
             i += 1
             continue
         if s.startswith(">"):
@@ -290,16 +296,21 @@ def number_part(part, blocks, shots_dir, todo):
     label = part["label"]
     nfig = ntab = 0
     labels = {}
+    seen = set()
     for b in blocks:
         if b["t"] == "fig":
+            if b["shot"] in seen:
+                raise BuildError(f"{part['file']}:{b['line']} 截图 {b['shot']} 被引用了两次")
+            seen.add(b["shot"])
+            path = os.path.join(shots_dir, b["shot"] + ".png") if shots_dir else None
+            exists = bool(path and os.path.exists(path))
+            if b["optional"] and not exists:
+                b["skip"] = True          # 可选截图未提供：不编号、不渲染、不计缺图
+                continue
             nfig += 1
             b["num"] = f"图 {label}-{nfig}"
-            key = "图:" + b["shot"]
-            if key in labels:
-                raise BuildError(f"{part['file']}:{b['line']} 截图 {b['shot']} 被引用了两次")
-            labels[key] = b["num"]
-            path = os.path.join(shots_dir, b["shot"] + ".png") if shots_dir else None
-            if path and os.path.exists(path):
+            labels["图:" + b["shot"]] = b["num"]
+            if exists:
                 w, h = image_size(path)
                 b["path"] = path
                 b["size"] = (w, h)
@@ -407,8 +418,12 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
                           for r in b["rows"])
             out.append(cap)
             out.append(f'<table class="data"><thead><tr>{"".join(ths)}</tr></thead><tbody>{trs}</tbody></table>')
+        elif t == "fig" and b.get("skip"):
+            stats.setdefault("optional_skipped", []).append(b["shot"])
         elif t == "fig":
             stats["figs"] += 1
+            if b["optional"]:
+                stats.setdefault("optional_shown", []).append(b["shot"])
             cap = f'{b["num"]} {inline(b["caption"], refs, loc)}（截图 {b["shot"]}）'
             if b["path"]:
                 w, h = b["size"]
@@ -577,6 +592,7 @@ def build_model(meta, chapters=None):
     todo = load_todo()
     refs = {}
     blocks_by = {}
+    optional = set()          # (编号, 文件)
     for part in meta["parts"]:
         fp = os.path.join(SRC, part["file"])
         if not os.path.exists(fp):
@@ -589,6 +605,13 @@ def build_model(meta, chapters=None):
         shots_dir = os.path.join(SHOTS, part["exp"]) if part.get("exp") else None
         refs.update(number_part(part, blocks, shots_dir, todo))
         blocks_by[part["label"]] = blocks
+        optional.update((b["shot"], part["file"]) for b in blocks if b["t"] == "fig" and b["optional"])
+    # 可选截图可能不出现，正文引用它会让编号悬空：不论文件是否存在，一律视为错误
+    for part in meta["parts"]:
+        text = open(os.path.join(SRC, part["file"]), encoding="utf-8").read()
+        for m in RE_REF.finditer(text):
+            if m.group(1) == "图" and m.group(2) in dict(optional):
+                raise BuildError(f"{part['file']} 引用了可选截图 {m.group(0)}（可选截图不得被正文按编号引用）")
     if chapters:
         labels = [p["label"] for p in meta["parts"]]
         for c in chapters:
@@ -681,6 +704,10 @@ def main():
 
     print(f"部分：{len(parts)}（{', '.join(p['label'] for p in parts)}）  h2：{stats['h2']}  h3：{stats['h3']}")
     print(f"图：{stats['figs']}（嵌入图片 {stats['images']}，缺图 {len(stats['missing'])}）  表：{stats['tables']}  代码块：{stats['code']}  目录条目：{stats['toc_entries']}")
+    osh, osk = stats.get("optional_shown", []), stats.get("optional_skipped", [])
+    if osh or osk:
+        print(f"可选截图：已嵌入 {len(osh)} 张{('（' + '、'.join(osh) + '）') if osh else ''}；"
+              f"未提供、不生成 {len(osk)} 张{('（' + '、'.join(osk) + '）') if osk else ''}")
     print(f"HTML：{os.path.relpath(html_path, ROOT)}  {os.path.getsize(html_path)} 字节")
     for w in stats["warn"]:
         print(f"[warn] {w}")
@@ -692,7 +719,19 @@ def main():
 
     conv = find_converter()
     print(f"转换脚本：{conv}")
-    cmd = [sys.executable, conv, "--html", html_path, "--output", out, "--require-page-furniture", "--require-toc"]
+    args = ["--html", html_path, "--output", out, "--require-page-furniture", "--require-toc"]
+    cmd = [sys.executable, conv] + args
+    rpc_timeout = os.environ.get("DOCX_RPC_TIMEOUT", "").strip()
+    if rpc_timeout:
+        if not rpc_timeout.isdigit() or int(rpc_timeout) < 30:
+            print(f"[build] DOCX_RPC_TIMEOUT 应为 ≥ 30 的整数秒，实际 {rpc_timeout!r}", file=sys.stderr)
+            sys.exit(2)
+        shim = ("import sys, runpy; sys.path.insert(0, {d!r}); import edsdk; "
+                "edsdk._request.__defaults__ = (None, {t}); "
+                "sys.argv = [{c!r}] + sys.argv[1:]; runpy.run_path({c!r}, run_name='__main__')"
+                ).format(d=os.path.dirname(conv), c=conv, t=int(rpc_timeout))
+        cmd = [sys.executable, "-c", shim] + args
+        print(f"文档服务单次请求超时放宽为 {rpc_timeout} s（DOCX_RPC_TIMEOUT）")
     t0 = time.time()
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     dt = time.time() - t0
@@ -741,7 +780,9 @@ def _write_stats(parts, stats, html_path, small, extra):
     with open(os.path.join(OUT, "build_stats.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"parts": [p["label"] for p in parts], "html_bytes": os.path.getsize(html_path),
                    **{k: stats[k] for k in ("h2", "h3", "code", "tables", "figs", "images", "toc_entries")},
-                   "missing": stats["missing"], **extra,
+                   "missing": stats["missing"],
+                   "optional_shown": stats.get("optional_shown", []),
+                   "optional_skipped": stats.get("optional_skipped", []), **extra,
                    "shots": stats.get("shots", []), "small_shots": small},
                   f, ensure_ascii=False, indent=1)
 

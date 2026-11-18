@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""报告自查：python report/check_report.py [--chapters 3] [--no-log]
-输出同时写入 logs/report/check_<范围>.log（--no-log 时只打印、不改写日志，供只读复核）；有硬性失败时退出码 1。
+"""报告自查：python report/check_report.py [--chapters 3] [--no-log] [--final [--docx PATH] [--baseline REV]]
+输出同时写入 logs/report/check_<范围>.log（--final 为 check_all_final.log；--no-log 时只打印、不改写日志，供只读复核）；
+有硬性失败时退出码 1。
 
 检查项（对应报告整合要求的自查清单）：
   1 数字溯源：src 中所有 ≥3 位整数与小数，须在 notes/expNN.md 或 logs/expNN/ 中找到；
@@ -14,13 +15,28 @@
   5 引用的截图编号都在 evidence/SCREENSHOTS_TODO.md 登记过
   6 跨章引用：正文中的"见 N.x / 见 N.x.y"、"N.6 第 k 条"、手写的"表 N-k / 图 N-k"都要指向存在的标题、勘误条目或图表；
     全书模式下不存在即失败；只查部分章时，指向未纳入本次范围的章的引用只告警（该章可能尚未成文）
+
+截图：必选截图（shot:）必须被正文 [[图:…]] 引用；可选截图（shot?:）不得被引用（构建脚本直接报错），也不要求被引用。
+N.7 心得：每章处于两种状态之一——"待改写"（标题带【待本人改写】、节首有"以下为素材要点……"提示行，标记恰 1 处）
+  或"已改写"（标记 0 处、标题为"N.7 实验总结"、提示行已删）。不带 --final 时两种都接受；只删了一半判失败。
+
+--final（终稿自查，只能查全书）：在上述检查之外再要求
+  ① 缺图清单为空（可选截图不计）；
+  ② 9 章都处于"已改写"状态（【待本人改写】0 处，N.7 标题与提示行都已删除），且每章 N.7 正文不少于 FINAL_N7_MIN_CHARS 字；
+  ③ 改写检查：取 --baseline 版本（默认 67206ec，即初稿）各章 N.7 的要点行（去掉列表符号、粗体与空白），
+     在当前 N.7 正文（同样规整）中逐条查找原样出现的条数；某章 ≥ REWRITE_RATIO 判"疑似未改写"并失败——发现后停下提醒本人，不得代写；
+  ④ 解包 docx（默认 report/out/<meta.output_full>，可用 --docx 指定）：docx 须晚于全部源文件、meta.json 与嵌入的截图；
+     word/document.xml、页眉页脚与 docProps/* 中不得含本机路径、密码、过程用语、阶段编号、【待本人改写】、提示行与"截图待补"。
 """
 import argparse
 import datetime
 import glob
+import html
 import os
 import re
+import subprocess
 import sys
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -31,6 +47,10 @@ H2_NAMES = ["实验目的", "实验环境", "实验内容与要求", "实验步�
             "实验总结【待本人改写】"]
 FIVE = [("需求理解",), ("SQL", "命令", "代码", "SQL / 命令"), ("结果",), ("分析",), ("与指导书差异",)]
 MARK = "【待本人改写】"
+HINT = "以下为素材要点"
+REWRITE_BASELINE = "67206ec"      # 初稿（全书各章 N.7 要点的原始版本）
+REWRITE_RATIO = 0.30              # 要点行原样保留比例 ≥ 此值 → 疑似未改写
+FINAL_N7_MIN_CHARS = 200          # 终稿 N.7 正文最少字数（与 cjk_len 同口径）
 
 PROCESS_WORDS = ["执行窗口", "审查窗口", "规划窗口", "任务卡", "提示语", "预探", "工作报告", "审查记录"]
 SENSITIVE = ["C:/Users", "C:\\Users", "/c/Users", "Users/28641", "ObTest2936"]
@@ -129,7 +149,7 @@ RE_NUM = re.compile(r"(?<![\w.])(\d+\.\d+|\d{3,})(?![\w.])")
 def number_tokens(line, section_nums):
     s = line
     s = re.sub(r"\[\[(图|表):[^\]]+\]\]", " ", s)
-    s = re.sub(r"\(shot:[^)]+\)", " ", s)
+    s = re.sub(r"\(shot\??:[^)]+\)", " ", s)
     s = re.sub(r"\{#[^}]*\}", " ", s)
     s = re.sub(r"(logs|sql|evidence|notes)/[\w./-]+", " ", s)
     s = re.sub(r"^#{1,4}\s+[\dA-B]+(\.\d+)*\s", " ", s)            # 标题编号
@@ -156,10 +176,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--chapters", help="逗号分隔，如 3；默认全书")
     ap.add_argument("--no-log", action="store_true", help="只打印结果，不改写 logs/report/check_*.log（只读复核用）")
+    ap.add_argument("--final", action="store_true", help="终稿自查（只能查全书）：缺图为空、心得已改写、docx 扫描")
+    ap.add_argument("--docx", help="--final 扫描的 docx（默认 report/out/<meta.output_full>）")
+    ap.add_argument("--baseline", default=REWRITE_BASELINE, help=f"改写检查的基准版本（默认 {REWRITE_BASELINE}）")
     a = ap.parse_args()
+    if a.final and a.chapters:
+        ap.error("--final 只能查全书，不能与 --chapters 同用")
     meta = br.load_meta()
     chapters = [c.strip() for c in a.chapters.split(",")] if a.chapters else None
-    scope = "ch" + "_".join(c.zfill(2) if c.isdigit() else c for c in chapters) if chapters else "all"
+    scope = ("ch" + "_".join(c.zfill(2) if c.isdigit() else c for c in chapters) if chapters else "all") + ("_final" if a.final else "")
     lines_out = []
     fails = []
 
@@ -167,7 +192,11 @@ def main():
         lines_out.append(s)
         print(s)
 
-    out(f"# check_report | {datetime.datetime.now():%Y-%m-%d %H:%M:%S %z} | 范围：{a.chapters or '全书'}")
+    out(f"# check_report | {datetime.datetime.now():%Y-%m-%d %H:%M:%S %z} | 范围：{a.chapters or '全书'}"
+        + (" | --final" if a.final else ""))
+    for env in ("REPORT_SRC", "REPORT_SHOTS", "REPORT_OUT"):
+        if os.environ.get(env):
+            out(f"# 注意：{env} 指向临时目录（自测）")
     try:
         parts, blocks_by, refs, todo = br.build_model(meta, chapters)
     except br.BuildError as e:
@@ -196,7 +225,8 @@ def main():
                 if b["t"] == "table":
                     errata_rows[p["label"]] = len(b["rows"])
                     break
-    fig_tab_nums = {b["num"] for p in meta["parts"] for b in blocks_by[p["label"]] if b["t"] in ("fig", "table")}
+    fig_tab_nums = {b["num"] for p in meta["parts"] for b in blocks_by[p["label"]]
+                    if b["t"] in ("fig", "table") and "num" in b}       # 未提供的可选截图没有编号
     corpus_cache = {}
 
     def corpus_of(label):
@@ -208,6 +238,9 @@ def main():
         return re.search(r"(?<![\d.])" + re.escape(tok) + r"(?![\d])", corpus) is not None
 
     total_mark = 0
+    n7_state = {}             # 章 → "待改写" / "已改写"
+    n7_text = {}              # 章 → 当前 N.7 正文行
+    all_missing = []          # 必选截图缺图（全书）
     for part in parts:
         L = part["label"]
         src_path = os.path.join(br.SRC, part["file"])
@@ -310,8 +343,9 @@ def main():
         if L.isdigit():
             want = [f"{L}.{k} {n}" for k, n in enumerate(H2_NAMES, 1)]
             got = [b["text"] for b in h2]
-            if got != want:
-                out(f"  [FAIL] h2 应为 {want}，实际 {got}")
+            ok7 = {want[6], f"{L}.7 实验总结"}          # 改写后 N.7 标题去掉标记
+            if len(got) != 7 or got[:6] != want[:6] or got[6] not in ok7:
+                out(f"  [FAIL] h2 应为 {want}（N.7 改写后为“{L}.7 实验总结”），实际 {got}")
                 fails.append(f"{part['file']} h2 不符")
             else:
                 out("  h2：N.1～N.7 齐全，名称正确")
@@ -351,11 +385,28 @@ def main():
             out(f"    {tag}：{n} 字 | 第 {ln} 行 | {t}")
         cnt = sum(ln.count(MARK) for ln in src_lines)
         total_mark += cnt
-        ok_mark = cnt == (1 if L.isdigit() else 0) and (not L.isdigit() or MARK in h2[-1]["text"])
-        out(f"  {MARK}：{cnt} 处" + ("" if ok_mark else "  [FAIL] 每章应恰有 1 处（在 N.7 标题），附录 0 处"))
+        has_hint = any(HINT in ln for ln in src_lines)
+        if L.isdigit():
+            title7 = h2[-1]["text"] if h2 else ""
+            r7 = section_range(src_lines, f"## {L}.7 ")
+            n7_text[L] = src_lines[r7[0]:r7[1] - 1] if r7[0] else []
+            if cnt == 1 and MARK in title7 and has_hint:
+                n7_state[L] = "待改写"
+            elif cnt == 0 and title7 == f"{L}.7 实验总结" and not has_hint:
+                n7_state[L] = "已改写"
+            else:
+                n7_state[L] = "不一致"
+            ok_mark = n7_state[L] != "不一致"
+            why = "" if ok_mark else (f"  [FAIL] 只删了一半：标记 {cnt} 处、N.7 标题“{title7}”、提示行"
+                                      f"{'仍在' if has_hint else '已删'}（待改写：标记 1 处在标题且有提示行；已改写：三者都删）")
+            out(f"  {MARK}：{cnt} 处；N.7 状态：{n7_state[L]}{why}")
+        else:
+            ok_mark = cnt == 0 and not has_hint
+            out(f"  {MARK}：{cnt} 处" + ("" if ok_mark else "  [FAIL] 附录不得有待改写标记或提示行"))
         if not ok_mark:
-            fails.append(f"{part['file']} {MARK} 计数")
-        figs = [b for b in blocks if b["t"] == "fig"]
+            fails.append(f"{part['file']} {MARK} / N.7 状态")
+        all_figs = [b for b in blocks if b["t"] == "fig"]
+        figs = [b for b in all_figs if not b.get("skip")]          # 实际出现在报告里的图（含已提供的可选图）
         tabs = [b for b in blocks if b["t"] == "table"]
         for kind, arr, pre in (("图", figs, "图"), ("表", tabs, "表")):
             nums = [int(x["num"].split("-")[1]) for x in arr]
@@ -363,9 +414,16 @@ def main():
                 out(f"  [FAIL] {kind}编号不连续：{nums}")
                 fails.append(f"{part['file']} {kind}编号")
         text_all = "\n".join(src_lines)
-        unref_f = [f["shot"] for f in figs if f"[[图:{f['shot']}]]" not in text_all]
+        unref_f = [f["shot"] for f in figs if not f["optional"] and f"[[图:{f['shot']}]]" not in text_all]
         unref_t = [t["num"] for t in tabs if not t["label"] or f"[[表:{t['label']}]]" not in text_all]
-        out(f"  图 {len(figs)} 个、表 {len(tabs)} 个，编号连续；正文未引用的图：{unref_f or '无'}；未引用的表：{unref_t or '无'}")
+        out(f"  图 {len(figs)} 个、表 {len(tabs)} 个，编号连续；正文未引用的必选图：{unref_f or '无'}；未引用的表：{unref_t or '无'}")
+        if unref_f:
+            out(f"  [FAIL] 必选截图必须被正文引用：{unref_f}")
+            fails.append(f"{part['file']} 必选截图未被引用 {unref_f}")
+        opt = [f for f in all_figs if f["optional"]]
+        if opt:
+            out(f"  可选截图 {len(opt)} 个（不要求引用）：已提供 {[f['shot'] for f in opt if not f.get('skip')] or '无'}；"
+                f"未提供、不生成 {[f['shot'] for f in opt if f.get('skip')] or '无'}")
         if "乱码" in text_all:
             out("  [FAIL] 引用了 S2-10 乱码版")
             fails.append(f"{part['file']} 乱码版截图")
@@ -377,13 +435,14 @@ def main():
 
         # ---------- 5 截图登记
         out("\n### 5 截图编号登记")
-        shots = [f["shot"] for f in figs]
-        unreg = [s for s in shots if s not in todo]
+        shots = [f["shot"] + ("（可选）" if f["optional"] else "") for f in all_figs]
+        unreg = [f["shot"] for f in all_figs if f["shot"] not in todo]
         out(f"  引用 {len(shots)} 个：{', '.join(shots) or '无'}；未在 SCREENSHOTS_TODO.md 登记：{unreg or '无'}")
         if unreg:
             fails.append(f"{part['file']} 截图未登记 {unreg}")
         miss = [f["shot"] for f in figs if not f["path"]]
-        out(f"  缺图（将生成占位框）：{miss or '无'}")
+        all_missing.extend(miss)
+        out(f"  缺图（必选，将生成占位框）：{miss or '无'}")
 
         # ---------- 6 跨章引用
         out("\n### 6 跨章引用（见 N.x / N.6 第 k 条 / 手写的表 N-k、图 N-k）")
@@ -428,9 +487,12 @@ def main():
         out(f"  引用 {nref} 处；无效 {len(bad_refs)} 处（硬性 {hard} 处）")
 
     if not chapters:
-        out(f"\n全书 {MARK} 共 {total_mark} 处（应为 9）")
-        if total_mark != 9:
-            fails.append(f"全书 {MARK} {total_mark} 处")
+        pend = [k for k, v in n7_state.items() if v == "待改写"]
+        done = [k for k, v in n7_state.items() if v == "已改写"]
+        out(f"\n全书 {MARK} 共 {total_mark} 处；N.7 待改写 {len(pend)} 章 {pend or ''}、已改写 {len(done)} 章 {done or ''}"
+            f"（初稿应为 9 处 / 9 章待改写，终稿应为 0 处 / 9 章已改写）")
+    if a.final:
+        final_checks(a, meta, parts, blocks_by, n7_state, n7_text, all_missing, out, fails)
     # 封面信息也查一遍敏感词
     cov = str(meta["cover"])
     for w in PROCESS_WORDS + SENSITIVE:
@@ -439,6 +501,8 @@ def main():
     out("\n## 结论：" + ("PASS" if not fails else f"FAIL（{len(fails)} 项）"))
     for f in fails:
         out(f"  - {f}")
+    if a.final and fails:
+        out("（--final 未通过：若失败项含“疑似未改写”或“N.7 未改写”，请本人改写 report/src/chNN.md 的 N.7 后再查，不要由他人代写）")
     if a.no_log:
         print("\n（--no-log：未写日志）")
     else:
@@ -448,6 +512,104 @@ def main():
             f.write("\n".join(lines_out) + "\n")
         print(f"\n日志：{os.path.relpath(logp, ROOT)}")
     sys.exit(1 if fails else 0)
+
+
+def _norm(s):
+    """改写检查的规整：去列表符号、粗体 / 行内代码标记与全部空白。"""
+    s = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", s)
+    s = s.replace("**", "").replace("`", "")
+    return re.sub(r"\s+", "", s)
+
+
+def baseline_points(rev, part):
+    """取基准版本中该章 N.7 的要点行（列表行）；返回 (规整后的要点列表, 错误信息)。"""
+    rel = f"report/src/{part['file']}"
+    r = subprocess.run(["git", "-C", ROOT, "show", f"{rev}:{rel}"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        return None, f"git show {rev}:{rel} 失败：{(r.stderr or '').strip()[:120]}"
+    lines = r.stdout.split("\n")
+    st, en = section_range(lines, f"## {part['label']}.7 ")
+    if not st:
+        return None, f"{rev} 版本中找不到 {part['label']}.7"
+    pts = [_norm(x) for x in lines[st:en - 1] if re.match(r"^\s*(?:[-*]|\d+\.)\s+\S", x)]
+    return [x for x in pts if len(x) >= 8], None
+
+
+def final_checks(a, meta, parts, blocks_by, n7_state, n7_text, all_missing, out, fails):
+    out("\n## 终稿自查（--final）")
+    # ① 缺图
+    out("\n### ① 缺图清单（可选截图不计）")
+    out(f"  必选截图缺图 {len(all_missing)} 张：{all_missing or '无'}")
+    if all_missing:
+        fails.append(f"终稿仍缺 {len(all_missing)} 张必选截图：{all_missing}")
+    # ② 标记与提示行
+    out(f"\n### ② {MARK} 与提示行")
+    chs = [p for p in parts if p["label"].isdigit()]
+    for p in chs:
+        L = p["label"]
+        body = [x for x in n7_text.get(L, []) if x.strip() and not x.lstrip().startswith(("#", "<!--"))]
+        n = cjk_len(" ".join(body))
+        ok = n7_state.get(L) == "已改写" and n >= FINAL_N7_MIN_CHARS
+        out(f"  第 {L} 章：N.7 状态 {n7_state.get(L)}，正文 {n} 字" + ("" if ok else "  [FAIL]"))
+        if n7_state.get(L) != "已改写":
+            fails.append(f"第 {L} 章 N.7 未改写（{n7_state.get(L)}）")
+        elif n < FINAL_N7_MIN_CHARS:
+            fails.append(f"第 {L} 章 N.7 正文只有 {n} 字（< {FINAL_N7_MIN_CHARS}）")
+    # ③ 改写检查
+    out(f"\n### ③ 改写检查（基准 {a.baseline} 的 N.7 要点行原样保留比例，≥ {REWRITE_RATIO:.0%} 判疑似未改写）")
+    for p in chs:
+        L = p["label"]
+        pts, err = baseline_points(a.baseline, p)
+        if err:
+            out(f"  [FAIL] 第 {L} 章：{err}")
+            fails.append(f"第 {L} 章 改写检查无法执行：{err}")
+            continue
+        cur = "".join(_norm(x) for x in n7_text.get(L, []))
+        kept = [x for x in pts if x in cur]
+        ratio = len(kept) / len(pts) if pts else 0.0
+        bad = ratio >= REWRITE_RATIO
+        out(f"  第 {L} 章：基准要点 {len(pts)} 条，原样保留 {len(kept)} 条（{ratio:.0%}）" + ("  [FAIL] 疑似未改写" if bad else ""))
+        for x in kept[:3]:
+            out(f"    保留：{x[:60]}")
+        if bad:
+            fails.append(f"第 {L} 章 N.7 疑似未改写（要点原样保留 {len(kept)}/{len(pts)}）")
+    # ④ docx 扫描
+    docx = os.path.abspath(a.docx) if a.docx else os.path.join(br.OUT, meta["output_full"])
+    out(f"\n### ④ docx 扫描：{os.path.relpath(docx, ROOT) if docx.startswith(ROOT) else os.path.basename(docx)}")
+    if not os.path.exists(docx):
+        out("  [FAIL] docx 不存在：先运行 python report/build_report.py 构建全书")
+        fails.append("docx 不存在")
+        return
+    newer = []
+    srcs = [os.path.join(br.SRC, p["file"]) for p in meta["parts"]] + [os.path.join(HERE, "meta.json")]
+    srcs += [b["path"] for p in meta["parts"] for b in blocks_by[p["label"]] if b["t"] == "fig" and b.get("path")]
+    dt = os.path.getmtime(docx)
+    newer = [os.path.basename(f) for f in srcs if os.path.getmtime(f) > dt]
+    out(f"  docx 修改时间 {datetime.datetime.fromtimestamp(dt):%Y-%m-%d %H:%M:%S}；比它新的源文件 / 截图：{newer or '无'}")
+    if newer:
+        fails.append(f"docx 早于 {len(newer)} 个源文件或截图（{newer[:5]}），请先重建全书再跑 --final")
+    z = zipfile.ZipFile(docx)
+    names = [n for n in z.namelist()
+             if n == "word/document.xml" or re.match(r"word/(header|footer)\d*\.xml$", n)
+             or (n.startswith("docProps/") and n.endswith(".xml"))]
+    words = PROCESS_WORDS + SENSITIVE + [MARK, HINT, "截图待补"]
+    nhit = 0
+    for n in names:
+        x = z.read(n).decode("utf-8", "ignore")
+        t = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</w:p>", "\n", x)))
+        for w in words:
+            k = t.count(w)
+            if k:
+                nhit += k
+                i = t.find(w)
+                out(f"  [FAIL] {n} 含“{w}” {k} 处：…{t[max(0, i - 30):i + 30].strip()}…")
+                fails.append(f"docx {n} 含“{w}”")
+        for m in RE_PHASE.finditer(t):
+            nhit += 1
+            out(f"  [FAIL] {n} 含阶段编号 {m.group(0)}：…{t[max(0, m.start() - 30):m.end() + 30].strip()}…")
+            fails.append(f"docx {n} 含阶段编号 {m.group(0)}")
+    out(f"  扫描 {len(names)} 个部件（{', '.join(names)}），命中 {nhit} 处")
 
 
 def section_range(lines, prefix):

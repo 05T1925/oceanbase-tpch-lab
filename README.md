@@ -173,7 +173,15 @@ python report/build_report.py                                                # �
 python report/build_report.py --chapters 3 --html-only                       # 只生成 report/out/report.html
 python report/check_report.py --chapters 3                                   # 自查 → logs/report/check_ch03.log；不带参数查全书
 python report/check_report.py --chapters 1,2,3,A --no-log                    # 只读复核：只打印，不改写已提交的日志
+python report/check_report.py --final                                        # 终稿自查（只查全书；先构建全书）→ logs/report/check_all_final.log
+python report/selftest_final.py                                              # --final 的自测（临时目录中构建两份 docx，约 4 分钟）→ logs/report/check_final_selftest.log
+DOCX_RPC_TIMEOUT=300 python report/build_report.py                           # 宿主内存紧张、全书转换报"连接超时"时用
 ```
+
+- **可选截图**：`![图注](shot?:S9-2)`。文件存在时与 `shot:` 完全相同（编号、图注、缩放表）；不存在时整张图连同图注都不生成、不占编号、不进缺图清单。正文不得用 `[[图:…]]` 引用可选截图（构建直接报错）；必选截图（`shot:`）则必须被正文引用（自查失败项）。第 9 章每个多窗口场景只有主截图是必选，其余窗口的截图是可选，排在主截图之后，图注里的"同上"只指向主截图。
+- **心得（N.7）的两种状态**：待改写（标题带【待本人改写】、节首有"以下为素材要点……"提示行）或已改写（标记与提示行都删除，标题为"N.7 实验总结"）。改写时在 `report/src/chNN.md` 里直接把要点改成自己的段落，**标题里的标记和提示行要一起删**；只删一半自查会失败。
+- **`--final`** 在全书检查之外再要求：①必选截图缺图为 0；②9 章都已改写且每章 N.7 不少于 200 字；③改写检查——把初稿 `67206ec` 各章 N.7 的要点行（去列表符号、粗体与空白）与当前 N.7 比对，某章 ≥ 30% 的要点原样保留即判"疑似未改写"；④解包全书 docx：须晚于全部源文件、`meta.json` 与嵌入的截图，`document.xml`、页脚与 `docProps/*` 中不得有本机路径、密码、过程用语、待改写标记、提示行和"截图待补"。所以终稿顺序是**先构建全书、再跑 `--final`**。
+- `DOCX_RPC_TIMEOUT`：转换脚本对本地文档服务的单次请求超时写死为 30 s，宿主空闲内存只有几百 MB 时全书的插入步骤会超时；设置后构建脚本在子进程里于运行时放宽该默认值（不改插件文件，转换与出门校验不变）。`REPORT_SRC` / `REPORT_SHOTS` / `REPORT_OUT` 只供自测脚本把源文件、截图与输出指向临时目录，平时不要设置。
 
 - 构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < 40%（`meta.json` 的 `limits.small_shot_scale`）的列为"过小截图"；统计与缩放表写入 `report/out/build_stats.json`。
 - 自查的数字溯源：章查 `notes/expNN.md` 与 `logs/expNN/`；附录查 `meta.json` 中该部分的 `sources`；句子明确引用其他章（"第 N 章…"或"见 N.x"）时，本章找不到的数字可到被引用章溯源，日志标"跨章：expNN"。
