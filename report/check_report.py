@@ -10,7 +10,9 @@
     仍找不到的若已在 report/check_allow.tsv 中写明来源（派生数字写算式）记为"已说明"，否则失败；
     例外：N.7 实验总结是本人心得，其中溯源不到的数字只记"提示"、不判失败（请本人确认）
   2 作废说法：按关键词列出命中行，并标注语境（勘误表 / 含"实测""指导书"等）供人工确认
-  3 过程用语与敏感信息：必须 0 命中（旧版残留词只允许出现在 N.6 勘误表中）
+  3 过程用语与敏感信息：必须 0 命中（旧版残留词只允许出现在 N.6 勘误表中）；
+    内部术语（INTERNAL_TERMS，如笔记里的"金表"，报告统一写"原表"，见 1.2 的约定）在正文、勘误表与 N.7 中都不得出现，
+    唯一的宽限：N.7 仍处于"待改写"（标题带【待本人改写】）时，素材要点中的命中只记"提示"——本人改写后（或 --final）命中即失败
   4 结构：N.1～N.7 齐全且名称正确；N.4 下每个 h3 五要素齐全；【待本人改写】计数；
     图/表编号连续、引用可解析；不引用 S2-10 乱码版；分析段字数；代码行宽与日志节选行数
   5 引用的截图编号都在 evidence/SCREENSHOTS_TODO.md 登记过
@@ -27,7 +29,7 @@ N.7 心得：每章处于两种状态之一——"待改写"（标题带【待�
   ③ 改写检查：取 --baseline 版本（默认 67206ec，即初稿）各章 N.7 的要点行（去掉列表符号、粗体与空白），
      在当前 N.7 正文（同样规整）中逐条查找原样出现的条数；某章 ≥ REWRITE_RATIO 判"疑似未改写"并失败——发现后停下提醒本人，不得代写；
   ④ 解包 docx（默认 report/out/<meta.output_full>，可用 --docx 指定）：docx 须晚于全部源文件、meta.json 与嵌入的截图；
-     word/document.xml、页眉页脚与 docProps/* 中不得含本机路径、密码、过程用语、阶段编号、【待本人改写】、提示行与"截图待补"。
+     word/document.xml、页眉页脚与 docProps/* 中不得含本机路径、密码、过程用语、内部术语、阶段编号、【待本人改写】、提示行与"截图待补"。
 """
 import argparse
 import datetime
@@ -54,6 +56,9 @@ REWRITE_RATIO = 0.30              # 要点行原样保留比例 ≥ 此值 → �
 FINAL_N7_MIN_CHARS = 200          # 终稿 N.7 正文最少字数（与 cjk_len 同口径）
 
 PROCESS_WORDS = ["执行窗口", "审查窗口", "规划窗口", "任务卡", "提示语", "预探", "工作报告", "审查记录"]
+# 笔记里的内部叫法，读者不懂：报告统一写"原表"（1.2 的约定）。正文、N.6 勘误表与 N.7 都不得出现，命中即失败；
+# 唯一宽限：N.7 仍是"待改写"的素材要点时只提示（这些要点会由本人整体改写，不由他人代改）
+INTERNAL_TERMS = ["金表"]
 SENSITIVE = ["C:/Users", "C:\\Users", "/c/Users", "Users/28641", "ObTest2936"]
 RESIDUAL = ["TD-LTE", "openGauss", "SECTOR", "PCI"]
 SOFT = ["基线", "notes/", "审查"]
@@ -239,6 +244,7 @@ def main():
         return re.search(r"(?<![\d.])" + re.escape(tok) + r"(?![\d])", corpus) is not None
 
     total_mark = 0
+    terms_total = [0, 0]      # 内部术语：[硬性命中, 待改写 N.7 中的提示]
     n7_state = {}             # 章 → "待改写" / "已改写"
     n7_text = {}              # 章 → 当前 N.7 正文行
     all_missing = []          # 必选截图缺图（全书）
@@ -320,6 +326,9 @@ def main():
         # ---------- 3 过程用语与敏感信息
         out("\n### 3 过程用语与敏感信息")
         bad = 0
+        term_hard = term_hint = 0
+        r7 = section_range(src_lines, f"## {L}.7 ") if L.isdigit() else (0, 0)
+        n7_pending = not a.final and bool(r7[0]) and MARK in src_lines[r7[0] - 1]   # N.7 标题仍带【待本人改写】（--final 不宽限）
         for i, ln in enumerate(src_lines, 1):
             if ln.strip().startswith("<!--"):
                 continue
@@ -328,6 +337,19 @@ def main():
                     bad += 1
                     out(f"  [FAIL] 第 {i} 行含“{w}”：{ln.strip()[:80]}")
                     fails.append(f"{part['file']}:{i} 含“{w}”")
+            for w in INTERNAL_TERMS:
+                k = ln.count(w)
+                if not k:
+                    continue
+                if n7_pending and r7[0] <= i < r7[1]:
+                    term_hint += k
+                    out(f"  [提示] 第 {i} 行在待改写的 {L}.7 素材要点中含内部术语“{w}” {k} 处"
+                        f"（本人改写时写作“原表”；改写后或 --final 时判失败）：{ln.strip()[:60]}")
+                else:
+                    bad += k
+                    term_hard += k
+                    out(f"  [FAIL] 第 {i} 行含内部术语“{w}” {k} 处（报告统一写“原表”，见 1.2）：{ln.strip()[:70]}")
+                    fails.append(f"{part['file']}:{i} 含内部术语“{w}”")
             if RE_PHASE.search(ln):
                 bad += 1
                 out(f"  [FAIL] 第 {i} 行含阶段编号 {RE_PHASE.search(ln).group(0)}：{ln.strip()[:80]}")
@@ -340,7 +362,10 @@ def main():
             for w in SOFT:
                 if w in ln:
                     out(f"  [warn] 第 {i} 行含“{w}”，请确认措辞：{ln.strip()[:80]}")
-        out(f"  硬性命中 {bad} 处")
+        out(f"  硬性命中 {bad} 处（其中内部术语 {term_hard} 处）"
+            + (f"；待改写 N.7 中的内部术语提示 {term_hint} 处" if term_hint else ""))
+        terms_total[0] += term_hard
+        terms_total[1] += term_hint
 
         # ---------- 4 结构
         out("\n### 4 结构")
@@ -496,6 +521,8 @@ def main():
         done = [k for k, v in n7_state.items() if v == "已改写"]
         out(f"\n全书 {MARK} 共 {total_mark} 处；N.7 待改写 {len(pend)} 章 {pend or ''}、已改写 {len(done)} 章 {done or ''}"
             f"（初稿应为 9 处 / 9 章待改写，终稿应为 0 处 / 9 章已改写）")
+        out(f"全书内部术语 {INTERNAL_TERMS}：硬性命中 {terms_total[0]} 处；待改写 N.7 素材要点中的提示 {terms_total[1]} 处"
+            f"（本人改写时写作“原表”；改写后或 --final 时不再宽限）")
     if a.final:
         final_checks(a, meta, parts, blocks_by, n7_state, n7_text, all_missing, out, fails)
     # 封面信息也查一遍敏感词
@@ -598,7 +625,7 @@ def final_checks(a, meta, parts, blocks_by, n7_state, n7_text, all_missing, out,
     names = [n for n in z.namelist()
              if n == "word/document.xml" or re.match(r"word/(header|footer)\d*\.xml$", n)
              or (n.startswith("docProps/") and n.endswith(".xml"))]
-    words = PROCESS_WORDS + SENSITIVE + [MARK, HINT, "截图待补"]
+    words = PROCESS_WORDS + SENSITIVE + INTERNAL_TERMS + [MARK, HINT, "截图待补"]
     nhit = 0
     for n in names:
         x = z.read(n).decode("utf-8", "ignore")

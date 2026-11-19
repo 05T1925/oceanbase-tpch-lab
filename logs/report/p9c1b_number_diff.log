@@ -1,0 +1,31 @@
+# P9c-1b 数字 token 比对 | 2026-11-19 18:40:09 | 基准 HEAD=ab6d282 vs 工作区
+# 口径：数字 token = 正则 \d+(?:\.\d+)* 在整个文件文本（含标题、表格、代码块、图注、引用标记）中的全部匹配，
+#       含 1～2 位数与多级编号（如 4.4.1），比较多重集合（每个值及其出现次数）；
+#       比 check_report.py 的溯源口径（>=3 位整数与小数）更严。唯一排除：ch01.md 1.2 新增的「本报告的约定」段（单列于文末）。
+# 改动的源文件（9 个）：report/src/appA.md, report/src/ch01.md, report/src/ch02.md, report/src/ch04.md, report/src/ch05.md, report/src/ch06.md, report/src/ch07.md, report/src/ch08.md, report/src/ch09.md
+
+report/src/appA.md：HEAD 225 个 token（85 个不同值）；工作区 225 个（85 个不同值）；多重集合完全相同
+report/src/ch01.md（排除新增约定段：工作区第 14～23 行）：HEAD 702 个 token（117 个不同值）；工作区 702 个（117 个不同值）；多重集合完全相同
+report/src/ch02.md：HEAD 643 个 token（185 个不同值）；工作区 643 个（185 个不同值）；多重集合完全相同
+report/src/ch04.md：HEAD 1122 个 token（200 个不同值）；工作区 1122 个（200 个不同值）；多重集合完全相同
+report/src/ch05.md：HEAD 783 个 token（213 个不同值）；工作区 783 个（213 个不同值）；多重集合完全相同
+report/src/ch06.md：HEAD 1407 个 token（377 个不同值）；工作区 1407 个（377 个不同值）；多重集合完全相同
+report/src/ch07.md：HEAD 1622 个 token（360 个不同值）；工作区 1622 个（360 个不同值）；多重集合完全相同
+report/src/ch08.md：HEAD 1298 个 token（428 个不同值）；工作区 1298 个（428 个不同值）；多重集合完全相同
+report/src/ch09.md：HEAD 1813 个 token（339 个不同值）；工作区 1813 个（339 个不同值）；多重集合完全相同
+
+## ch01.md 1.2 新增约定段的数字（不参与比对，逐个说明来源）
+  token 序列：['2', '47', '8', '4', '3819', '9', '1205', '9', '6003', '1', '5', '7']
+  2：「第 2 章」：原表在第 2 章导入（章号）
+  47：47 项校验：report/src/ch02.md 2.4.11「47 项校验的构成」表；notes/exp02.md；sql/exp02/gold_baseline.tsv 非注释行 47 行
+  8：8 张表：TPC-H 的 8 张关系表（与 1.2 原文「8 个主键、8 个外键」、附录 A.3「8 张原始表」同源）
+  4：「第 4 章」：3819 所在章（章号）
+  3819：CHECK 违例错误码：notes/exp04.md（check_report 跨章溯源 exp04）
+  9：「第 9 章」：1205 / −6003 所在章（章号）
+  1205：锁等待超时错误码：notes/exp09.md、logs/exp09/t11_lockwait_*（check_report 跨章溯源 exp09）
+  6003：−6003（内部返回码）：notes/exp09.md 第 128、262～266 行等；logs/exp09/t11_lockwait_*.md（check_report 跨章溯源 exp09）
+  1：预热 1 次：ch03（3.4 开头的计时说明与各计时表题）、ch07、ch08 的计时口径「预热 1 次 + 正式 5 次」；第 5 章批处理为 3 次，已在该章写明（属「特别说明」）
+  5：正式 5 次：同上
+  7：「附录 A.7」：节号
+
+## 结论：PASS——全部改动文件（排除 1.2 约定段）的数字 token 多重集合与 HEAD 完全相同

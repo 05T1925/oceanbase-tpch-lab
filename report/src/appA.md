@@ -4,6 +4,8 @@
 
 ## A.1 硬件与系统软件
 
+宿主机的硬件、操作系统与容器平台见[[表:t-host]]。
+
 表题：宿主机硬件与系统软件 {#t-host w=24,76}
 | 项 | 值 |
 |---|---|
@@ -15,6 +17,8 @@
 | 网络 | 拉取镜像经本机代理 `127.0.0.1:7897` |
 
 ## A.2 Docker 与镜像
+
+所用镜像、容器、数据卷与端口见[[表:t-image]]。
 
 表题：镜像与容器 {#t-image w=24,76}
 | 项 | 值 |
@@ -41,6 +45,8 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 
 ## A.3 OceanBase 集群与租户
 
+集群、租户、业务库与租户关键变量的默认值见[[表:t-tenant]]。
+
 表题：集群、租户与关键变量 {#t-tenant w=24,76}
 | 项 | 值 |
 |---|---|
@@ -58,9 +64,11 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 - 自第 8 章起，8 张原始表有统计信息（`DBMS_STATS.GATHER_TABLE_STATS` 收集，不改数据与结构）；第 3、4、7 章的执行计划是在没有统计信息时取得的。
 - test 租户保留了第 9 章物理备份实验的备份目的地配置（`LOG_ARCHIVE_DEST`、`DATA_BACKUP_DEST`）与卷内 `/root/ob/backup`（约 143 MB）；日志归档已关闭。
 - 第 6 章对 test 租户做过一次全量合并，结束时日志盘用量 78.45%；`syslog_level` 保持 WDIAG。
-- 8 张原始表的数据与结构始终未改：所有修改类实验都在以 `eNN_` 命名的副本上进行（NN 为章号），每章结束删除副本，并用 `bash scripts/check_gold.sh` 与第 2 章建立的 47 项校验值逐项比对。
+- 8 张原始表（正文称原表）的数据与结构始终未改：所有修改类实验都在以 `eNN_` 命名的副本上进行（NN 为章号），每章结束删除副本，并用 `bash scripts/check_gold.sh` 与第 2 章建立的 47 项校验值逐项比对。
 
 ## A.4 客户端、驱动与工具
+
+各章用到的客户端、驱动与辅助工具见[[表:t-tools]]。
 
 表题：客户端、驱动与工具 {#t-tools w=30,30,40}
 | 工具 | 版本 | 用途 |
@@ -74,6 +82,8 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 | Git Bash | bash 5.3.15 | 运行全部 shell 脚本 |
 
 ## A.5 连接方式
+
+运行 SQL 文件、交互会话与宿主机程序的连接方式见[[表:t-conn]]。
 
 表题：连接方式（密码以 ****** 代替） {#t-conn w=24,76}
 | 方式 | 命令或连接串 |
@@ -117,6 +127,8 @@ bash scripts/check_gold.sh                 # 47 项逐项比对，输出 PASS / 
 | 9 | `sql/exp09/t0_setup.sql`；多会话 `./.venv/Scripts/python.exe scripts/txn_harness.py --all` | 先 `python -m venv .venv` 并安装 `requirements.txt`（PyMySQL 1.2.4） |
 
 ## A.7 仓库目录结构
+
+实验仓库的主要文件与目录见[[表:t-repo]]。
 
 表题：实验仓库的目录结构 {#t-repo w=24,76}
 | 路径 | 内容 |
