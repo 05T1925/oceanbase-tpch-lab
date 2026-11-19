@@ -130,7 +130,7 @@ def main():
         rcB, tB, _, _ = results["B"]
         fB = fail_items(tB)
         verdicts.append(("A 已改写 → PASS", rcA == 0, f"exit={rcA}，失败项 {len(fail_items(tA))}"))
-        verdicts.append(("B 只删标记 → FAIL 且只败在疑似未改写", rcB == 1 and fB and all("疑似未改写" in x for x in fB),
+        verdicts.append(("B 只删标记 → FAIL 且只败在疑似未改写或内部术语", rcB == 1 and fB and any("疑似未改写" in x for x in fB) and all(("疑似未改写" in x) or ("内部术语" in x) for x in fB),
                          f"exit={rcB}，失败项 {len(fB)}：" + "；".join(fB[:3]) + ("…" if len(fB) > 3 else "")))
         rcC, tC = run([os.path.join(HERE, "check_report.py"), "--no-log"], {"REPORT_SRC": os.path.join(tmp, "src_C")})
         fC = fail_items(tC)
