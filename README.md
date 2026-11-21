@@ -1,6 +1,6 @@
 # 数据库系统原理课程实验（OceanBase CE 4.2.1 + TPC-H SF=0.2）
 
-个人作业仓库：2024212936 刘文涛。只管文本产物（SQL、脚本、日志、笔记、报告），本地仓库，不推远端。
+个人作业仓库：2024212936 刘文涛。只管文本产物（SQL、脚本、日志、笔记、报告），本地仓库 + GitHub 私有远端（审查通过后由本人推送）。
 
 ## 目录
 
@@ -193,3 +193,25 @@ DOCX_RPC_TIMEOUT=300 python report/build_report.py                           # �
 - 转换脚本自带的出门校验 C-1 会把含 `<`、`>`、`&` 的段落误报为"丢段"（它对 HTML 做了实体反转义，对 docx 文本没有）。`build_report.py` 只在"唯一的问题是 C-1"时，用同一个特征提取函数对反转义后的 docx 文本逐段复核，真正缺失 0 段才放行；其他校验项（目录、分节、页码重起、标题样式）失败一律报错退出。
 - 数字溯源找不到出处的派生数字，在 `report/check_allow.tsv` 写明算式。
 - **只改 `report/src/` 与 `meta.json`，不要在 Word 里改生成的 docx**——下次构建会整份覆盖。Word 打开后右键目录 → 更新域 → 更新整个目录，再另存为 PDF。
+
+### 版面细节（构建时自动处理，不改 `report/src`）
+
+- **中文引号**：生成 HTML 时把段落、列表项、h3、表格单元格、表题、图注、缺图占位框里的直双引号成对换成“”。代码框与行内代码不动；一个文本单元内直引号为奇数个时整单元不换；一对引号只在"引号内有汉字，或引号外最近的非空白字符是汉字 / 中文标点"时替换。未替换的位置与"只因中文标点 / 隔空格的汉字才判为中文语境"的位置都写入 `logs/report/quotes_skipped.log`。源文件里照旧写直引号即可。
+- **与下段同页**：转换器生成 docx 后，`build_report.py` 用 `zipfile` + 正则给 `word/document.xml` 里三类段落加 `<w:keepNext/>`——图片段落（及缺图占位框）、表题段落、以"："结尾且后面紧跟表格 / 代码框的引导段。插入位置遵守 `w:pPr` 的子元素顺序；改完复核段落数、表格数、图片数不变且 XML 可解析，否则保留转换器原件并报错。各类计数写入 `build_stats.json` 的 `keep_next`。
+
+### Word 导出与逐页检查
+
+```powershell
+# 在 PowerShell（pwsh 7）里直接运行，不要从 Bash / Python 间接调用；路径都用参数传入
+$lab = "C:\Users\28641\Desktop\大三上\数据库系统原理\Experiment\lab"
+$name = "数据库系统原理实验报告-2024212936-刘文涛"
+& "$lab\report\word_export.ps1" -Docx "$lab\report\out\$name.docx" -Pdf "$lab\report\out\$name.pdf" -Json "$lab\report\out\word_qa.json"
+python report/word_qa.py          # 读 word_qa.json → logs/report/word_qa.log（--no-log 只打印）
+```
+
+- **先关掉 Word**：脚本发现任何 `WINWORD` 进程就停下（退出码 3），不会结束你的 Word。它在后台（`Visible = false`、不弹窗、不进"最近使用"）打开 docx 的**临时副本**：更新目录与全部域 → 重新分页 → 读总页数与各标题所在页 → 逐个检查图片与图注、表题与表格首行是否同页、二三级标题是否落在页末 → 导出 PDF（为打印优化、按标题建书签、保留文档结构）→ 不保存关闭 → `Quit` 并释放 COM。原 docx 不会被打开或修改。
+- `word_qa.py` 输出总页数、各章起始页与页数、跨页清单（硬性项应为 0，单个对象高于一页的单列）、参考项（引导段与代码框分页、首行跨页的长代码框）、PDF 图片下采样清单（PDF 中图片像素宽与截图原宽对照，保留不足 70% 的列出，只报告）。
+- `-SkipChecks`：只更新域、分页、导出 PDF，跳过逐页检查（全书约 2 分钟，完整检查约 9 分钟）。
+- PDF 图片：Word 导出 PDF 时会把有效分辨率（原宽 ÷ 版面显示宽）高于约 274 ppi 的截图下采样到约 200 ppi，主要影响 2000 px 以上的宽截图。实测在 docx 里加"不压缩文件中的图像"（`doNotAutoCompressPictures`）或"高保真"分辨率设置，导出的 PDF 体积与各图像素宽都不变；需要原图清晰度时，以 docx 为准或重拍窄一些的截图。
+- 先构建全书再导出；宿主内存紧张时构建带 `DOCX_RPC_TIMEOUT=300`。全书约 1.5～2 分钟构建、Word 检查与导出约 3～5 分钟（取决于空闲内存）。
+- 终稿顺序：构建全书 → `check_report.py --final` → `word_export.ps1` + `word_qa.py` → docx 入库（PDF 默认不入库）。PDF 与 docx 都在 `report/out/`（不入库）；生成的 PDF 只用于检查与提交前预览，最终仍请在 Word 里打开终稿浏览一遍。

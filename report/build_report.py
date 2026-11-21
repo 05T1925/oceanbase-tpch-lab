@@ -12,6 +12,17 @@
 构建输出末尾打印截图缩放表（编号 / 原宽 / 缩放），缩放 < meta.limits.small_shot_scale 的列为"过小截图"；
 统计与缩放表写入 report/out/build_stats.json（--html-only 时 docx 字段为 null）。
 
+版面细节（不改 report/src，只作用于生成物）：
+  中文引号  生成 HTML 时，段落、列表项、h3、表格单元格、表题、图注、缺图占位框中的直双引号成对换成“”：
+            代码框与行内代码不动（行内代码先遮蔽再配对）；一个文本单元内直引号为奇数个时整单元不换；
+            一对引号只在"引号内有汉字，或引号外最近的非空白字符是汉字 / 中文标点"时替换，否则保留直引号。
+            未替换的位置写入 logs/report/quotes_skipped.log（设了 REPORT_OUT 的自测构建写到 REPORT_OUT 下，不动入库日志）。
+  与下段同页 转换器生成 docx 之后，用 zipfile + 正则给 word/document.xml 中 w:body 直属的三类段落加 <w:keepNext/>：
+            ① 图片段落（含 <w:drawing>，含封面校徽）及缺图占位段落；② 表题段落（"表 N-k …"且下一个兄弟是 <w:tbl>）；
+            ③ 以"："结尾且下一个兄弟是 <w:tbl> 的引导段（如"**SQL**："后接代码框）。
+            keepNext 按 w:pPr 子元素顺序插在 w:pStyle 之后（无 pStyle 则在 pPr 开头，无 pPr 则新建）；
+            改完复核段落数、表格数、图片数不变且 XML 可解析，否则保留转换器原件并以退出码 1 结束；计数写入 build_stats.json。
+
 源文件语法（Markdown 子集，自写转换器，不依赖第三方库）：
     # 第N章 标题                    章标题（h1），必须与 meta.json 的 title 逐字一致
     ## N.k 标题 / ### N.4.k 标题     节 / 小节（编号写在标题文本里）
@@ -46,6 +57,9 @@ SRC = os.environ.get("REPORT_SRC") or os.path.join(HERE, "src")
 OUT = os.environ.get("REPORT_OUT") or os.path.join(HERE, "out")
 SHOTS = os.environ.get("REPORT_SHOTS") or os.path.join(ROOT, "evidence", "screenshots")
 TODO = os.path.join(ROOT, "evidence", "SCREENSHOTS_TODO.md")
+# 引号跳过清单：正常构建写入库日志；自测（设了 REPORT_OUT）写到临时输出目录，不覆盖入库日志
+QUOTES_LOG = (os.path.join(os.environ["REPORT_OUT"], "quotes_skipped.log") if os.environ.get("REPORT_OUT")
+              else os.path.join(ROOT, "logs", "report", "quotes_skipped.log"))
 
 
 class BuildError(Exception):
@@ -330,9 +344,62 @@ def number_part(part, blocks, shots_dir, todo):
 
 # ---------------------------------------------------------------- 渲染
 RE_REF = re.compile(r"\[\[(图|表):([^\]]+)\]\]")
+RE_CODE_SPAN = re.compile(r"`[^`]+`")
+RE_CJK_CTX = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]")   # 汉字 + 中文标点
+RE_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+MASK = "\ue000"           # 私用区字符：遮蔽行内代码（源文件中不会出现）
 
 
-def inline(text, refs, where):
+def cjk_quotes(text, where, stats):
+    """直双引号成对换成中文弯引号（左“右”）。规则见文件头"中文引号"；统计与跳过项记入 stats["quotes"]。"""
+    if '"' not in text:
+        return text
+    rec = stats.setdefault("quotes", {"units": 0, "quotes": 0, "pairs": 0, "replaced": 0, "skipped": []})
+    spans = []
+
+    def mask(m):
+        spans.append(m.group(0))
+        return MASK
+    masked = RE_CODE_SPAN.sub(mask, text)
+    idx = [k for k, c in enumerate(masked) if c == '"']
+    if not idx:
+        return text                     # 引号都在行内代码里
+    rec["units"] += 1
+    rec["quotes"] += len(idx)
+    if len(idx) % 2:
+        rec["skipped"].append({"where": where, "why": f"奇数个直引号（{len(idx)} 个），整单元不换", "text": text[:120]})
+        return text
+    chars = list(masked)
+    for a, b in zip(idx[::2], idx[1::2]):
+        rec["pairs"] += 1
+        inner = masked[a + 1:b]
+        before = masked[:a].rstrip()[-1:]          # 引号外最近的非空白字符
+        after = masked[b + 1:].lstrip()[:1]
+        if RE_HAN.search(inner) or RE_CJK_CTX.match(before) or RE_CJK_CTX.match(after):
+            chars[a], chars[b] = "\u201c", "\u201d"
+            rec["replaced"] += 1
+            imm_b, imm_a = masked[a - 1:a], masked[b + 1:b + 2]
+            if not (RE_HAN.search(inner) or RE_HAN.match(imm_b) or RE_HAN.match(imm_a)):
+                # 引号内无汉字、紧邻两侧也不是汉字：靠"中文标点 / 隔一个空格的汉字"判为中文语境，单独列出备查
+                k0 = masked[:max(0, a - 15)].count(MASK)
+                it = iter(spans[k0:])
+                rec.setdefault("relaxed", []).append(
+                    {"where": where, "text": re.sub(MASK, lambda _: next(it), masked[max(0, a - 15):b + 16])})
+        else:
+            ctx = masked[max(0, a - 15):b + 16]
+            k0 = masked[:max(0, a - 15)].count(MASK)
+            sub = spans[k0:]
+            it = iter(sub)
+            rec["skipped"].append({"where": where, "why": "引号内无汉字、引号外最近的字符也不是汉字或中文标点（英文语境）",
+                                   "text": re.sub(MASK, lambda _: next(it), ctx)})
+    out = "".join(chars)
+    it = iter(spans)
+    return re.sub(MASK, lambda _: next(it), out) if spans else out
+
+
+def inline(text, refs, where, stats=None):
+    if stats is not None:
+        text = cjk_quotes(text, where, stats)
     out = []
     parts = re.split(r"(`[^`]+`)", text)
     for seg in parts:
@@ -375,22 +442,22 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
                 toc.append((2, hid, txt))
                 stats["h2"] += 1
             elif b["level"] == 3:
-                out.append(f"<h3>{inline(txt, refs, loc)}</h3>")
+                out.append(f"<h3>{inline(txt, refs, loc, stats)}</h3>")
                 stats["h3"] += 1
             else:
                 raise BuildError(f"{loc} 不支持四级标题")
         elif t == "p":
-            out.append(f'<p class="body">{inline(b["text"], refs, loc)}</p>')
+            out.append(f'<p class="body">{inline(b["text"], refs, loc, stats)}</p>')
         elif t == "hint":
-            out.append(f'<p class="hint">{inline(b["text"], refs, loc)}</p>')
+            out.append(f'<p class="hint">{inline(b["text"], refs, loc, stats)}</p>')
         elif t == "list":
             tag = "ol" if b["ordered"] else "ul"
             lis = []
             for text, subs in b["items"]:
                 sub = ""
                 if subs:
-                    sub = "<ul>" + "".join(f"<li>{inline(x, refs, loc)}</li>" for x in subs) + "</ul>"
-                lis.append(f"<li>{inline(text, refs, loc)}{sub}</li>")
+                    sub = "<ul>" + "".join(f"<li>{inline(x, refs, loc, stats)}</li>" for x in subs) + "</ul>"
+                lis.append(f"<li>{inline(text, refs, loc, stats)}{sub}</li>")
             out.append(f'<{tag} class="list">' + "".join(lis) + f"</{tag}>")
         elif t == "code":
             stats["code"] += 1
@@ -409,12 +476,12 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
         elif t == "table":
             stats["tables"] += 1
             # 表题用表前段落而不用 <caption>：引擎对 <caption> 忽略 CSS 与行内样式，固定为灰色 #888888（实测）
-            cap = f'<p class="tabcap">{b["num"]} {inline(b["caption"], refs, loc)}</p>'
+            cap = f'<p class="tabcap">{b["num"]} {inline(b["caption"], refs, loc, stats)}</p>'
             ths = []
             for k, c in enumerate(b["header"]):
                 wattr = f' style="width: var(--tw-{b["widths"][k]})"' if b["widths"] else ""
-                ths.append(f"<th{wattr}>{inline(c, refs, loc)}</th>")
-            trs = "".join("<tr>" + "".join(f"<td>{inline(c, refs, loc)}</td>" for c in r) + "</tr>"
+                ths.append(f"<th{wattr}>{inline(c, refs, loc, stats)}</th>")
+            trs = "".join("<tr>" + "".join(f"<td>{inline(c, refs, loc, stats)}</td>" for c in r) + "</tr>"
                           for r in b["rows"])
             out.append(cap)
             out.append(f'<table class="data"><thead><tr>{"".join(ths)}</tr></thead><tbody>{trs}</tbody></table>')
@@ -424,7 +491,7 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
             stats["figs"] += 1
             if b["optional"]:
                 stats.setdefault("optional_shown", []).append(b["shot"])
-            cap = f'{b["num"]} {inline(b["caption"], refs, loc)}（截图 {b["shot"]}）'
+            cap = f'{b["num"]} {inline(b["caption"], refs, loc, stats)}（截图 {b["shot"]}）'
             if b["path"]:
                 w, h = b["size"]
                 dw = min(w, maxpx)
@@ -437,7 +504,7 @@ def render_blocks(part, blocks, refs, sec_idx, meta, stats):
                      "scale": round(dw / w, 3)})
             else:
                 purpose = b.get("purpose") or "（清单中未登记目的）"
-                out.append(f'<p class="ph">【截图待补：{b["shot"]} {html.escape(purpose, quote=False)}】</p>')
+                out.append(f'<p class="ph">【截图待补：{b["shot"]} {html.escape(cjk_quotes(purpose, loc, stats), quote=False)}】</p>')
                 stats["missing"].append((b["shot"], purpose))
             out.append(f'<p class="caption">{cap}</p>')
         else:
@@ -670,6 +737,186 @@ def recheck_c1(conv, html_path, docx_path, verify):
     return info
 
 
+# ---------------------------------------------------------------- docx 后处理：与下段同页（keepNext）
+RE_BODY_CHILD = re.compile(r"<(/?)w:(p|tbl|sectPr)(?=[\s>/])[^>]*?(/?)>")
+RE_WT = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
+RE_TABCAP = re.compile(r"表 [1-9AB]-\d+ ")
+RE_P_HEAD = re.compile(r"<w:p(?:\s[^>]*)?>")
+RE_PPR = re.compile(r"<w:pPr(?:\s[^>]*)?(/?)>")
+RE_PSTYLE = re.compile(r"<w:pStyle\b[^>]*?(?:/>|>.*?</w:pStyle>)", re.S)
+
+
+def _body_children(body):
+    """w:body 的直属子元素：[(名称, 起, 止)]。按同名标签计深度配对（表格里的段落、段落里的 w:pPr 不会被当成直属元素）。"""
+    items, i, n = [], 0, len(body)
+    while i < n:
+        m = RE_BODY_CHILD.search(body, i)
+        if not m:
+            break
+        if m.group(1):
+            raise BuildError(f"document.xml 结构异常：w:body 下出现多余的结束标签 {m.group(0)}")
+        name = m.group(2)
+        if m.group(3) == "/":
+            items.append((name, m.start(), m.end()))
+            i = m.end()
+            continue
+        pat = re.compile(r"<(/?)w:%s(?=[\s>/])[^>]*?(/?)>" % name)
+        depth, j = 1, m.end()
+        while depth:
+            mm = pat.search(body, j)
+            if not mm:
+                raise BuildError(f"document.xml 结构异常：<w:{name}> 没有闭合")
+            if mm.group(1):
+                depth -= 1
+            elif mm.group(2) != "/":
+                depth += 1
+            j = mm.end()
+        items.append((name, m.start(), j))
+        i = j
+    return items
+
+
+def _add_keep_next(p):
+    """给一个 <w:p>…</w:p> 加 <w:keepNext/>（按 CT_PPr 子元素顺序：pStyle 之后、其余之前）；返回 (新段落, 是否改动)。"""
+    head = RE_P_HEAD.match(p)
+    if not head:
+        return p, False                  # <w:p/> 空段落
+    k = head.end()
+    m = RE_PPR.match(p, k)
+    if not m:
+        return p[:k] + "<w:pPr><w:keepNext/></w:pPr>" + p[k:], True
+    if m.group(1) == "/":
+        return p[:m.start()] + "<w:pPr><w:keepNext/></w:pPr>" + p[m.end():], True
+    end = p.find("</w:pPr>", m.end())
+    if "<w:keepNext" in p[m.end():end]:
+        return p, False
+    pos = m.end()
+    ms = RE_PSTYLE.match(p, pos)
+    if ms:
+        pos = ms.end()
+    return p[:pos] + "<w:keepNext/>" + p[pos:], True
+
+
+def keep_with_next(docx_path):
+    """转换器生成 docx 之后给三类段落加 keepNext（见文件头"与下段同页"）。失败时不改原文件并抛 BuildError。"""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    with zipfile.ZipFile(docx_path) as z:
+        infos = z.infolist()
+        data = {i.filename: z.read(i.filename) for i in infos}
+    xml = data["word/document.xml"].decode("utf-8")
+    b0 = xml.find("<w:body>")
+    b1 = xml.rfind("</w:body>")
+    if b0 < 0 or b1 < 0:
+        raise BuildError("document.xml 中找不到 <w:body>")
+    b0 += len("<w:body>")
+    body = xml[b0:b1]
+    items = _body_children(body)
+    cnt = {"drawing": 0, "placeholder": 0, "tabcap": 0, "colon_tbl": 0}
+    target = dict(cnt)
+    already = 0
+    pieces, last = [], 0
+    for k, (name, s, e) in enumerate(items):
+        if name != "p":
+            continue
+        seg = body[s:e]
+        txt = "".join(RE_WT.findall(seg))
+        nxt = items[k + 1][0] if k + 1 < len(items) else None
+        kind = None
+        if "<w:drawing" in seg:
+            kind = "drawing"
+        elif txt.startswith("【截图待补"):
+            kind = "placeholder"
+        elif RE_TABCAP.match(txt) and nxt == "tbl":
+            kind = "tabcap"
+        elif txt.rstrip().endswith("：") and nxt == "tbl":
+            kind = "colon_tbl"
+        if not kind:
+            continue
+        target[kind] += 1
+        new, changed = _add_keep_next(seg)
+        if changed:
+            cnt[kind] += 1
+            pieces.append(body[last:s])
+            pieces.append(new)
+            last = e
+        else:
+            already += 1
+    pieces.append(body[last:])
+    new_body = "".join(pieces)
+    new_xml = xml[:b0] + new_body + xml[b1:]
+
+    def counts(x):
+        return {"paragraphs": len(re.findall(r"<w:p[\s>/]", x)), "tables": len(re.findall(r"<w:tbl[\s>]", x)),
+                "drawings": len(re.findall(r"<w:drawing[\s>]", x)), "keepNext": x.count("<w:keepNext")}
+    before, after = counts(xml), counts(new_xml)
+    added = sum(cnt.values())
+    problems = [f"{k} {before[k]} → {after[k]}" for k in ("paragraphs", "tables", "drawings") if before[k] != after[k]]
+    if after["keepNext"] - before["keepNext"] != added:
+        problems.append(f"keepNext 增量 {after['keepNext'] - before['keepNext']} ≠ 插入数 {added}")
+    # 复核：目标段落现在都带 keepNext
+    items2 = _body_children(new_body)
+    missing = 0
+    for k, (name, s, e) in enumerate(items2):
+        if name != "p":
+            continue
+        seg = new_body[s:e]
+        txt = "".join(RE_WT.findall(seg))
+        nxt = items2[k + 1][0] if k + 1 < len(items2) else None
+        hit = ("<w:drawing" in seg or txt.startswith("【截图待补") or (RE_TABCAP.match(txt) and nxt == "tbl")
+               or (txt.rstrip().endswith("：") and nxt == "tbl"))
+        if hit and "<w:keepNext" not in seg:
+            missing += 1
+    if missing:
+        problems.append(f"复核时仍有 {missing} 个目标段落没有 keepNext")
+    if len(items2) != len(items):
+        problems.append(f"w:body 直属元素数 {len(items)} → {len(items2)}")
+    try:
+        ET.fromstring(new_xml.encode("utf-8"))
+    except ET.ParseError as e:
+        problems.append(f"改后的 document.xml 无法解析：{e}")
+    if problems:
+        raise BuildError("keepNext 后处理复核失败（docx 保持转换器原样）：" + "；".join(problems))
+    data["word/document.xml"] = new_xml.encode("utf-8")
+    tmp = docx_path + ".keepnext.tmp"
+    with zipfile.ZipFile(tmp, "w") as zo:
+        for i in infos:                  # 保持原有顺序、压缩方式与时间戳；其余部件逐字节不变
+            zi = zipfile.ZipInfo(i.filename, date_time=i.date_time)
+            zi.compress_type, zi.external_attr, zi.create_system = i.compress_type, i.external_attr, i.create_system
+            zo.writestr(zi, data[i.filename])
+    with zipfile.ZipFile(tmp) as zt:
+        bad = zt.testzip()
+        same = all(zt.read(i.filename) == data[i.filename] for i in infos)
+    if bad or not same:
+        os.remove(tmp)
+        raise BuildError(f"keepNext 后处理写出的 zip 校验失败（{bad or '内容不一致'}），docx 保持转换器原样")
+    os.replace(tmp, docx_path)
+    return {"added": cnt, "targets": target, "already_present": already, "before": before, "after": after,
+            "body_children": {"p": sum(1 for x in items if x[0] == "p"), "tbl": sum(1 for x in items if x[0] == "tbl")}}
+
+
+def _write_quotes_log(stats, parts):
+    q = stats.get("quotes") or {"units": 0, "quotes": 0, "pairs": 0, "replaced": 0, "skipped": []}
+    lines = [f"# 中文引号替换：未替换清单 | {time.strftime('%Y-%m-%d %H:%M:%S')} | 部分：{','.join(p['label'] for p in parts)}",
+             "# 规则：段落、列表项、h3、表格单元格、表题、图注、缺图占位框中的直双引号成对换成“”；代码框与行内代码不动；",
+             "#       一个文本单元内直引号为奇数个时整单元不换；一对引号只在引号内有汉字、或引号外最近的非空白字符是汉字 / 中文标点时替换。",
+             f"# 含直引号的文本单元 {q['units']} 个，直引号 {q['quotes']} 个、{q['pairs']} 对；替换 {q['replaced']} 对；"
+             f"未替换 {len(q['skipped'])} 处（奇数个 {sum(1 for x in q['skipped'] if x['why'].startswith('奇数'))} 个单元、"
+             f"英文语境 {sum(1 for x in q['skipped'] if not x['why'].startswith('奇数'))} 对）", ""]
+    lines.append("## 未替换（保留直引号）")
+    for x in q["skipped"]:
+        lines.append(f"{x['where']}\t{x['why']}\t{x['text']}")
+    if not q["skipped"]:
+        lines.append("（无）")
+    rel = q.get("relaxed", [])
+    lines += ["", f"## 已替换、但只因引号外是中文标点或隔一个空格的汉字才判为中文语境的对（{len(rel)} 对，备查）"]
+    lines += [f"{x['where']}\t{x['text']}" for x in rel] or ["（无）"]
+    os.makedirs(os.path.dirname(QUOTES_LOG), exist_ok=True)
+    with open(QUOTES_LOG, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines) + "\n")
+    return q
+
+
 def main():
     ap = argparse.ArgumentParser(description="报告构建：src/*.md → HTML → docx")
     ap.add_argument("--chapters", help="只构建指定部分，逗号分隔（如 3 或 1,3 或 A）；默认全书")
@@ -709,11 +956,17 @@ def main():
         print(f"可选截图：已嵌入 {len(osh)} 张{('（' + '、'.join(osh) + '）') if osh else ''}；"
               f"未提供、不生成 {len(osk)} 张{('（' + '、'.join(osk) + '）') if osk else ''}")
     print(f"HTML：{os.path.relpath(html_path, ROOT)}  {os.path.getsize(html_path)} 字节")
+    q = _write_quotes_log(stats, parts)
+    print(f"中文引号：含直引号的文本单元 {q['units']} 个、直引号 {q['quotes']} 个（{q['pairs']} 对），替换 {q['replaced']} 对，"
+          f"未替换 {len(q['skipped'])} 处 → {os.path.relpath(QUOTES_LOG, ROOT) if QUOTES_LOG.startswith(ROOT) else QUOTES_LOG}")
+    qstat = {k: q[k] for k in ("units", "quotes", "pairs", "replaced")}
+    qstat["skipped"] = len(q["skipped"])
     for w in stats["warn"]:
         print(f"[warn] {w}")
     small = _print_shots(meta, stats)
     if a.html_only:
-        _write_stats(parts, stats, html_path, small, {"docx": None, "docx_bytes": None, "convert_seconds": None})
+        _write_stats(parts, stats, html_path, small, {"docx": None, "docx_bytes": None, "convert_seconds": None,
+                                                      "quotes": qstat, "keep_next": None})
         _print_missing(stats)
         return
 
@@ -761,6 +1014,16 @@ def main():
             print((r.stdout or "")[-1500:], file=sys.stderr)
         print((r.stderr or "")[-1500:], file=sys.stderr)
         sys.exit(1)
+    try:
+        kn = keep_with_next(out)
+    except BuildError as e:
+        print(f"[keepNext] 失败：{e}", file=sys.stderr)
+        sys.exit(1)
+    t_ = kn["targets"]
+    print(f"keepNext 后处理：图片段落 {kn['added']['drawing']}/{t_['drawing']}、缺图占位 {kn['added']['placeholder']}/{t_['placeholder']}、"
+          f"表题 {kn['added']['tabcap']}/{t_['tabcap']}、以“：”结尾的引导段 {kn['added']['colon_tbl']}/{t_['colon_tbl']}"
+          f"（新增/目标；原已有 {kn['already_present']}）；段落 {kn['before']['paragraphs']}、表格 {kn['before']['tables']}、"
+          f"图片 {kn['before']['drawings']} 改前改后一致；keepNext 总数 {kn['before']['keepNext']} → {kn['after']['keepNext']}")
     size = os.path.getsize(out)
     print(f"DOCX：{out}  {size} 字节（{size / 1048576:.2f} MiB）  转换耗时 {dt:.1f} s  chunks={res.get('chunks')}")
     v = res.get("verify") or {}
@@ -771,7 +1034,8 @@ def main():
         print(f"[verify] issues: {v['issues']}")
     _write_stats(parts, stats, html_path, small,
                  {"docx": out, "docx_bytes": size, "convert_seconds": round(dt, 1), "converter": conv,
-                  "aigc_tag": res.get("aigc_tag"), "verify": res.get("verify"), "c1_recheck": c1_recheck})
+                  "aigc_tag": res.get("aigc_tag"), "verify": res.get("verify"), "c1_recheck": c1_recheck,
+                  "quotes": qstat, "keep_next": kn})
     _print_missing(stats)
 
 

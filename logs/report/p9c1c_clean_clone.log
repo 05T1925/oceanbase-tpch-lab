@@ -1,0 +1,25 @@
+# P9c-1c 干净克隆构建 | 2026-11-22 02:30:05
+方法：用临时索引把本次要提交的 report/build_report.py、report/word_export.ps1、report/word_qa.py、README.md 叠加在 HEAD(44068f7) 上
+      做成临时提交 5596998（挂在 refs/tmp/p9c1c），git clone 本仓库到临时目录后 fetch 并检出该提交；克隆里只有已跟踪文件
+      （git status --porcelain --ignored 为空）。在克隆里不设任何 REPORT_* 环境变量，依次运行：
+        python report/build_report.py --html-only   → 退出码 0
+        python report/check_report.py --no-log      → 退出码 0
+      之后删除临时克隆与 refs/tmp/p9c1c（真实仓库的索引与工作区未受影响）。
+
+## build_report.py --html-only（克隆内）
+  部分：11（1, 2, 3, 4, 5, 6, 7, 8, 9, A, B）  h2：72  h3：157
+  图：92（嵌入图片 82，缺图 10）  表：123  代码块：169  目录条目：83
+  可选截图：已嵌入 0 张；未提供、不生成 13 张（S9-2、S9-3b、S9-4b、S9-4c、S9-5b、S9-6、S9-6b、S9-7b、S9-8b、S9-8c、S9-9、S9-10、S9-11b）
+  HTML：report\out\report.html  705408 字节
+  中文引号：含直引号的文本单元 435 个、直引号 1156 个（578 对），替换 578 对，未替换 0 处 → logs\report\quotes_skipped.log
+  缺图清单（10）：
+
+## check_report.py --no-log（克隆内，全书）
+  全书 【待本人改写】 共 9 处；N.7 待改写 9 章 ['1', '2', '3', '4', '5', '6', '7', '8', '9']、已改写 0 章 （初稿应为 9 处 / 9 章待改写，终稿应为 0 处 / 9 章已改写）
+  全书内部术语 ['金表']：硬性命中 0 处；待改写 N.7 素材要点中的提示 0 处（本人改写时写作“原表”；改写后或 --final 时不再宽限）
+  ## 结论：PASS
+
+## 比对：克隆生成的 report.html 与工作区（以 HEAD 的 report/src 导出构建）生成的逐字相同（只把图片绝对路径的仓库根部分归一后比较）
+## 构建后克隆中新出现的文件：logs/report/quotes_skipped.log（构建产物，本次一并入库）与被忽略的 report/out/；没有依赖未跟踪文件
+
+## 结论：PASS
