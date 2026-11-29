@@ -122,6 +122,7 @@ docker run -d --name oblab -p 127.0.0.1:2881:2881 \
 5. **obclient 行为**：经管道输出时必须 `--unbuffered`，否则 ERROR 行跑到日志开头（`run_sql.sh` 已加；对照见 `logs/exp02/02a_sfp_tcp_probe.first_run_buffered.log`）；即使加了，ERROR 行也可能出现在出错语句回显的**紧上方**。`-f/--force` 时退出码恒为 0，以日志 ERROR 行为准。`-c` 会把纯注释行当作空语句回显（`Query OK, 0 rows affected`），无害。
 6. **超时**：会话默认 `ob_query_timeout=10s`，扫 lineitem 的重查询要在 SQL 文件开头 `SET ob_query_timeout = …`（会话级，不改 GLOBAL）。
 7. **库 `test`**：test 租户自带一个名为 `test` 的空库，`env_probe_test.sql` 的 CHECK 探针表建在那里并已删除。
+8. **obagent 残留 pid 导致 boot failed（2026-11-30）**：Docker Desktop 非正常退出后，容器内 `/root/obagent/run/ob_agentd.pid` 残留，下次启动时 observer 已 ACTIVE，但 obagent 报 `open /root/obagent/run/ob_agentd.pid: file exists`（obd 显示 `agentd_exited_quickly`），镜像启动脚本打印 `boot failed!` 后容器退出（exit 1）。处理：`docker start oblab` 后立即 `docker exec oblab rm -f /root/obagent/run/ob_agentd.pid`（observer 约 2 分钟后才启动 obagent，时间够），等 `boot success!` 后再跑 `bash scripts/ob_up.sh` 做连通性检查。只删 pid 文件，不动卷与数据。
 
 ## 9 P1b 追加的事实（2026-11-17）
 
