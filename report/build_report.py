@@ -844,6 +844,25 @@ def keep_with_next(docx_path):
             already += 1
     pieces.append(body[last:])
     new_body = "".join(pieces)
+    # 表头行（w:tblHeader）里的段落也加 keepNext：否则表头可能单独留在页底、数据从下一页开始（12-01 复检在 4 页发现）
+    hdr_rows = hdr_paras = 0
+
+    def _fix_header_row(mrow):
+        nonlocal hdr_rows, hdr_paras
+        row = mrow.group(0)
+        if "<w:tblHeader" not in row:
+            return row
+        hdr_rows += 1
+        out, pos = [], 0
+        for mp in re.finditer(r"<w:p(?=[\s>])[^>]*>.*?</w:p>", row, re.S):
+            new, changed = _add_keep_next(mp.group(0))
+            out.append(row[pos:mp.start()]); out.append(new); pos = mp.end()
+            hdr_paras += changed
+        out.append(row[pos:])
+        return "".join(out)
+    new_body = re.sub(r"<w:tr(?=[\s>])[^>]*>.*?</w:tr>", _fix_header_row, new_body, flags=re.S)
+    cnt["tbl_header"] = hdr_paras
+    target["tbl_header"] = hdr_rows
     new_xml = xml[:b0] + new_body + xml[b1:]
 
     def counts(x):
@@ -1021,7 +1040,8 @@ def main():
         sys.exit(1)
     t_ = kn["targets"]
     print(f"keepNext 后处理：图片段落 {kn['added']['drawing']}/{t_['drawing']}、缺图占位 {kn['added']['placeholder']}/{t_['placeholder']}、"
-          f"表题 {kn['added']['tabcap']}/{t_['tabcap']}、以“：”结尾的引导段 {kn['added']['colon_tbl']}/{t_['colon_tbl']}"
+          f"表题 {kn['added']['tabcap']}/{t_['tabcap']}、以“：”结尾的引导段 {kn['added']['colon_tbl']}/{t_['colon_tbl']}、"
+          f"表头行段落 {kn['added']['tbl_header']}（{t_['tbl_header']} 个表头行）"
           f"（新增/目标；原已有 {kn['already_present']}）；段落 {kn['before']['paragraphs']}、表格 {kn['before']['tables']}、"
           f"图片 {kn['before']['drawings']} 改前改后一致；keepNext 总数 {kn['before']['keepNext']} → {kn['after']['keepNext']}")
     size = os.path.getsize(out)

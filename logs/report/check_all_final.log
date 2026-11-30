@@ -1,4 +1,4 @@
-# check_report | 2026-12-01 01:26:12  | 范围：全书 | --final
+# check_report | 2026-12-01 01:53:38  | 范围：全书 | --final
 
 ## 第1章 TPC-H 数据建模（report/src/ch01.md）
 
@@ -366,8 +366,8 @@
   第 8 章：基准要点 13 条，原样保留 0 条（0%）
   第 9 章：基准要点 13 条，原样保留 0 条（0%）
 
-### ④ docx 扫描：report\out\数据库系统原理实验报告-2024212936-刘文涛.docx
-  docx 修改时间 2026-12-01 01:21:58；比它新的源文件 / 截图：无
-  扫描 5 个部件（word/document.xml, word/footer1.xml, docProps/core.xml, docProps/app.xml, docProps/custom.xml），命中 0 处
+### ④ docx 扫描：report\数据库系统原理实验报告-2024212936-刘文涛.docx
+  docx 修改时间 2026-12-01 01:53:38；比它新的源文件 / 截图：无
+  扫描 15 个部件（word/document.xml, word/footer8.xml, word/footer7.xml, word/footer6.xml, word/footer2.xml, word/footer1.xml, word/footer4.xml, word/footer5.xml, word/footer3.xml, word/footer9.xml, word/footer10.xml, word/footer11.xml, docProps/core.xml, docProps/app.xml, docProps/custom.xml），命中 0 处
 
 ## 结论：PASS

@@ -21,7 +21,8 @@
   Safety:
     - refuses to start when any WINWORD process exists (never touches the user's Word);
     - Visible = false, DisplayAlerts = none, AddToRecentFiles = false;
-    - Close without saving and Quit + COM release in finally.
+    - Close without saving and Quit + COM release in finally (with -SaveDocx the updated copy is saved
+      to that NEW path first; the input docx is still untouched).
 
   This file is ASCII-only on purpose (Windows PowerShell 5.1 reads BOM-less scripts as ANSI).
   Non-ASCII literals are built from char codes. All paths come in as parameters.
@@ -35,7 +36,10 @@ param(
     [Parameter(Mandatory = $true)][string]$Pdf,
     [Parameter(Mandatory = $true)][string]$Json,
     [int]$TextChars = 40,
-    [switch]$SkipChecks
+    [switch]$SkipChecks,
+    # Optional: also save the field-updated copy (TOC with real page numbers) as a NEW docx at this path.
+    # The input docx is still never opened or modified; this path must differ from -Docx.
+    [string]$SaveDocx = ''
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -58,6 +62,11 @@ function StartPage($range) {
 $docxFull = (Resolve-Path -LiteralPath $Docx).Path
 $pdfFull = FullPath $Pdf
 $jsonFull = FullPath $Json
+$saveFull = ''
+if ($SaveDocx -ne '') {
+    $saveFull = FullPath $SaveDocx
+    if ($saveFull -eq $docxFull) { Write-Host '-SaveDocx must differ from -Docx. Nothing was done.'; exit 2 }
+}
 
 # ---- 1. never touch the user's Word
 $running = @(Get-Process -Name WINWORD -ErrorAction SilentlyContinue)
@@ -248,6 +257,17 @@ try {
     Copy-Item -LiteralPath $tmpPdf -Destination $pdfFull -Force
     $result.pdf_bytes = (Get-Item -LiteralPath $pdfFull).Length
     Stamp ('pdf exported: ' + $result.pdf_bytes + ' bytes')
+
+    # ---- 7. optional: keep the field-updated copy (TOC page numbers filled in)
+    if ($saveFull -ne '') {
+        $tmpSaved = Join-Path $work 'saved.docx'
+        $doc.SaveAs2($tmpSaved, 16)        # wdFormatXMLDocument (docx)
+        $doc.Close(0); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($doc); $doc = $null
+        Copy-Item -LiteralPath $tmpSaved -Destination $saveFull -Force
+        $result.saved_docx = $saveFull
+        $result.saved_docx_bytes = (Get-Item -LiteralPath $saveFull).Length
+        Stamp ('field-updated docx saved: ' + $result.saved_docx_bytes + ' bytes')
+    }
     $result.ok = $true
 }
 catch {
